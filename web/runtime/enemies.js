@@ -2,6 +2,7 @@
 import { sfx } from './audio.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
+import { rules } from './rules.js';
 
 const SIZE = {
   shambler: [12, 20],
@@ -21,10 +22,11 @@ export class Enemy {
     this.arch = def.archetype;
     this.boss = this.arch === 'warden';
     const [w, h] = SIZE[this.arch];
-    this.maxHp = Math.round(def.hp * scale);
+    const R = rules(); // luật chơi: hệ số máu / sát thương / tốc độ kẻ địch
+    this.maxHp = Math.max(1, Math.round(def.hp * scale * (R.enemyHp || 1)));
     this.hp = this.maxHp;
-    this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6));
-    this.speed = def.speed;
+    this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6) * (R.enemyDamage ?? 1));
+    this.speed = def.speed * (R.enemySpeed || 1);
     this.body = scene.physics.add.image(x, y - h / 2, 'px').setVisible(false);
     this.body.body.setSize(w, h);
     this.body.body.setMaxVelocityY(600);

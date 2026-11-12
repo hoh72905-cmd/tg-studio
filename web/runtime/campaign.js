@@ -1,6 +1,7 @@
 // Chế độ chiến dịch chinh phục: danh sách màn, mở khoá dần, sao đánh giá, kinh nghiệm và cấp độ nhân vật.
 import { project } from './project.js';
 import { save } from './save.js';
+import { goalText } from './rules.js';
 
 export const campaign = () => (project().campaign?.enabled ? project().campaign : null);
 export const leveling = () => project().leveling ?? { enabled: false };
@@ -55,9 +56,4 @@ export function starsFor(stage, { flasksUsed, time }) {
 }
 
 /** Mô tả mục tiêu màn. */
-export function objectiveText(o) {
-  if (!o || o.type === 'exit') return 'Tìm cổng ra';
-  if (o.type === 'boss') return 'Hạ trùm';
-  if (o.type === 'kills') return `Hạ ${o.count} kẻ địch rồi tới cổng ra`;
-  return 'Tìm cổng ra';
-}
+export const objectiveText = (o) => goalText(o);

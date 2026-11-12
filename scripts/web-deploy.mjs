@@ -13,6 +13,8 @@ if (!fs.existsSync(path.join(root, '.vercel', 'project.json'))) {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-deploy-'));
 fs.cpSync(path.join(root, 'web'), path.join(dir, 'web'), { recursive: true });
 fs.copyFileSync(path.join(root, 'vercel.json'), path.join(dir, 'vercel.json'));
+fs.cpSync(path.join(root, 'api'), path.join(dir, 'api'), { recursive: true }); // hàm máy chủ (trợ lý AI)
+fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
 fs.mkdirSync(path.join(dir, '.vercel'));
 fs.copyFileSync(path.join(root, '.vercel', 'project.json'), path.join(dir, '.vercel', 'project.json'));
 try {

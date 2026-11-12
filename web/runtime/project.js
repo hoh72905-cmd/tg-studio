@@ -2,6 +2,7 @@
 import { TEMPLATES } from './defaults.js';
 import { LIBRARY_BY_ID } from './library.js';
 import { THEMES } from './themes.js';
+import { GOALS, RULE_DEFAULTS, TRIGGER_ACTIONS, TRIGGER_EVENTS } from './rules.js';
 
 let current = structuredClone(TEMPLATES.platformer);
 
@@ -65,13 +66,21 @@ export function normalizeProject(input) {
         id: st.id ?? `man-${ci + 1}-${si + 1}`,
         name: st.name ?? `Màn ${si + 1}`,
         biome: biomeIds.has(st.biome) ? st.biome : out.biomes[0].id,
-        objective: isObj(st.objective) && ['exit', 'kills', 'boss'].includes(st.objective.type) ? st.objective : { type: 'exit' },
+        objective: isObj(st.objective) && ['exit', 'kills', 'boss', 'survive', 'collect', 'timeattack'].includes(st.objective.type) ? st.objective : { type: 'exit' },
         par: Number(st.par) > 0 ? Number(st.par) : 180,
         reward: { ash: Math.max(0, Number(st.reward?.ash) || 0) },
         before: lines(st.before),
         after: lines(st.after),
       })),
     })),
+  };
+  // luật chơi sáng tạo
+  const r = isObj(p.rules) ? p.rules : {};
+  out.rules = {
+    ...RULE_DEFAULTS,
+    ...r,
+    goal: Object.keys(GOALS).includes(r.goal) && r.goal !== 'boss' ? r.goal : 'exit',
+    triggers: (Array.isArray(r.triggers) ? r.triggers : []).filter((t) => isObj(t) && TRIGGER_EVENTS[t.when] && TRIGGER_ACTIONS[t.do]).slice(0, 30),
   };
   out.leveling = { enabled: false, hpPerLevel: 8, dmgPerLevel: 0.05, maxLevel: 20, ...(isObj(p.leveling) ? p.leveling : {}) };
   if (!out.weapons[out.hero.startWeapon]) out.hero.startWeapon = Object.keys(out.weapons)[0];

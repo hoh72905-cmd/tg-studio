@@ -71,16 +71,20 @@ export function buildGame(opts = {}) {
   const arch = ARCH[genre];
   p.enemies = {};
   const ids = { ground: [], heavy: [], ranged: [], flying: [] };
-  S.roster.forEach((r, i) => {
+  // đội hình: của bối cảnh, hoặc do AI / người dùng đưa vào (opts.roster)
+  const roster = (opts.roster?.length ? opts.roster : S.roster).filter((r) => ids[r.role]);
+  if (!roster.some((r) => r.role === 'ground' || r.role === 'heavy')) roster[0] = { ...roster[0], role: 'ground' };
+  roster.forEach((r, i) => {
     const id = `${r.lib}-${i}`;
     p.enemies[id] = { archetype: arch[r.role], asset: `lib:${r.lib}`, sprite: 123, tint: r.tint ?? '#ffffff', name: r.name, hp: Math.round(r.hp * diff), damage: Math.round(r.damage * (0.85 + diff * 0.15)), speed: r.speed || 40, aggro: r.role === 'ranged' ? 210 : 160, ash: r.role === 'heavy' ? 3 : 1, gold: r.role === 'heavy' ? [6, 12] : [2, 6] };
     ids[r.role].push(id);
   });
   const bossIds = [];
   for (let c = 0; c < chapters; c++) {
-    const lib = S.bosses[c % S.bosses.length];
+    const spec = opts.bosses?.[c];
+    const lib = spec?.lib ?? S.bosses[c % S.bosses.length];
     const id = `boss-${c + 1}`;
-    const name = c === chapters - 1 ? villain : `${villainName(rand, mood).split(' ')[0]} ${['Hộ Vệ', 'Tướng Quân', 'Kẻ Canh Cổng', 'Cận Vệ'][c % 4]}`;
+    const name = spec?.name ?? (c === chapters - 1 ? villain : `${villainName(rand, mood).split(' ')[0]} ${['Hộ Vệ', 'Tướng Quân', 'Kẻ Canh Cổng', 'Cận Vệ'][c % 4]}`);
     p.enemies[id] = { archetype: arch.boss, asset: `lib:${lib}`, sprite: 110, tint: c === chapters - 1 ? '#ff9a9a' : '#ffffff', name, hp: Math.round((420 + 140 * c) * diff), damage: Math.round((15 + 2 * c) * diff), speed: 55, aggro: 400, ash: 15 + 8 * c, gold: [60, 100] };
     bossIds.push(id);
   }
@@ -92,7 +96,7 @@ export function buildGame(opts = {}) {
   let n = 0;
   for (let c = 0; c < chapters; c++) {
     const theme = S.themes[c % S.themes.length];
-    const chapter = { id: `chuong-${c + 1}`, name: chapterName(rand, mood, c), stages: [] };
+    const chapter = { id: `chuong-${c + 1}`, name: opts.chapterNames?.[c] || chapterName(rand, mood, c), stages: [] };
     for (let s = 0; s < per; s++, n++) {
       const last = s === per - 1;
       const pool = {};
@@ -100,7 +104,7 @@ export function buildGame(opts = {}) {
       for (const id of ids.flying) pool[id] = n === 0 ? 1 : 3;
       if (n >= 1) for (const id of ids.ranged) pool[id] = 2 + c;
       if (n >= 2 || c > 0) for (const id of ids.heavy) pool[id] = 1 + c;
-      const place = nameStage();
+      const place = opts.stageNames?.[n] || nameStage();
       const biomeId = `vung-${n + 1}`;
       p.biomes.push({
         id: biomeId, name: place, theme, sky: '#0c0814',
@@ -109,13 +113,15 @@ export function buildGame(opts = {}) {
         scale: Number((diff * (1 + 0.12 * n)).toFixed(2)), boss: last ? bossIds[c] : null,
         music: { root: 47 - c * 2, mode: MUSIC[c % 3] },
       });
-      const objective = last ? { type: 'boss' } : s % 2 === 1 ? { type: 'kills', count: 6 + 2 * c } : { type: 'exit' };
+      const COUNTS = { kills: 6 + 2 * c, survive: 45 + 15 * c, collect: 40 + 15 * c, timeattack: 120 };
+      const wanted = opts.goals?.[n];
+      const objective = last ? { type: 'boss' } : wanted && COUNTS[wanted] ? { type: wanted, count: COUNTS[wanted] } : wanted === 'exit' ? { type: 'exit' } : s % 2 === 1 ? { type: 'kills', count: COUNTS.kills } : { type: 'exit' };
       const foe = last ? p.enemies[bossIds[c]].name : p.enemies[ids.ground[0]]?.name ?? 'kẻ địch';
       chapter.stages.push({
         id: `man-${n + 1}`, name: place, biome: biomeId, objective, par: 120 + 30 * c + (last ? 60 : 0),
         reward: { ash: 10 + 5 * n + (last ? 20 : 0) },
-        before: dialogue(rand, 'before', hero, place, foe),
-        after: dialogue(rand, 'after', hero, place, foe),
+        before: opts.dialogues?.[n]?.before?.length ? opts.dialogues[n].before : dialogue(rand, 'before', hero, place, foe),
+        after: opts.dialogues?.[n]?.after?.length ? opts.dialogues[n].after : dialogue(rand, 'after', hero, place, foe),
       });
     }
     stagesOut.push(chapter);

@@ -12,7 +12,19 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.join(root, process.env.TG_WEB_ROOT ?? 'web');
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', md: 'text/plain; charset=utf-8' };
+// TG_TEST_AI=1: phục vụ /api/ai bằng khoá trong .env.local để kiểm thử trợ lý AI (tốn vài lượt Gemini)
+const { callGemini, DEFAULT_MODEL } = await import('../api/_gemini.js');
+const aiKey = process.env.TG_TEST_AI ? (fs.readFileSync(path.join(root, '.env.local'), 'utf8').match(/^GEMINI_API_KEY=(.+)$/m)?.[1] ?? '').trim() : '';
+async function apiAi(req, res) {
+  const send = (status, obj) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(obj));
+  if (req.method === 'GET') return send(200, { enabled: Boolean(aiKey), model: DEFAULT_MODEL() });
+  let raw = '';
+  for await (const c of req) raw += c;
+  const out = await callGemini({ key: aiKey, ...JSON.parse(raw || '{}') }).catch((err) => ({ status: 502, error: err.message }));
+  send(out.status, out.error ? { error: out.error } : { text: out.text, model: out.model });
+}
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/ai')) return apiAi(req, res);
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(webRoot, p);

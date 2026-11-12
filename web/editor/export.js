@@ -8,8 +8,8 @@ export const GAME_FILES = [
   'runtime/main.js', 'runtime/boot.js', 'runtime/game.js', 'runtime/player.js', 'runtime/enemies.js', 'runtime/levelgen.js',
   'runtime/art.js', 'runtime/audio.js', 'runtime/input.js', 'runtime/save.js', 'runtime/project.js', 'runtime/defaults.js',
   'runtime/fx.js', 'runtime/ui.js', 'runtime/ui.css',
-  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js',
-  'vendor/phaser.min.js',
+  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js', 'runtime/rules.js',
+  'vendor/phaser.min.js', 'vendor/fflate.js',
   'vendor/rot.min.js',
   'assets/tiles/tinydungeon.png',
   ...['swing', 'hit', 'die', 'explode', 'coin', 'chest', 'arrow', 'pickup', 'door', 'roar', 'crate', 'heavy', 'jump', 'magic'].map((s) => `assets/sfx/${s}.mp3`),
@@ -23,6 +23,25 @@ export const GAME_FILES = [
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const slugify = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
+
+/** Biểu tượng ứng dụng: nền chuyển màu + chữ cái đầu tên game. */
+async function gameIcon(project, size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, size, size);
+  g.addColorStop(0, '#ffb36b');
+  g.addColorStop(1, '#ff6a3d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#1b0f08';
+  ctx.font = `900 ${Math.round(size * 0.5)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((project.name.trim()[0] ?? 'G').toUpperCase(), size / 2, size * 0.54);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
 
 export async function buildGameZip(project, onProgress) {
   const files = {};
@@ -40,7 +59,15 @@ export async function buildGameZip(project, onProgress) {
   };
   await Promise.all(Array.from({ length: 8 }, worker));
   const page = await (await fetch('play.html', { cache: 'no-store' })).text();
-  files['index.html'] = strToU8(page.replace('<title>Game</title>', `<title>${escapeHtml(project.name)}</title>`));
+  files['index.html'] = strToU8(page
+    .replace('<title>Game</title>', `<title>${escapeHtml(project.name)}</title>\n  <link rel="manifest" href="manifest.webmanifest">\n  <link rel="icon" href="icon-192.png">\n  <link rel="apple-touch-icon" href="icon-192.png">`));
+  // cài như ứng dụng trên điện thoại ("Thêm vào màn hình chính"): manifest + biểu tượng
+  for (const size of [192, 512]) files[`icon-${size}.png`] = await gameIcon(project, size);
+  files['manifest.webmanifest'] = strToU8(JSON.stringify({
+    name: project.name, short_name: project.name.slice(0, 12), start_url: './index.html', display: 'fullscreen', orientation: 'landscape',
+    background_color: '#000000', theme_color: '#0d0915',
+    icons: [192, 512].map((s) => ({ src: `icon-${s}.png`, sizes: `${s}x${s}`, type: 'image/png', purpose: 'any maskable' })),
+  }, null, 2));
   files['game.json'] = strToU8(JSON.stringify(project, null, 2));
   files['README.txt'] = strToU8(
     `${project.name}\n\n` +

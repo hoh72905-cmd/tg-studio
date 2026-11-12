@@ -65,7 +65,7 @@ function stripDataURL(d) {
 }
 
 /** Ghép phụ kiện theo công thức thành một khung (cỡ khung bất kỳ, nhân vật 16x16 ở giữa dưới). */
-function composeRecipe(recipe, w, hgt) {
+export function composeRecipe(recipe, w, hgt) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = hgt;
@@ -96,6 +96,14 @@ export function openRecipeInStudio(recipe, name = 'Nhân vật ghép') {
   doc.dirty = true;
 }
 
+/** Mở các khung hình bất kỳ (ví dụ AI vẽ) trong Xưởng nhân vật, chưa lưu. */
+export function openFramesInStudio(frames, name = 'Nhân vật AI', recipe = null) {
+  doc = newDoc(frames[0].width, frames[0].height, name);
+  doc.frames = frames.map((f) => new ImageData(new Uint8ClampedArray(f.data), f.width, f.height));
+  doc.recipe = recipe;
+  doc.dirty = true;
+}
+
 export function spritePanel(host, project, changed, { onAssign } = {}) {
   doc ??= newDoc();
   let tool = 'pen';
@@ -106,7 +114,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
   let partTab = 'torso';
   let brush = 1;
   let zoomLevel = 0;
-  const zoom = () => Math.max(4, Math.floor(Math.min(520, window.innerHeight - 300) / Math.max(doc.w, doc.h)));
+  const zoom = () => Math.max(6, Math.floor(Math.min(560, window.innerHeight - 280) / Math.max(doc.w, doc.h)));
 
   const canvas = h('canvas', { class: 'px-canvas', tabindex: 0 });
   const preview = h('div', { class: 'px-preview' });
@@ -210,7 +218,9 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     const s = stack.pop();
     if (!s) return;
     other.push(state());
+    const resized = s.w !== doc.w || s.h !== doc.h;
     Object.assign(doc, { w: s.w, h: s.h, frames: s.frames, frame: Math.min(s.frame, s.frames.length - 1), dirty: true });
+    if (resized) return render(); // đổi cỡ: vẽ lại cả bảng (cỡ khung, khung hình)
     refreshAll();
     updateHistoryButtons();
   }
@@ -581,6 +591,42 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     else commit();
   }
 
+  // ---------------------------------------------------------------- đổi cỡ hình đang vẽ (mọi khung)
+  /** scale: phóng / thu hình theo tỉ lệ (điểm ảnh gần nhất, giữ nét); canvas: giữ hình, đổi khung (neo giữa - dưới). */
+  function resizeDoc(size, mode) {
+    if (!size || (size === doc.w && size === doc.h)) return;
+    snapshot();
+    doc.frames = doc.frames.map((f) => {
+      const out = new ImageData(size, size);
+      if (mode === 'scale') {
+        const k = Math.min(size / doc.w, size / doc.h);
+        const w = Math.max(1, Math.round(doc.w * k));
+        const hh = Math.max(1, Math.round(doc.h * k));
+        const ox = Math.floor((size - w) / 2);
+        const oy = size - hh;
+        for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+          const sx = Math.min(doc.w - 1, Math.floor(x / k));
+          const sy = Math.min(doc.h - 1, Math.floor(y / k));
+          out.data.set(f.data.subarray((sy * doc.w + sx) * 4, (sy * doc.w + sx) * 4 + 4), ((oy + y) * size + ox + x) * 4);
+        }
+      } else {
+        const ox = Math.floor((size - doc.w) / 2);
+        const oy = size - doc.h;
+        for (let y = 0; y < doc.h; y++) for (let x = 0; x < doc.w; x++) {
+          const tx = x + ox;
+          const ty = y + oy;
+          if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+          out.data.set(f.data.subarray((y * doc.w + x) * 4, (y * doc.w + x) * 4 + 4), (ty * size + tx) * 4);
+        }
+      }
+      return out;
+    });
+    doc.w = size;
+    doc.h = size;
+    doc.dirty = true;
+    render();
+  }
+
   // ---------------------------------------------------------------- mở ảnh từ máy để vẽ sửa
   const importInput = h('input', { type: 'file', accept: 'image/png,image/gif,image/webp,image/jpeg', hidden: true });
   importInput.addEventListener('change', async () => {
@@ -633,7 +679,8 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
 
   // ---------------------------------------------------------------- bố cục
   function render() {
-    const sizeSel = { v: 16 };
+    const sizeSel = { v: SIZES.includes(doc.w) ? doc.w : 32 };
+    const resize = { v: SIZES.find((x) => x > Math.max(doc.w, doc.h)) ?? 128, mode: 'scale' };
     const targets = { '': '- chọn -' };
     if (project.genre === 'topdown') targets.__hero = `Nhân vật chính (${project.hero.name})`;
     for (const [eid, e] of Object.entries(project.enemies)) targets[eid] = `Kẻ địch: ${e.name}`;
@@ -643,7 +690,12 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         h('h3', {}, 'Hình đã vẽ / nhập'),
         h('div', { class: 'list' }, ...drawn().map(([id, a]) => h('button', { type: 'button', class: `item with-icon${id === doc.id ? ' active' : ''}`, onclick: () => open(id) }, animCanvas(a, 24), a.name))),
         h('h3', {}, 'Bắt đầu hình mới'),
-        row(field('Cỡ khung (px)', bound(sizeSel, 'v', () => {}, { options: Object.fromEntries(SIZES.map((s) => [s, `${s}×${s}`])), parse: Number })), h('button', { type: 'button', class: 'btn', onclick: () => startNew(Number(sizeSel.v)) }, '＋ Trống')),
+        row(field('Cỡ khung (px)', bound(sizeSel, 'v', () => {}, { options: Object.fromEntries(SIZES.map((s) => [s, `${s}×${s}`])), parse: Number })), h('button', { type: 'button', class: 'btn', id: 'px-new', onclick: () => startNew(Number(sizeSel.v)) }, '＋ Trống')),
+        h('h3', {}, `Đổi cỡ hình đang vẽ (${doc.w}×${doc.h})`),
+        field('Cỡ mới', bound(resize, 'v', () => {}, { options: Object.fromEntries(SIZES.filter((x) => x !== doc.w || doc.w !== doc.h).map((x) => [x, `${x}×${x}`])), parse: Number })),
+        field('Cách đổi', bound(resize, 'mode', () => {}, { options: { scale: 'Phóng to / thu nhỏ hình theo (vẽ thêm chi tiết)', canvas: 'Giữ nguyên hình, thêm / bớt chỗ trống' } })),
+        h('button', { type: 'button', class: 'btn', id: 'px-resize', onclick: () => resizeDoc(Number(resize.v), resize.mode) }, '⤢ Đổi cỡ'),
+        h('p', { class: 'muted small' }, 'Phóng to ×2 rồi vẽ thêm chi tiết (bóng, viền, hoa văn) là cách nhanh để có nhân vật đẹp hơn. Hoàn tác được.'),
         h('button', { type: 'button', class: 'btn add', onclick: () => {
           if (doc.dirty && !confirm('Hình đang vẽ chưa lưu. Bỏ thay đổi?')) return;
           doc = newDoc(16, 16, 'Nhân vật ghép');

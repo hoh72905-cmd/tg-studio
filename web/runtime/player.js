@@ -66,7 +66,7 @@ export class Player {
     return this.scene.time.now < this.dropUntil;
   }
   get speed() {
-    return project().hero.speed * (this.run.boons.swift ? 1.12 : 1);
+    return project().hero.speed * (this.run.boons.swift ? 1.12 : 1) * (this.scene.heroSpeedMul?.() ?? 1);
   }
   rect() {
     const b = this.body.body;

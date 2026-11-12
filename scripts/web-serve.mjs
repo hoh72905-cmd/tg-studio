@@ -4,13 +4,40 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_MODEL, callGemini } from '../api/_gemini.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', process.argv[2] ?? 'web');
 const port = Number(process.env.PORT) || 5173;
 const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', svg: 'image/svg+xml', md: 'text/markdown; charset=utf-8', ico: 'image/x-icon' };
 
+// Khoá Gemini cho trợ lý AI: biến môi trường GEMINI_API_KEY, hoặc dòng GEMINI_API_KEY=... trong .env.local / .env (không đưa lên git)
+for (const name of ['.env.local', '.env']) {
+  if (process.env.GEMINI_API_KEY) break;
+  try {
+    const m = fs.readFileSync(path.join(root, '..', name), 'utf8').match(/^GEMINI_API_KEY\s*=\s*"?([^"\n]+)"?/m);
+    if (m) process.env.GEMINI_API_KEY = m[1].trim();
+  } catch {
+    // không có file
+  }
+}
+
+/** /api/ai như hàm Vercel (api/ai.js), để chạy ở máy cũng có AI. */
+async function apiAi(req, res) {
+  const send = (status, obj) => res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(obj));
+  if (req.method === 'GET') return send(200, { enabled: Boolean(process.env.GEMINI_API_KEY), model: DEFAULT_MODEL() });
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  try {
+    const out = await callGemini({ key: process.env.GEMINI_API_KEY, ...JSON.parse(raw || '{}') });
+    send(out.status, out.error ? { error: out.error } : { text: out.text, model: out.model });
+  } catch (err) {
+    send(502, { error: err.message });
+  }
+}
+
 http
   .createServer((req, res) => {
+    if (req.url.startsWith('/api/ai')) return apiAi(req, res);
     let pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = path.join(root, pathname);

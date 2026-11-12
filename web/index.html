@@ -34,7 +34,23 @@
   </header>
   <div class="workspace">
     <nav id="tabs" class="tabs"></nav>
-    <main id="panes"></main>
+    <div class="work-col">
+      <div id="context" class="context-bar"></div>
+      <div class="work-row">
+        <main id="panes"></main>
+        <aside id="dock" class="preview-dock" hidden>
+          <div class="dock-head">
+            <strong>▶ Xem trước trực tiếp</strong>
+            <label class="check small"><input type="checkbox" id="dock-auto" checked> Tự cập nhật khi sửa</label>
+            <span class="spacer"></span>
+            <button id="dock-reload" class="btn small" type="button" title="Chơi lại từ đầu">↻</button>
+            <button id="dock-close" class="btn small" type="button" title="Tắt chia đôi">✕</button>
+          </div>
+          <div class="dock-frame"></div>
+          <p class="muted small dock-tip">Bấm vào khung game để điều khiển. Mọi thay đổi bên trái được cập nhật sau khi lưu.</p>
+        </aside>
+      </div>
+    </div>
   </div>
   <aside id="drawer" class="drawer" hidden>
     <div class="drawer-head"><strong id="drawer-title"></strong><button id="drawer-close" class="icon" type="button" title="Đóng">✕</button></div>

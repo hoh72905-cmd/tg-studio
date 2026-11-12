@@ -6,6 +6,7 @@ import { input } from './input.js';
 import { makeRng } from './levelgen.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
+import { rules } from './rules.js';
 
 const ROT = window.ROT;
 const FLOORS = [48, 48, 48, 48, 48, 49, 50, 51];
@@ -172,7 +173,7 @@ class TdPlayer {
         }
       }
     } else {
-      const speed = hero.speed * (this.run.boons.swift ? 1.12 : 1);
+      const speed = hero.speed * (this.run.boons.swift ? 1.12 : 1) * (this.scene.heroSpeedMul?.() ?? 1);
       body.setVelocity(Phaser.Math.Linear(body.velocity.x, dx * speed, 0.35), Phaser.Math.Linear(body.velocity.y, dy * speed, 0.35));
       if (input.pressed('attack')) this.startAttack();
       else if (input.pressed('skill')) this.useSkill();
@@ -295,10 +296,11 @@ class TdEnemy {
     this.arch = def.archetype;
     this.boss = this.arch === 'td-boss';
     this.big = this.boss || this.arch === 'td-tank';
-    this.maxHp = Math.round(def.hp * scale);
+    const R = rules(); // luật chơi: hệ số máu / sát thương / tốc độ kẻ địch
+    this.maxHp = Math.max(1, Math.round(def.hp * scale * (R.enemyHp || 1)));
     this.hp = this.maxHp;
-    this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6));
-    this.speed = def.speed;
+    this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6) * (R.enemyDamage ?? 1));
+    this.speed = def.speed * (R.enemySpeed || 1);
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
     this.body.body.setSize(this.boss ? 22 : this.big ? 14 : 10, this.boss ? 14 : 8).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y, this.boss ? 28 : this.big ? 18 : 12, this.boss ? 9 : 5, 0x000000, 0.35).setDepth(18);
@@ -618,6 +620,7 @@ export class TopdownScene extends GameScene {
 
   buildLevel(index, { attract = false } = {}) {
     this.clearLevel();
+    this.spawnSpots = [];
     const biome = project().biomes[index];
     const seed = attract ? Math.floor(Math.random() * 1e9) : this.run.seed + index * 1013;
     const level = generateDungeon(index, seed);
@@ -726,6 +729,7 @@ export class TopdownScene extends GameScene {
       for (let n = 0; n < count; n++) {
         const c = freeCell(room);
         this.enemies.push(new TdEnemy(this, rng.weighted(weights), px(c.x), px(c.y), biome.scale));
+        this.spawnSpots.push({ x: px(c.x), y: px(c.y) });
       }
       if (rng.chance(0.3) && room !== exit) {
         const c = freeCell(room);
@@ -830,6 +834,15 @@ export class TopdownScene extends GameScene {
       this.spawnProjectile({ key: 'arrow', x, y, angle: a, speed: 360, owner: 'player', damage: dmg });
       sfx('arrow');
     }
+  }
+
+  /** Tạo một kẻ địch giữa màn (đợt quái / quy tắc). */
+  createEnemy(id, x, y, scale) {
+    const enemy = new TdEnemy(this, id, x, y, scale);
+    this.colliders.push(this.physics.add.collider(enemy.body, this.ground));
+    if (this.crates) this.colliders.push(this.physics.add.collider(enemy.body, this.crates));
+    this.enemies.push(enemy);
+    return enemy;
   }
 
   summonMinions(boss, count) {

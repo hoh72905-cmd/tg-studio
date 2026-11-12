@@ -9,13 +9,21 @@ import { campaignPanel } from './campaign.js';
 import { wizardPanel } from './wizard.js';
 import { libraryPanel } from './library.js';
 import { homePanel } from './home.js';
+import { rulesPanel } from './rules.js';
+import { projectsPanel } from './projects.js';
+import { aiPanel } from './ai-panel.js';
+import { checkServerAI } from './ai.js';
 import { createRoomEditor } from './rooms.js';
 import { download, store } from './store.js';
 import { h } from './ui.js';
+import { themePreview } from './forms.js';
+import { deflateSync, strToU8 } from '../vendor/fflate.js';
 
 const TABS = [
-  ['home', '🏠 Bắt đầu'],
+  ['home', '🏠 Trang chủ'],
+  ['projects', '📁 Dự án của tôi'],
   ['wizard', '✨ Trợ lý tạo game'],
+  ['ai', '🤖 Trợ lý AI (Gemini)'],
   ['project', '🎮 Game & nhân vật'],
   ['sprite', '🎨 Xưởng nhân vật'],
   ['library', '📚 Thư viện'],
@@ -26,6 +34,7 @@ const TABS = [
   ['weapons', '⚔ Vũ khí & kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
   ['assets', '🖼 Tài nguyên'],
+  ['rules', '🧪 Luật chơi sáng tạo'],
   ['play', '▶ Chơi thử'],
   ['export', '⬇ Xuất game'],
   ['guide', '📖 Hướng dẫn'],
@@ -48,7 +57,40 @@ let guideFocus = null;
 
 const paneEls = Object.fromEntries(TABS.map(([id]) => [id, h('div', { class: `pane pane-${id}`, hidden: true })]));
 panes.append(...Object.values(paneEls));
-nav.replaceChildren(...TABS.map(([id, label]) => h('button', { type: 'button', class: 'tab', 'data-tab': id, onclick: () => show(id) }, label)));
+
+// Giữ nguyên vị trí cuộn khi một tab vẽ lại (sau mỗi lần chọn / sửa) - không nhảy về đầu trang.
+const SCROLLERS = '.main, .side, .px-main, .px-stage, .room-main, .canvas-wrap, .lib-parts, .part-grid';
+for (const el of Object.values(paneEls)) {
+  const replace = el.replaceChildren.bind(el);
+  el.replaceChildren = (...nodes) => {
+    const saved = [...el.querySelectorAll(SCROLLERS)].map((n, i) => ({ key: `${n.className}|${i}`, top: n.scrollTop, left: n.scrollLeft }));
+    replace(...nodes);
+    if (!saved.length) return;
+    const restore = () => [...el.querySelectorAll(SCROLLERS)].forEach((n, i) => {
+      const s = saved.find((x) => x.key === `${n.className}|${i}`) ?? saved[i];
+      if (s && (s.top || s.left)) {
+        n.scrollTop = s.top;
+        n.scrollLeft = s.left;
+      }
+    });
+    restore();
+    requestAnimationFrame(restore); // sau khi ảnh / canvas có kích thước thật
+  };
+}
+// thanh điều hướng chia nhóm theo các bước làm game
+const GROUPS = [
+  ['Bắt đầu', ['home', 'projects', 'wizard', 'ai']],
+  ['1 · Nhân vật', ['project', 'sprite', 'library']],
+  ['2 · Thế giới', ['rooms', 'biomes', 'enemies']],
+  ['3 · Nội dung', ['campaign', 'weapons', 'upgrades']],
+  ['Nâng cao', ['rules', 'assets']],
+  ['4 · Hoàn thiện', ['play', 'export', 'guide']],
+];
+nav.replaceChildren(...GROUPS.flatMap(([title, ids]) => [
+  h('div', { class: 'nav-group', 'data-group': title }, title),
+  ...ids.map((id) => h('button', { type: 'button', class: 'tab', 'data-tab': id, onclick: () => show(id) }, TAB_NAMES[id])),
+]));
+const tabButtons = () => [...nav.querySelectorAll('.tab')];
 
 const changed = (reason) => store.changed(reason);
 let roomsBuilt = false;
@@ -78,7 +120,8 @@ function testProjectForRoom(room) {
 function show(id) {
   tab = id;
   localStorage.setItem('tg-web.tab', id);
-  for (const button of nav.children) button.classList.toggle('active', button.dataset.tab === id);
+  for (const button of tabButtons()) button.classList.toggle('active', button.dataset.tab === id);
+  document.body.dataset.tab = id;
   for (const [key, el] of Object.entries(paneEls)) el.hidden = key !== id;
   render(id);
   if (drawerMode === 'help') openHelp();
@@ -115,6 +158,9 @@ function render(id) {
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
   else if (id === 'sprite') spritePanel(el, p, changed);
+  else if (id === 'rules') rulesPanel(el, p, changed);
+  else if (id === 'projects') projectsPanel(el, { store, actions: homeActions, onChange: renderProjects });
+  else if (id === 'ai') aiPanel(el, { store, changed, show, adopt: (project) => (store.adopt(project), renderProjects(), show(project.campaign?.enabled ? 'campaign' : 'project')) });
   else if (id === 'library') libraryPanel(el, p, changed, { go: show });
   else if (id === 'wizard') wizardPanel(el, { onCreate: (project) => {
     store.adopt(project);
@@ -149,13 +195,13 @@ const homeActions = {
     if (id !== store.project.id) store.open(id);
     store.duplicate();
     renderProjects();
-    render('home');
+    render(tab);
   },
   remove(id) {
     const entry = store.list().find((p) => p.id === id);
     if (!confirm(`Xoá dự án "${entry?.name ?? id}" khỏi trình duyệt này? Không hoàn tác được (nên lưu file .json trước).`)) return;
     removeProject(id);
-    render('home');
+    render(tab);
   },
   importFile: () => $('#import-file').click(),
   go: (t) => show(t),
@@ -234,6 +280,10 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------- chơi thử
 let frame = null;
 function renderPlay(el) {
+  if (!store.project.meta?.playtested) {
+    store.project.meta = { ...store.project.meta, playtested: true };
+    changed('meta');
+  }
   store.saveNow();
   const s = summary(issues());
   const note = playOverride ? h('div', { class: 'banner' }, 'Đang chơi thử một phòng (màn rút gọn). ', h('button', { class: 'btn small', type: 'button', onclick: () => ((playOverride = null), renderPlay(el)) }, 'Chơi cả game')) : null;
@@ -257,8 +307,9 @@ function renderPlay(el) {
   );
 }
 window.addEventListener('message', (e) => {
-  if (!frame || e.source !== frame.contentWindow || e.data?.type !== 'tg-ready') return;
-  frame.contentWindow.postMessage({ type: 'tg-project', project: playOverride ?? store.project }, '*');
+  if (e.data?.type !== 'tg-ready') return;
+  if (frame && e.source === frame.contentWindow) frame.contentWindow.postMessage({ type: 'tg-project', project: playOverride ?? store.project }, '*');
+  else if (dockFrame && e.source === dockFrame.contentWindow) dockFrame.contentWindow.postMessage({ type: 'tg-project', project: store.project }, '*');
 });
 
 // ---------------------------------------------------------------- xuất game
@@ -282,6 +333,8 @@ function renderExport(el) {
       ),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', type: 'button', id: 'export-zip', onclick: async (ev) => {
+          store.project.meta = { ...store.project.meta, exported: true };
+          changed('meta');
           if (s.errors && !confirm(`Game còn ${s.errors} lỗi. Vẫn xuất?`)) return;
           ev.target.disabled = true;
           try {
@@ -347,6 +400,7 @@ store.on((reason) => {
   else if (reason === 'open') {
     playOverride = null;
     render(tab);
+    renderProjects(); // ô chọn dự án luôn khớp dự án đang mở
   } else if (reason === 'history') {
     render(tab);
     renderProjects();
@@ -358,11 +412,19 @@ store.on((reason) => {
 });
 
 // ---------------------------------------------------------------- chế độ đơn giản / nâng cao
-const SIMPLE_TABS = new Set(['home', 'wizard', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
+const SIMPLE_TABS = new Set(['home', 'projects', 'wizard', 'ai', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
 let mode = localStorage.getItem('tg-web.mode') || 'simple';
 const modeButton = $('#btn-mode');
 function applyMode() {
-  for (const b of nav.children) b.hidden = mode === 'simple' && !SIMPLE_TABS.has(b.dataset.tab);
+  for (const b of tabButtons()) b.hidden = mode === 'simple' && !SIMPLE_TABS.has(b.dataset.tab);
+  // nhóm "Nâng cao" trong chế độ đơn giản: hiện một nút mở khoá thay cho các tab
+  for (const g of nav.querySelectorAll('.nav-group')) {
+    const ids = GROUPS.find(([t]) => t === g.dataset.group)[1];
+    const allHidden = ids.every((id) => mode === 'simple' && !SIMPLE_TABS.has(id));
+    g.classList.toggle('locked', allHidden);
+    g.textContent = allHidden ? `🔒 ${g.dataset.group} - bấm để mở` : g.dataset.group;
+    g.onclick = allHidden ? () => modeButton.click() : null;
+  }
   modeButton.textContent = mode === 'simple' ? '🧭 Đơn giản' : '🛠 Nâng cao';
   modeButton.title = mode === 'simple' ? 'Đang ẩn các tab nâng cao (vũ khí, lò rèn, tài nguyên). Bấm để hiện đủ.' : 'Đang hiện mọi tab. Bấm để chỉ hiện tab cơ bản.';
 }
@@ -393,9 +455,154 @@ document.addEventListener('keydown', (e) => {
 });
 store.on(() => setTimeout(updateUndo, 0));
 
+// ---------------------------------------------------------------- thanh "đang làm game": tiến độ + thao tác nhanh
+const context = $('#context');
+/** Danh sách việc để hoàn thiện một game (tiêu chí thật, tự cập nhật). */
+function progressSteps(p) {
+  const defaultName = /^(game trống|game mới|game của tôi)/i.test(p.name);
+  const kinds = Object.values(p.enemies).filter((e) => !String(e.archetype).includes('boss') && e.archetype !== 'warden').length;
+  const stages = p.campaign?.enabled ? p.campaign.chapters.reduce((n, c) => n + c.stages.length, 0) : 0;
+  return [
+    ['Đặt tên và cốt truyện', !defaultName && (p.description ?? '').length > 15, 'project'],
+    ['Nhân vật có hình riêng', Boolean(p.hero.asset) || Object.values(p.assets ?? {}).some((a) => a.drawn) || Object.values(p.enemies).some((e) => e.asset), 'sprite'],
+    ['Ít nhất 3 loại kẻ địch', kinds >= 3, 'enemies'],
+    ['Có trùm cuối', p.biomes.some((b) => b.boss), 'biomes'],
+    ['Nhiều màn chơi (chiến dịch / ≥ 3 vùng)', stages >= 3 || p.biomes.length >= 3, 'campaign'],
+    ['Đã chơi thử', Boolean(p.meta?.playtested), 'play'],
+    ['Không còn lỗi logic', summary(issues()).errors === 0, 'check'],
+    ['Đã xuất bản', Boolean(p.meta?.exported), 'export'],
+  ];
+}
+function renderContext() {
+  const p = store.project;
+  if (!p) return;
+  const steps = progressSteps(p);
+  const done = steps.filter((x) => x[1]).length;
+  const stages = p.campaign?.enabled ? p.campaign.chapters.reduce((n, c) => n + c.stages.length, 0) : 0;
+  const art = themePreview(p.genre === 'topdown' ? 'dungeon' : p.biomes[0]?.theme ?? 'dungeon', 96, 54);
+  const next = steps.find((x) => !x[1]);
+  context.replaceChildren(
+    h('button', { type: 'button', class: 'ctx-game', title: 'Sửa tên, mô tả, nhân vật chính', onclick: () => show('project') },
+      art,
+      h('span', { class: 'ctx-text' },
+        h('small', {}, 'Đang làm game'),
+        h('strong', { id: 'ctx-name' }, p.name),
+        h('small', { class: 'muted' }, `${p.genre === 'topdown' ? 'Nhập vai nhìn từ trên' : 'Hành động màn hình ngang'} · ${stages ? `${stages} màn chiến dịch` : `${p.biomes.length} vùng`} · ${Object.keys(p.enemies).length} kẻ địch`),
+      ),
+    ),
+    h('button', { type: 'button', class: 'ctx-progress', id: 'ctx-progress', title: 'Xem các bước hoàn thiện', onclick: () => (drawerMode === 'progress' ? closeDrawer() : openProgress()) },
+      h('span', {}, `Hoàn thiện ${done}/${steps.length}`),
+      h('span', { class: 'bar' }, h('span', { style: `width:${(done / steps.length) * 100}%` })),
+      next ? h('small', { class: 'muted' }, `Tiếp theo: ${next[0]}`) : h('small', { class: 'ok-line' }, 'Game đã sẵn sàng!'),
+    ),
+    h('div', { class: 'ctx-actions' },
+      h('button', { type: 'button', class: 'btn primary small', onclick: () => show('play') }, '▶ Chơi thử'),
+      h('button', { type: 'button', class: `btn small${dockOpen ? ' on' : ''}`, id: 'btn-split', title: 'Chia đôi màn hình: vừa sửa vừa xem game chạy', onclick: toggleDock }, '⇆ Chia đôi'),
+      h('button', { type: 'button', class: 'btn small', id: 'btn-phone', title: 'Chơi thử trên điện thoại', onclick: () => (drawerMode === 'phone' ? closeDrawer() : openPhone()) }, '📱 Điện thoại'),
+      undoButton, redoButton, checkButton, $('#btn-help'),
+    ),
+  );
+}
+function openProgress() {
+  drawerMode = 'progress';
+  const steps = progressSteps(store.project);
+  $('#drawer-title').textContent = 'Các bước hoàn thiện game';
+  $('#drawer-body').replaceChildren(
+    h('p', { class: 'muted small' }, 'Danh sách tự cập nhật theo nội dung game. Bấm một bước để làm ngay.'),
+    h('div', { class: 'issues' }, ...steps.map(([label, ok, target], i) => h('button', { type: 'button', class: `issue ${ok ? 'done' : 'tip'}`, onclick: () => (target === 'check' ? openCheck() : show(target)) },
+      h('span', {}, ok ? '✅' : `${i + 1}.`), h('span', { class: 'grow' }, label), h('small', { class: 'muted' }, ok ? 'Xong' : 'Làm ngay →')))),
+  );
+  drawer.hidden = false;
+}
+
+// chia đôi màn hình: khung game chạy cạnh trình biên tập, tự tải lại sau khi lưu
+const dock = $('#dock');
+let dockOpen = localStorage.getItem('tg-web.split') === '1';
+let dockFrame = null;
+let dockTimer = null;
+function reloadDock() {
+  if (!dockOpen) return;
+  dockFrame = h('iframe', { class: 'play-frame dock-play', src: `play.html?embed=1&preview=1&t=${Date.now()}`, title: 'Xem trước', allow: 'fullscreen; gamepad; autoplay' });
+  dock.querySelector('.dock-frame').replaceChildren(dockFrame);
+}
+function toggleDock() {
+  dockOpen = !dockOpen;
+  localStorage.setItem('tg-web.split', dockOpen ? '1' : '0');
+  dock.hidden = !dockOpen;
+  document.body.classList.toggle('split', dockOpen);
+  if (dockOpen) reloadDock();
+  else {
+    dock.querySelector('.dock-frame').replaceChildren();
+    dockFrame = null;
+  }
+  renderContext();
+}
+$('#dock-close').addEventListener('click', toggleDock);
+$('#dock-reload').addEventListener('click', reloadDock);
+store.on((reason) => {
+  if (reason !== 'saved' || !dockOpen || !$('#dock-auto').checked || tab === 'play') return;
+  clearTimeout(dockTimer);
+  dockTimer = setTimeout(reloadDock, 1200);
+});
+
+// chơi trên điện thoại: link chứa cả game (nén), mở trên điện thoại là chơi
+const b64url = (bytes) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+function phoneLink() {
+  const data = deflateSync(strToU8(JSON.stringify(store.project)), { level: 9 });
+  return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}play.html#p=${b64url(data)}`;
+}
+function openPhone() {
+  drawerMode = 'phone';
+  const link = phoneLink();
+  const kb = Math.round(link.length / 1024);
+  const local = /^(localhost|127\.)/.test(location.hostname);
+  const box = h('textarea', { rows: 3, readonly: true, class: 'phone-link' });
+  box.value = link;
+  const msg = h('span', { class: 'muted small' });
+  $('#drawer-title').textContent = 'Chơi thử trên điện thoại';
+  $('#drawer-body').replaceChildren(
+    h('p', {}, 'Game chạy được trên điện thoại: có cần điều khiển cảm ứng, nút đánh / nhảy / kỹ năng, tự nhắc xoay ngang màn hình.'),
+    h('h4', {}, 'Cách 1 - gửi link (nhanh nhất)'),
+    h('p', { class: 'small' }, 'Link dưới đây chứa toàn bộ game của bạn. Gửi qua Zalo / Messenger / email rồi mở trên điện thoại là chơi.'),
+    box,
+    h('div', { class: 'row tight-row' },
+      h('button', { type: 'button', class: 'btn primary small', onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          msg.textContent = '✓ Đã chép link';
+        } catch {
+          box.select();
+          msg.textContent = 'Bấm Ctrl+C để chép';
+        }
+      } }, '📋 Chép link'),
+      h('a', { class: 'btn small', href: link, target: '_blank', rel: 'noopener' }, '↗ Mở thử'),
+      navigator.share ? h('button', { type: 'button', class: 'btn small', onclick: () => navigator.share({ title: store.project.name, url: link }).catch(() => {}) }, '📤 Chia sẻ') : null,
+      msg,
+    ),
+    h('p', { class: 'muted small' }, `Độ dài link: ${kb} KB${kb > 60 ? ' - khá dài vì có hình tự nhập; vài ứng dụng nhắn tin có thể cắt link. Dùng cách 2 nếu không mở được.' : '.'}`),
+    local ? h('p', { class: 'warn small' }, '⚠ Bạn đang chạy website trên máy (localhost) nên điện thoại không mở được link này. Dùng bản trên mạng (ví dụ tg-studio-chi.vercel.app) để tạo link.') : null,
+    h('h4', {}, 'Cách 2 - xuất bản'),
+    h('p', { class: 'small' }, 'Tab ⬇ Xuất game → tải .zip → đưa lên itch.io / GitHub Pages. Game xuất ra cài được như ứng dụng ("Thêm vào màn hình chính").'),
+    h('button', { type: 'button', class: 'btn small', onclick: () => show('export') }, 'Mở tab Xuất game →'),
+  );
+  drawer.hidden = false;
+}
+store.on((reason) => reason !== 'saved' && setTimeout(renderContext, 0));
+
 await store.boot();
+if (dockOpen) {
+  dock.hidden = false;
+  document.body.classList.add('split');
+  reloadDock();
+}
+renderContext();
 applyMode();
 updateUndo();
+checkServerAI().then(() => tab === 'ai' && render('ai'));
 renderProjects();
 updateCheckBadge();
 show(TABS.some(([id]) => id === tab) ? tab : 'home');

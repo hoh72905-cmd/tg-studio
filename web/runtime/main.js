@@ -7,6 +7,7 @@ import { input } from './input.js';
 import { setProject } from './project.js';
 import { loadSave, save } from './save.js';
 import { createUI } from './ui.js';
+import { inflateSync, strFromU8 } from '../vendor/fflate.js';
 
 const params = new URLSearchParams(location.search);
 const embedded = params.has('embed');
@@ -22,8 +23,25 @@ function fromEditor() {
   });
 }
 
+/** Game gửi qua link (play.html#p=...): dự án nén deflate + base64url ngay trong link, không cần máy chủ. */
+function fromLink() {
+  const m = location.hash.match(/^#p=([\w-]+)/);
+  if (!m) return null;
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(strFromU8(inflateSync(bytes)));
+  } catch (err) {
+    console.error('Link game hỏng', err);
+    return null;
+  }
+}
+
 async function loadProject() {
   if (embedded) return fromEditor();
+  const linked = fromLink();
+  if (linked) return linked;
   try {
     const response = await fetch('game.json', { cache: 'no-store' });
     if (response.ok) return await response.json();

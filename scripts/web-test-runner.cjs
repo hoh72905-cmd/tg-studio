@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
   try {
     // ================= Trình biên tập (index.html) =================
     await win.loadURL(BASE);
-    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 15 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 18 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
     await shot('00-editor-project');
     // trang bắt đầu, kiểm tra logic, hướng dẫn
@@ -137,6 +137,16 @@ app.whenReady().then(async () => {
     await js(`(document.querySelector('#px-undo').click(), true)`);
     check('Xưởng nhân vật: nút ↶ Hoàn tác / ↷ Làm lại hoạt động', undoReady && (await js(`!document.querySelector('#px-redo').disabled`)));
     check('Kiểm tra thiết kế nhân vật hiện gợi ý + nút sửa nhanh', await js(`document.querySelectorAll('.px-check .issue').length > 0 && document.querySelectorAll('.px-check button').length > 0`));
+    // đổi cỡ khung: hình mới 32×32, phóng to hình đang vẽ ×2, hoàn tác
+    await js(`(() => { window.confirm = () => true; const sel = [...document.querySelectorAll('.pane-sprite select')].find((x) => [...x.options].some((o) => o.value === '128')); sel.value = '32'; sel.dispatchEvent(new Event('change')); document.querySelector('#px-new').click(); return true; })()`);
+    await sleep(300);
+    check('Hình mới 32×32: ô chọn cỡ giữ đúng 32', await js(`(() => { const sel = [...document.querySelectorAll('.pane-sprite select')].find((x) => [...x.options].some((o) => o.value === '128')); return sel.value === '32' && document.querySelectorAll('.px-thumb').length === 1 && document.querySelector('.px-canvas').width % 32 === 0; })()`));
+    await js(`(() => { const sel = document.querySelectorAll('.pane-sprite .side select')[1]; sel.value = '64'; sel.dispatchEvent(new Event('change')); document.querySelector('#px-resize').click(); return true; })()`);
+    await sleep(300);
+    const z64 = await js(`document.querySelector('.px-canvas').width`);
+    await js(`(document.querySelector('#px-undo').click(), true)`);
+    await sleep(300);
+    check('Đổi cỡ hình đang vẽ 32 → 64 và hoàn tác về 32', z64 % 64 === 0 && (await js(`document.querySelector('.pane-sprite .side h3:nth-of-type(3)')?.textContent.includes('32×32') || [...document.querySelectorAll('.pane-sprite .side h3')].some((x) => x.textContent.includes('(32×32)'))`)), String(z64));
     await shot('00a7-sprite');
     // hoàn tác toàn dự án
     await js(`(() => { TG_EDITOR.show('project'); const p = TG_EDITOR.store.project; window.__oldName = p.name; p.name = 'Tên Đổi Thử'; TG_EDITOR.store.changed('name'); return true; })()`);
@@ -177,20 +187,84 @@ app.whenReady().then(async () => {
     await sleep(300);
     check('Qua màn: sao + kinh nghiệm, mở khoá màn tiếp', await cf().executeJavaScript(`(() => { const t = document.querySelector('.tt-overlay').textContent; return t.includes('Chinh phục thành công') && t.includes('Màn tiếp') && document.querySelectorAll('.tt-bigstars .on').length >= 1; })()`));
     await shot('00b2-stage-clear');
+    // giữ vị trí cuộn sau khi chọn (không nhảy về đầu trang)
+    await js(`TG_EDITOR.show('wizard'), true`);
+    await sleep(300);
+    await js(`(() => { document.querySelector('.pane-wizard .main').scrollTop = 500; return true; })()`);
+    await sleep(100);
+    await js(`(document.querySelector('[data-choice="setting:forest"]').click(), true)`);
+    await sleep(300);
+    check('Giữ nguyên vị trí cuộn sau khi chọn', (await js(`document.querySelector('.pane-wizard .main').scrollTop`)) > 300, String(await js(`document.querySelector('.pane-wizard .main').scrollTop`)));
+    check('Thanh "Đang làm game": tên game + tiến độ hoàn thiện', await js(`document.querySelector('#ctx-name').textContent === TG_EDITOR.store.project.name && document.querySelector('#ctx-progress').textContent.includes('Hoàn thiện') && document.querySelector('#ctx-progress').textContent.includes('/8')`));
+    await js(`TG_EDITOR.show('projects'), true`);
+    await sleep(500);
+    check('Dự án của tôi: thẻ cho mọi dự án', await js(`document.querySelectorAll('.proj-card').length === TG_EDITOR.store.list().length && TG_EDITOR.store.list().length >= 3`));
+    await shot('00b3-projects');
     await js(`(TG_EDITOR.store.open(${JSON.stringify('__ID__')}), true)`.replace('__ID__', firstId));
-    check('Game mẫu không có lỗi logic', await js(`TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0 && document.querySelector('#btn-check').textContent.includes('Không có lỗi')`));
+    // luật chơi sáng tạo: sinh tồn + quy tắc
+    await js(`TG_EDITOR.show('rules'), true`);
+    await sleep(300);
+    await js(`(document.querySelector('[data-recipe="Sinh tồn"]').click(), true)`);
+    await js(`(document.querySelector('#add-trigger').click(), true)`);
+    check('Luật chơi: áp bộ luật "Sinh tồn" + thêm quy tắc Khi…thì…', await js(`TG_EDITOR.store.project.rules.goal === 'survive' && TG_EDITOR.store.project.rules.triggers.length === 1`));
+    await shot('00b4-rules');
+    await js(`TG_EDITOR.show('play'), true`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'chơi luật sinh tồn');
+    await sleep(1200);
+    check('Kiểu chơi Sinh tồn chạy trong game (đồng hồ + cổng khoá)', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.objective?.type === 'survive' && s.objective.have > 0 && document.querySelector('.tt-objective').textContent.includes('Sống sót') && !!s.lockReason(); })()`));
+    await js(`(() => { const r = TG_EDITOR.store.project.rules; r.goal = 'exit'; r.triggers = []; r.lifesteal = 0; TG_EDITOR.store.changed('rules'); return true; })()`);
+    // chia đôi màn hình
+    await js(`TG_EDITOR.show('biomes'), true`);
+    await sleep(200);
+    await js(`(document.querySelector('#btn-split').click(), true)`);
+    await waitFor(() => frameOf('preview=1') && frameOf('preview=1').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'khung xem trước');
+    check('Chia đôi màn hình: game chạy cạnh trình biên tập', await js(`!document.querySelector('#dock').hidden && document.body.classList.contains('split')`));
+    await sleep(500);
+    await shot('00b5-split');
+    await js(`(document.querySelector('#btn-split').click(), true)`);
+    // chơi trên điện thoại: link chứa cả game
+    await js(`(document.querySelector('#btn-phone').click(), true)`);
+    await sleep(200);
+    const link = await js(`document.querySelector('.phone-link').value`);
+    check('Link chơi trên điện thoại chứa cả game', link.includes('play.html#p=') && link.length > 2000);
+    await js(`(() => { const f = document.createElement('iframe'); f.id = 'linktest'; f.src = ${JSON.stringify('__L__')}; document.body.append(f); return true; })()`.replace('__L__', link));
+    await waitFor(() => js(`(() => { try { const w = document.querySelector('#linktest').contentWindow; return w.document.title === TG_EDITOR.store.project.name && !!w.TG_GAME; } catch { return false; } })()`), 20000, 'mở game từ link');
+    check('Mở link: game tải đúng dự án', true);
+    await js(`(document.querySelector('#linktest').remove(), document.querySelector('#drawer-close').click(), true)`);
+    // trợ lý AI (chỉ khi bật TG_TEST_AI - tốn vài lượt Gemini)
+    if (process.env.TG_TEST_AI) {
+      await js(`(() => { window.alert = () => {}; TG_EDITOR.show('ai'); return true; })()`);
+      await waitFor(() => js(`document.querySelector('.ai-status').textContent.includes('khoá của website')`), 8000, 'AI máy chủ');
+      check('Trợ lý AI: dùng khoá của website (máy chủ)', true);
+      await js(`(() => { const t = document.querySelector('#ai-char-prompt'); t.value = 'hiệp sĩ giáp bạc, khiên tròn, tóc vàng'; t.dispatchEvent(new Event('input')); document.querySelector('[data-ai-run="char"]').click(); return true; })()`);
+      await waitFor(() => js(`!!document.querySelector('#ai-char-result .ai-char, #ai-char-result .warn')`), 90000, 'AI tạo nhân vật');
+      const nEn = await js(`Object.keys(TG_EDITOR.store.project.enemies).length`);
+      const charErr = await js(`document.querySelector('#ai-char-result .warn')?.textContent ?? ''`);
+      if (!charErr) await js(`([...document.querySelectorAll('#ai-char-result button')].find((b) => b.textContent.includes('kẻ địch')).click(), true)`);
+      check('AI tạo nhân vật (ghép phụ kiện) và thêm làm kẻ địch', !charErr && (await js(`Object.keys(TG_EDITOR.store.project.enemies).length`)) === nEn + 1, charErr);
+      await js(`(() => { const t = document.querySelector('#ai-game-prompt'); t.value = 'mèo ninja giải cứu thành phố khỏi robot'; t.dispatchEvent(new Event('input')); document.querySelector('[data-ai-run="game"]').click(); return true; })()`);
+      await waitFor(() => js(`!!document.querySelector('[data-ai-apply="game"], #ai-game-result .warn')`), 120000, 'AI tạo game');
+      const gameErr = await js(`document.querySelector('#ai-game-result .warn')?.textContent ?? ''`);
+      await shot('00b6-ai');
+      if (!gameErr) await js(`(document.querySelector('[data-ai-apply="game"]').click(), true)`);
+      await sleep(400);
+      check('AI tạo cả game từ ý tưởng (chiến dịch, kẻ địch, lời thoại)', !gameErr && (await js(`TG_EDITOR.store.project.campaign.enabled && TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0`)), gameErr);
+      await js(`(TG_EDITOR.store.open(${JSON.stringify('__ID__')}), true)`.replace('__ID__', firstId));
+      await sleep(500);
+    }
+    check('Game mẫu không có lỗi logic', await js(`TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0 && document.querySelector('#btn-check').textContent.includes('Không có lỗi')`), await js(`JSON.stringify([TG_EDITOR.store.project.name, document.querySelector('#btn-check').textContent, TG_EDITOR.checkProject().filter((i) => i.level !== 'tip').map((i) => i.text)])`));
     await js(`(() => { TG_EDITOR.store.project.hero.hp = 0; TG_EDITOR.store.changed('hero'); return true; })()`);
     await sleep(600);
     const badBadge = await js(`document.querySelector('#btn-check').textContent`);
     await js(`(() => { TG_EDITOR.openCheck(); return true; })()`);
     await sleep(200);
-    check('Kiểm tra phát hiện lỗi (máu = 0) và chỉ chỗ sửa', badBadge.includes('lỗi') && (await js(`!document.querySelector('#drawer').hidden && !!document.querySelector('.issue.error')`)), badBadge);
+    check('Kiểm tra phát hiện lỗi (máu = 0) và chỉ chỗ sửa', badBadge.includes('lỗi') && (await js(`!document.querySelector('#drawer').hidden && !!document.querySelector('#drawer-body .issue.error')`)), badBadge);
     await shot('00a2-check');
-    await js(`(() => { document.querySelector('.issue.error').click(); TG_EDITOR.store.project.hero.hp = 100; TG_EDITOR.store.changed('hero'); document.querySelector('#drawer-close').click(); return true; })()`);
+    await js(`(() => { document.querySelector('#drawer-body .issue.error').click(); TG_EDITOR.store.project.hero.hp = 100; TG_EDITOR.store.changed('hero'); document.querySelector('#drawer-close').click(); return true; })()`);
     check('Bấm vào lỗi mở đúng tab', await js(`localStorage.getItem('tg-web.tab') === 'project'`));
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
-    check('Hướng dẫn chi tiết: 16 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 16`));
+    check('Hướng dẫn chi tiết: 19 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 19`));
     await shot('00a3-guide');
     await js(`TG_EDITOR.show('rooms'), true`);
     await waitFor(() => js(`!!document.querySelector('.room-canvas')`), 5000, 'trình vẽ phòng');

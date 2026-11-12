@@ -99,6 +99,7 @@ export function checkProject(p) {
       else {
         if (st.objective.type === 'boss' && !b.boss) add('error', 'campaign', `Màn "${st.name}" có mục tiêu "Hạ trùm" nhưng vùng "${b.name}" không có trùm - người chơi không thể thắng.`);
         if (st.objective.type === 'kills' && !(b.density > 0)) add('error', 'campaign', `Màn "${st.name}" cần hạ kẻ địch nhưng vùng "${b.name}" có mật độ kẻ địch = 0.`);
+        if (st.objective.type === 'collect' && st.objective.count > 150) add('warn', 'campaign', `Màn "${st.name}" cần ${st.objective.count} vàng - có thể không đủ vàng trong màn.`);
         if (st.objective.type === 'kills' && st.objective.count > 30) add('warn', 'campaign', `Màn "${st.name}" cần hạ ${st.objective.count} kẻ địch - có thể nhiều hơn số kẻ địch trong màn (game sẽ tự giảm xuống).`);
       }
       if (st.par < 30) add('warn', 'campaign', `Màn "${st.name}": thời gian chuẩn ${st.par} giây quá ngắn để đạt 3 sao.`);
@@ -107,6 +108,21 @@ export function checkProject(p) {
     const ids = all.map(({ st }) => st.id);
     if (new Set(ids).size !== ids.length) add('error', 'campaign', 'Có hai màn trùng mã - xoá và tạo lại một màn.');
     if (all.length && all.at(-1).st.objective.type !== 'boss') add('tip', 'campaign', 'Màn cuối chiến dịch chưa phải trận đánh trùm - kết thúc bằng trùm sẽ kịch tính hơn.');
+  }
+
+  // ---- luật chơi sáng tạo
+  const R = p.rules;
+  if (R) {
+    if (R.goal === 'collect' && R.goalValue > 150) add('warn', 'rules', `Kiểu chơi "Thu thập" cần ${R.goalValue} vàng mỗi vùng - có thể không đủ vàng rơi ra. Tăng "Vàng rơi ra" hoặc giảm số vàng.`);
+    if (R.goal === 'timeattack' && R.goalValue < 30) add('warn', 'rules', `Đua thời gian chỉ ${R.goalValue} giây - người chơi khó kịp tới cổng ra.`);
+    if (R.goal === 'survive' && R.goalValue > 300) add('tip', 'rules', `Sinh tồn ${R.goalValue} giây mỗi vùng khá dài - người chơi có thể mỏi.`);
+    if (R.enemyDamage === 0) add('tip', 'rules', 'Kẻ địch không gây sát thương - game không có thử thách.');
+    if (R.hardcore && R.regen <= 0 && R.lifesteal <= 0) add('tip', 'rules', 'Chế độ một mạng không có cách hồi máu - rất khó. Cân nhắc thêm hút máu hoặc quy tắc hồi máu.');
+    for (const t of R.triggers ?? []) {
+      if (t.when === 'timer' && t.do === 'spawn' && (t.every ?? 10) < 5) add('warn', 'rules', 'Quy tắc gọi kẻ địch mỗi dưới 5 giây - màn chơi sẽ ngập quái.');
+      if (t.do === 'win' && ['area', 'timer'].includes(t.when) && (t.every ?? 1) <= 3) add('error', 'rules', 'Quy tắc "Hoàn thành vùng ngay" chạy quá sớm - người chơi qua màn mà không cần chơi.');
+      if (t.do === 'damage' && t.when === 'hurt') add('warn', 'rules', 'Quy tắc "bị đánh → mất máu" làm mất máu gấp đôi mỗi lần trúng đòn.');
+    }
   }
 
   // ---- cân bằng độ khó (ước lượng)

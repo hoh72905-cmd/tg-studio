@@ -142,3 +142,14 @@ body.tt-page { display: grid; place-items: center; font-family: "Trebuchet MS", 
 .tt-dialog-body p { margin: 0.2em 0 0.3em; font-size: 1.05em; line-height: 1.35; }
 .tt-dialog-body small { color: #9d92bd; font-size: 0.7em; }
 .tt-skip { font-size: 0.75em; padding: 0.3em 0.8em; }
+
+/* cần điều khiển ảo + nhắc xoay ngang (điện thoại) */
+.tt-stick { pointer-events: auto; position: relative; width: 17cqw; height: 17cqw; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.04)); border: 0.3cqw solid rgba(255, 255, 255, 0.28); touch-action: none; }
+.tt-knob { position: absolute; left: 50%; top: 50%; width: 7.5cqw; height: 7.5cqw; margin: -3.75cqw 0 0 -3.75cqw; border-radius: 50%; background: rgba(255, 255, 255, 0.35); border: 0.3cqw solid rgba(255, 255, 255, 0.6); transition: transform 0.05s; }
+.tt-tleft { bottom: 4cqw; }
+.tt-rotate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  .tt-rotate { display: grid; position: fixed; inset: 0; z-index: 100; place-items: center; text-align: center; background: rgba(8, 5, 14, 0.94); color: #f2ecff; font: 600 18px system-ui, sans-serif; padding: 24px; }
+  .tt-rotate span { display: block; font-size: 54px; margin-bottom: 12px; animation: tt-rot 1.6s ease-in-out infinite; }
+}
+@keyframes tt-rot { 50% { transform: rotate(90deg); } }

@@ -20,6 +20,7 @@ function h(tag, props = {}, ...children) {
   el.append(...children.flat().filter((c) => c != null && c !== false));
   return el;
 }
+const coarse = () => window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function createUI(root, game, { embedded = false } = {}) {
@@ -89,6 +90,7 @@ export function createUI(root, game, { embedded = false } = {}) {
         button(`⚒ Lò Rèn  ·  ${save.ash} Tro`, forge),
         button('? Cách chơi', howto),
         button('⚙ Cài đặt', () => settings(title)),
+        coarse() && document.fullscreenEnabled && !document.fullscreenElement ? button('⛶ Toàn màn hình', () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}).finally(title)) : null,
       ),
       h('p', { class: 'tt-best' }, `Kỷ lục: tới vùng ${Math.min(save.best.biome + 1, p.biomes.length)}/${p.biomes.length} · thắng ${save.best.wins} lần · ${save.best.runs} lượt chơi`),
     ));
@@ -464,9 +466,44 @@ export function createUI(root, game, { embedded = false } = {}) {
       b.addEventListener('pointerleave', off);
       return b;
     };
+    // cần điều khiển ảo 8 hướng: kéo ngón cái quanh tâm
+    const knob = h('div', { class: 'tt-knob' });
+    const stick = h('div', { class: 'tt-stick' }, knob);
+    const dirs = ['left', 'right', 'up', 'down'];
+    let stickId = null;
+    const moveStick = (e) => {
+      const r = stick.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      let dx = (e.clientX - cx) / (r.width / 2);
+      let dy = (e.clientY - cy) / (r.height / 2);
+      const len = Math.hypot(dx, dy);
+      if (len > 1) (dx /= len), (dy /= len);
+      knob.style.transform = `translate(${dx * 35}%, ${dy * 35}%)`;
+      const topdown = project().genre === 'topdown';
+      const want = { left: dx < -0.35, right: dx > 0.35, up: topdown ? dy < -0.35 : dy < -0.75, down: dy > (topdown ? 0.35 : 0.6) };
+      for (const d of dirs) input.setVirtual(d, want[d]);
+    };
+    const releaseStick = (e) => {
+      if (e.pointerId !== stickId) return;
+      stickId = null;
+      knob.style.transform = '';
+      for (const d of dirs) input.setVirtual(d, false);
+    };
+    stick.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      initAudio();
+      stickId = e.pointerId;
+      stick.setPointerCapture(e.pointerId);
+      moveStick(e);
+    });
+    stick.addEventListener('pointermove', (e) => e.pointerId === stickId && moveStick(e));
+    stick.addEventListener('pointerup', releaseStick);
+    stick.addEventListener('pointercancel', releaseStick);
+    const topdown = project().genre === 'topdown';
     pad.append(
-      h('div', { class: 'tt-tleft' }, btn('left', '◀', 'dir'), btn('down', '▼', 'dir'), btn('right', '▶', 'dir')),
-      h('div', { class: 'tt-tright' }, btn('heal', '♥', 'small'), btn('interact', 'E', 'small'), btn('skill', 'K', ''), btn('roll', '⟳', ''), btn('attack', '⚔', 'big'), btn('jump', '⤒', 'big')),
+      h('div', { class: 'tt-tleft' }, stick),
+      h('div', { class: 'tt-tright' }, btn('heal', '♥', 'small'), btn('interact', 'E', 'small'), btn('skill', 'K', ''), btn('roll', '⟳', ''), btn('attack', '⚔', 'big'), btn('jump', topdown ? '💨' : '⤒', 'big')),
       h('div', { class: 'tt-tpause' }, btn('pause', 'II', 'small')),
     );
     const coarse = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -483,6 +520,7 @@ export function createUI(root, game, { embedded = false } = {}) {
     const params = new URLSearchParams(location.search);
     const stageParam = params.get('stage');
     if (stageParam && stageById(stageParam)) start(stageParam); // chơi thử một màn từ trình biên tập
+    else if (params.has('preview')) start(); // khung xem trước cạnh trình biên tập: vào thẳng game
     else if (embedded && campaign()) worldMap(); // dự án có chiến dịch: vào bản đồ chinh phục
     else if (embedded) start(); // chơi thử từ trình biên tập: vào thẳng game
     else title();

@@ -1,9 +1,10 @@
 // Tab "🗺 Chiến dịch": chương → màn chơi, mục tiêu, sao, phần thưởng, lời thoại cốt truyện, lên cấp.
 // Mỗi ô chữ có nút 💡 lấy gợi ý từ bộ ý tưởng (runtime/ideas.js).
 import { chapterName, dialogue, gameTitle, premise, villainName, MOODS } from '../runtime/ideas.js';
+import { GOALS } from '../runtime/rules.js';
 import { bound, card, field, h, row } from './ui.js';
 
-const OBJECTIVES = { exit: 'Tìm cổng ra', kills: 'Hạ đủ số kẻ địch rồi ra cổng', boss: 'Hạ trùm của vùng' };
+const OBJECTIVES = Object.fromEntries(Object.entries(GOALS).map(([k, g]) => [k, g.name]));
 const THEME_MOOD = { forest: 'forest', illusion: 'forest', cliffs: 'forest', dusk: 'forest', cemetery: 'night', swamp: 'night', town: 'night', church: 'night', neon: 'neon' };
 const rnd = Math.random;
 const uid = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -70,8 +71,12 @@ export function campaignPanel(host, p, changed, { onPlayStage } = {}) {
       ),
       h('div', { class: 'grid3 tight' },
         field('Vùng đất (bản đồ, kẻ địch)', bound(st, 'biome', () => (changed('campaign'), redraw()), { options: biomeOptions })),
-        field('Mục tiêu', bound(st.objective, 'type', () => (changed('campaign'), redraw()), { options: OBJECTIVES })),
-        st.objective.type === 'kills' ? field('Số kẻ địch cần hạ', bound(st.objective, 'count', () => changed('campaign'), { type: 'number', min: 1, max: 60 })) : null,
+        field('Kiểu chơi / mục tiêu', bound(st.objective, 'type', () => {
+          st.objective.count ??= { kills: 10, survive: 60, collect: 50, timeattack: 90 }[st.objective.type];
+          changed('campaign');
+          redraw();
+        }, { options: OBJECTIVES })),
+        GOALS[st.objective.type]?.value ? field(GOALS[st.objective.type].value, bound(st.objective, 'count', () => changed('campaign'), { type: 'number', min: 1, max: 999 })) : null,
         field('Thời gian chuẩn ★ (giây)', bound(st, 'par', () => changed('campaign'), { type: 'number', min: 20, max: 1800 })),
         field('Thưởng lần đầu (Tro)', bound(st.reward, 'ash', () => changed('campaign'), { type: 'number', min: 0, max: 999 })),
       ),

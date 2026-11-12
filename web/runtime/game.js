@@ -1,10 +1,11 @@
 // Màn chơi chính: dựng bản đồ, sinh vật thể, xử lý chiến đấu, đạn, vật phẩm, lượt chơi (chết là chơi lại).
 // Giao diện (HUD, menu) là HTML, nói chuyện với scene qua this.game.events.
 import { playMusic, sfx } from './audio.js';
-import { BOONS, VIEW_H, VIEW_W, upgradeCost } from './defaults.js';
+import { BOONS, GRAVITY, VIEW_H, VIEW_W, upgradeCost } from './defaults.js';
 import { Enemy } from './enemies.js';
 import { themeOf } from './themes.js';
-import { biomeIndexOf, levelBonus, levelInfo, nextStage, objectiveText, stageById, starsFor, starsOf, xpFor } from './campaign.js';
+import { biomeIndexOf, levelBonus, levelInfo, nextStage, stageById, starsFor, starsOf, xpFor } from './campaign.js';
+import { goalText, rules } from './rules.js';
 import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
@@ -80,8 +81,8 @@ export class GameScene extends Phaser.Scene {
       biome: 0,
       hp: maxHp,
       maxHp,
-      flasks: hero.flasks + upgradeLevel('flask'),
-      maxFlasks: hero.flasks + upgradeLevel('flask'),
+      flasks: rules().hardcore ? 0 : hero.flasks + upgradeLevel('flask'),
+      maxFlasks: rules().hardcore ? 0 : hero.flasks + upgradeLevel('flask'),
       gold: 0,
       ash: 0,
       banked: 0,
@@ -125,23 +126,222 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- mục tiêu màn (chiến dịch)
   /** Gọi cuối buildLevel: mục tiêu "hạ N kẻ địch" khoá cổng tới khi đạt (không vượt quá số kẻ địch có trong màn). */
   setupObjective() {
-    const o = this.run?.stage?.objective;
+    const R = rules();
+    // mục tiêu: của màn chiến dịch, hoặc kiểu chơi trong Luật chơi (chơi tự do)
+    const o = this.run?.stage?.objective ?? (R.goal && R.goal !== 'exit' ? { type: R.goal, count: R.goalValue } : null);
     const pool = this.enemies.filter((e) => !e.boss).length;
-    this.objective = o?.type === 'kills' && pool > 0 ? { need: Math.max(1, Math.min(o.count ?? 10, pool)), have: 0 } : null;
+    this.objective = null;
+    if (o?.type === 'kills' && pool > 0) this.objective = { type: 'kills', need: Math.max(1, Math.min(o.count ?? 10, pool)), have: 0 };
+    else if (o?.type === 'survive') this.objective = { type: 'survive', need: Math.max(5, o.count ?? 60), have: 0, wave: 0 };
+    else if (o?.type === 'collect') this.objective = { type: 'collect', need: Math.max(1, o.count ?? 50), have: 0, start: this.run.gold };
+    else if (o?.type === 'timeattack') this.objective = { type: 'timeattack', need: Math.max(10, o.count ?? 90), have: 0 };
+    this.objectiveType = o?.type ?? 'exit';
     this.emitObjective();
+    // luật chơi sáng tạo
+    if (!this.topdown) this.physics.world.gravity.y = GRAVITY * (R.gravity || 1);
+    this.ruleState = { counters: {}, clock: 0, lowFired: false, lastHp: this.run.hp, speedUntil: 0, slowUntil: 0, second: 0 };
+    this.setDarkness(R.darkness);
+    this.fireRule('area');
   }
   emitObjective() {
-    const stage = this.run?.stage;
-    if (!stage) return this.emit('objective', null);
     const o = this.objective;
-    this.emit('objective', o ? `Hạ kẻ địch: ${Math.min(o.have, o.need)}/${o.need}` : objectiveText(stage.objective));
+    if (!o) return this.emit('objective', this.run?.stage || this.objectiveType === 'boss' ? goalText(this.run?.stage?.objective ?? { type: this.objectiveType }) : null);
+    const v = Math.min(Math.floor(o.have), o.need);
+    const text = {
+      kills: `Hạ kẻ địch: ${v}/${o.need}`,
+      survive: v >= o.need ? 'Đã sống sót! Tới cổng ra' : `Sống sót: ${o.need - v} giây`,
+      collect: `Vàng: ${v}/${o.need}`,
+      timeattack: `Còn ${Math.max(0, o.need - v)} giây`,
+    }[o.type];
+    this.emit('objective', text);
   }
   /** Lý do cổng ra đang khoá (null = mở). */
   lockReason() {
     if (this.door?.locked) return this.topdown ? 'Cửa bị khoá - hạ trùm trước' : 'Cổng bị khoá - hạ trùm trước';
     const o = this.objective;
-    if (o && o.have < o.need) return `Cổng khoá - hạ thêm ${o.need - o.have} kẻ địch`;
+    if (!o || o.have >= o.need || o.type === 'timeattack') return null;
+    if (o.type === 'kills') return `Cổng khoá - hạ thêm ${o.need - o.have} kẻ địch`;
+    if (o.type === 'survive') return `Cổng khoá - cố sống thêm ${Math.ceil(o.need - o.have)} giây`;
+    if (o.type === 'collect') return `Cổng khoá - nhặt thêm ${o.need - Math.floor(o.have)} vàng`;
     return null;
+  }
+
+  // ---------------------------------------------------------------- luật chơi sáng tạo (rules.js)
+  /** Gọi mỗi khung hình: đồng hồ mục tiêu, đợt quái, hồi máu, sự kiện bị đánh / máu thấp, quy tắc theo giờ. */
+  tickRules(dt) {
+    const R = rules();
+    const st = this.ruleState;
+    if (!st) return;
+    const run = this.run;
+    const o = this.objective;
+    if (o?.type === 'survive' && o.have < o.need) {
+      o.have += dt;
+      if (o.have >= (o.wave + 1) * 7 && this.enemies.filter((e) => !e.dead).length < 25) {
+        o.wave++;
+        this.spawnExtra(1 + Math.floor(o.wave / 3));
+      }
+      if (o.have >= o.need) {
+        this.toast('Đã sống sót! Cổng ra đã mở.');
+        sfx('chest');
+      }
+    } else if (o?.type === 'collect') {
+      const had = o.have;
+      o.have = run.gold - o.start;
+      if (had < o.need && o.have >= o.need) {
+        this.toast('Đã đủ vàng! Cổng ra đã mở.');
+        sfx('chest');
+      }
+    } else if (o?.type === 'timeattack') {
+      o.have += dt;
+      if (o.have >= o.need && this.mode === 'playing') {
+        this.toast('Hết giờ!');
+        this.finish(false);
+        return;
+      }
+    }
+    st.second += dt;
+    if (st.second >= 0.5 && o) {
+      st.second = 0;
+      this.emitObjective();
+    }
+    if (R.regen > 0 && run.hp > 0) run.hp = Math.min(run.maxHp, run.hp + R.regen * dt);
+    // bị đánh / máu thấp
+    if (run.hp < st.lastHp - 0.5) this.fireRule('hurt');
+    if (!st.lowFired && run.hp > 0 && run.hp < run.maxHp * 0.3) {
+      st.lowFired = true;
+      this.fireRule('lowhp');
+    }
+    st.lastHp = run.hp;
+    // quy tắc "mỗi N giây"
+    st.clock += dt;
+    for (const [i, t] of (R.triggers ?? []).entries()) {
+      if (t.when !== 'timer') continue;
+      const every = Math.max(1, t.every || 10);
+      const key = `t${i}`;
+      st.counters[key] = (st.counters[key] ?? 0) + dt;
+      if (st.counters[key] >= every) {
+        st.counters[key] = 0;
+        this.runAction(t);
+      }
+    }
+    if (st.slowUntil && performance.now() > st.slowUntil) {
+      st.slowUntil = 0;
+      this.physics.world.timeScale = 1;
+      this.anims.globalTimeScale = 1;
+    }
+    if (this.darkness) {
+      const cam = this.cameras.main;
+      this.darkness.setPosition(this.player.x - cam.scrollX, this.player.y - 6 - cam.scrollY);
+    }
+  }
+  /** Một sự kiện xảy ra: chạy các quy tắc "Khi ... thì ..." khớp (mỗi N lần). */
+  fireRule(event) {
+    const st = this.ruleState;
+    if (!st) return;
+    for (const [i, t] of (rules().triggers ?? []).entries()) {
+      if (t.when !== event) continue;
+      const key = `e${i}`;
+      st.counters[key] = (st.counters[key] ?? 0) + 1;
+      if (st.counters[key] >= Math.max(1, t.every || 1)) {
+        st.counters[key] = 0;
+        this.runAction(t);
+      }
+    }
+  }
+  runAction(t) {
+    const run = this.run;
+    const p = this.player;
+    if (!p || this.mode !== 'playing') return;
+    const v = Number(t.value) || 0;
+    switch (t.do) {
+      case 'heal':
+        run.hp = Math.min(run.maxHp, run.hp + (v || 10));
+        this.fx.burst('magic', p.x, p.y - 8, 12);
+        sfx('heal');
+        break;
+      case 'gold':
+        run.gold += v || 10;
+        sfx('coin');
+        break;
+      case 'spawn':
+        this.spawnExtra(Math.min(6, v || 1));
+        break;
+      case 'speed':
+        this.ruleState.speedUntil = performance.now() + 5000;
+        this.fx.burst('magic', p.x, p.y, 10);
+        break;
+      case 'shield':
+        p.iframes = Math.max(p.iframes ?? 0, 3);
+        this.fx.burst('magic', p.x, p.y - 8, 20);
+        break;
+      case 'slowmo':
+        this.ruleState.slowUntil = performance.now() + 3000;
+        this.physics.world.timeScale = 2;
+        this.anims.globalTimeScale = 0.5;
+        break;
+      case 'bomb':
+        this.explode(p.x, p.y - 6, v || 25);
+        break;
+      case 'damage':
+        p.hurt(v || 10, p.x, { trap: true });
+        break;
+      case 'toast':
+        if (t.text) this.toast(t.text);
+        break;
+      case 'win':
+        this.completeBiome();
+        return;
+      default:
+    }
+    this.ruleState.lastHp = run.hp; // hành động tự gây mất máu không tính là "bị đánh"
+  }
+  /** Tốc độ chạy của nhân vật theo luật (và hiệu ứng chạy nhanh). */
+  heroSpeedMul() {
+    const st = this.ruleState;
+    return (rules().heroSpeed || 1) * (st && performance.now() < st.speedUntil ? 1.5 : 1);
+  }
+  /** Gọi thêm kẻ địch ở các chỗ đặt kẻ địch ban đầu, xa nhân vật (đợt quái / quy tắc). */
+  spawnExtra(count) {
+    const biome = project().biomes[this.run.biome];
+    const ids = Object.entries(biome?.enemies ?? {}).filter(([id, w]) => w > 0 && project().enemies[id]).map(([id]) => id);
+    const spots = (this.spawnSpots ?? []).filter((s) => Math.hypot(s.x - this.player.x, s.y - this.player.y) > 110);
+    if (!ids.length || !spots.length) return;
+    for (let i = 0; i < count; i++) {
+      const s = spots[Math.floor(Math.random() * spots.length)];
+      const enemy = this.createEnemy(ids[Math.floor(Math.random() * ids.length)], s.x, s.y, biome.scale ?? 1);
+      if (!enemy) continue;
+      enemy.active = true;
+      this.fx.burst('embers', enemy.x, enemy.y, 8);
+    }
+  }
+  /** Tạo một kẻ địch giữa màn (va chạm với đất). Thể loại nhìn từ trên ghi đè. */
+  createEnemy(id, x, y, scale) {
+    const enemy = new Enemy(this, id, x, y, scale);
+    this.colliders.push(this.physics.add.collider(enemy.body, this.ground));
+    if (this.crates) this.colliders.push(this.physics.add.collider(enemy.body, this.crates));
+    this.enemies.push(enemy);
+    return enemy;
+  }
+  /** Chế độ bóng tối: chỉ thấy vòng sáng quanh nhân vật. */
+  setDarkness(on) {
+    if (!on) {
+      this.darkness?.setVisible(false);
+      return;
+    }
+    if (!this.textures.exists('darkness')) {
+      const c = document.createElement('canvas');
+      c.width = VIEW_W * 2;
+      c.height = VIEW_H * 2;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(VIEW_W, VIEW_H, 40, VIEW_W, VIEW_H, 120);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.94)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, c.width, c.height);
+      this.textures.addCanvas('darkness', c);
+    }
+    this.darkness ??= this.add.image(0, 0, 'darkness').setScrollFactor(0).setDepth(70);
+    this.darkness.setVisible(true);
   }
 
   completeBiome() {
@@ -284,6 +484,7 @@ export class GameScene extends Phaser.Scene {
     const level = generateLevel(index, seed);
     const theme = themeOf(biome);
     const tiles = toTiles(level, theme);
+    this.spawnSpots = [];
     this.level = level;
     this.levelRng = makeRng(seed + 7);
     const map = this.make.tilemap({ width: level.width, height: level.height, tileWidth: 16, tileHeight: 16 });
@@ -359,7 +560,7 @@ export class GameScene extends Phaser.Scene {
         if (enemy.boss) {
           this.boss = enemy;
           enemy.room = e.room;
-        }
+        } else (this.spawnSpots ??= []).push({ x: e.x, y: e.y });
         this.enemies.push(enemy);
         break;
       }
@@ -489,6 +690,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   dropGold(x, y, amount) {
+    amount = Math.max(1, Math.round(amount * (rules().goldMul || 1)));
     const coins = Math.min(8, Math.max(1, Math.ceil(amount / 5)));
     for (let i = 0; i < coins; i++) {
       this.addPickup('gold', x, y, { value: Math.ceil(amount / coins), vx: (Math.random() - 0.5) * 160, vy: -120 - Math.random() * 120 });
@@ -532,6 +734,7 @@ export class GameScene extends Phaser.Scene {
         if (item.type === 'gold') {
           this.run.gold += item.value;
           sfx('coin');
+          this.fireRule('gold');
         } else if (item.type === 'ash') {
           this.run.ash += 1;
           sfx('ash');
@@ -677,7 +880,12 @@ export class GameScene extends Phaser.Scene {
     const run = this.run;
     run.kills++;
     run.xp = (run.xp ?? 0) + xpFor(enemy.def, enemy.boss);
-    if (this.objective && !enemy.boss && this.objective.have < this.objective.need) {
+    const R = rules();
+    if (R.lifesteal > 0) run.hp = Math.min(run.maxHp, run.hp + R.lifesteal);
+    if (R.explode && !enemy.boss) this.time.delayedCall(120, () => this.mode === 'playing' && this.explode(enemy.x, enemy.y, 18));
+    this.fireRule('kill');
+    if (enemy.boss) this.fireRule('boss');
+    if (this.objective?.type === 'kills' && !enemy.boss && this.objective.have < this.objective.need) {
       this.objective.have++;
       if (this.objective.have >= this.objective.need) {
         this.toast('Mục tiêu hoàn thành! Cổng ra đã mở.');
@@ -808,6 +1016,8 @@ export class GameScene extends Phaser.Scene {
     this.enemies = this.enemies.filter((e) => !e.dead || e.sprite.active);
     this.updateProjectiles(dt);
     this.updatePickups(dt);
+    this.tickRules(dt);
+    if (this.mode !== 'playing') return;
 
     // gai
     if (player.state !== 'dead') {

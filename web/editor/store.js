@@ -188,6 +188,21 @@ export const store = {
     return true;
   },
 
+  /** Xem dữ liệu một dự án (không mở). */
+  peek: (id) => (current?.id === id ? current : cache.get(id) ?? null),
+  /** Đổi tên dự án bất kỳ. */
+  rename(id, name) {
+    if (current?.id === id) {
+      current.name = name;
+      return this.saveNow();
+    }
+    const data = cache.get(id);
+    if (!data) return Promise.resolve();
+    data.name = name;
+    writeIndex(readIndex().map((p) => (p.id === id ? { ...p, name } : p)));
+    return idbPut(id, data);
+  },
+
   /** Đọc bản đã lưu trong IndexedDB (để kiểm tra). */
   readSaved: (id) => idbGet(id),
 

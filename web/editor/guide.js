@@ -104,6 +104,50 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'ai', title: '0b. Trợ lý AI (Google Gemini)', tab: 'ai',
+    body: () => [
+      p('Mô tả bằng lời, AI làm phần còn lại. Website đã có sẵn AI (khoá đặt trên máy chủ); bạn cũng có thể dán khoá Gemini miễn phí của riêng mình trong "Cài đặt AI" để có nhiều lượt hơn.'),
+      ul(
+        [b('🎮 Tạo cả game từ ý tưởng: '), 'một câu → game có chiến dịch 3 chương × 3 màn, kẻ địch, trùm, lời thoại (dự án mới).'],
+        [b('🧍 Tạo nhân vật: '), 'mô tả ngoại hình → AI ghép phụ kiện theo màu (đẹp, chắc chắn) hoặc vẽ pixel mới (thêm "vẽ pixel" vào mô tả). Thêm làm kẻ địch, làm nhân vật chính hoặc mở trong Xưởng để sửa.'],
+        [b('🌄 Tạo vùng đất: '), 'AI chọn bộ chủ đề, màu, nhạc, kẻ địch, độ khó; thêm vào game (kèm một màn chiến dịch).'],
+        [b('🧪 Nghĩ luật chơi mới: '), 'mô tả cảm giác muốn có → kiểu chơi + chỉnh luật + quy tắc "Khi … thì …".'],
+        [b('📜 Viết cốt truyện: '), 'viết lại lời mở đầu và lời thoại mọi màn thành câu chuyện liền mạch.'],
+        [b('🩺 Cố vấn thiết kế: '), 'chấm điểm game và chỉ ra việc nên làm, bấm để mở đúng tab.'],
+        [b('💬 Hỏi trợ lý: '), 'hỏi cách làm bất cứ điều gì trong TG Studio.'],
+      ),
+      tip('Kết quả AI luôn hiện để xem trước - bạn chọn có dùng hay không. Gói miễn phí giới hạn số lượt mỗi phút; nếu báo hết lượt, đợi một chút rồi thử lại.'),
+      go('ai'),
+    ],
+  },
+  {
+    id: 'rules', title: '5c. Luật chơi sáng tạo (nâng cao)', tab: 'rules',
+    body: () => [
+      p('Tự tạo cách chơi riêng cho game (bật chế độ 🛠 Nâng cao để thấy tab này).'),
+      ul(
+        [b('Bộ luật dựng sẵn: '), 'Sinh tồn, Đua tốc độ, Săn vàng, Bóng đêm, Mặt trăng, Một mạng, Phản ứng dây chuyền, Ma cà rồng - bấm là áp dụng.'],
+        [b('Kiểu chơi mỗi vùng: '), 'Tìm cổng ra / Săn quái / Sinh tồn (trụ qua các đợt quái) / Thu thập vàng / Đua thời gian. Màn chiến dịch chọn kiểu chơi riêng ở tab 🗺 Chiến dịch.'],
+        [b('Chỉnh luật: '), 'trọng lực, tốc độ nhân vật và kẻ địch, máu / sát thương kẻ địch, vàng rơi, hút máu, tự hồi máu, một mạng, kẻ địch nổ khi chết, bóng tối.'],
+        [b('Quy tắc "Khi … thì …": '), 'khi (hạ kẻ địch / hạ trùm / nhặt vàng / bị đánh / máu thấp / mỗi N giây / vào vùng mới) thì (hồi máu / nhận vàng / gọi thêm kẻ địch / chạy nhanh / bất tử / chậm thời gian / nổ / mất máu / thông báo / hoàn thành vùng).'],
+      ),
+      tip('Kết hợp quy tắc để tạo cơ chế mới, ví dụ "mỗi 15 giây gọi 2 kẻ địch" + "hạ 3 kẻ địch thì hồi 10 máu" = chế độ đấu trường.'),
+      go('rules'),
+    ],
+  },
+  {
+    id: 'workspace', title: '0c. Quản lý dự án, chia đôi màn hình, chơi trên điện thoại', tab: 'projects',
+    body: () => [
+      ul(
+        [b('📁 Dự án của tôi: '), 'mọi game với ảnh thu nhỏ; tìm, sắp xếp, lọc thể loại, mở, đổi tên, nhân bản, tải .json, xoá.'],
+        [b('Thanh "Đang làm game": '), 'luôn hiện game đang mở và thanh "Hoàn thiện x/8" - bấm để xem việc còn thiếu, bấm từng bước để làm ngay.'],
+        [b('⇆ Chia đôi: '), 'game chạy cạnh trình biên tập, tự cập nhật sau mỗi lần sửa - vừa chỉnh vừa thấy kết quả.'],
+        [b('📱 Điện thoại: '), 'chép link chứa cả game, gửi qua Zalo / Messenger, mở trên điện thoại là chơi (cần chạy website trên mạng). Game có cần điều khiển cảm ứng 8 hướng và tự nhắc xoay ngang.'],
+        [b('↶ Hoàn tác / ✅ Kiểm tra / ❓ Trợ giúp: '), 'ở thanh "Đang làm game", dùng được ở mọi tab.'],
+      ),
+      go('projects'),
+    ],
+  },
+  {
     id: 'campaign', title: '5b. Chiến dịch chinh phục: chương, màn, sao, cốt truyện', tab: 'campaign',
     body: () => [
       p('Bật chiến dịch để game có bản đồ chinh phục: người chơi chọn màn trên bản đồ, màn sau mở khoá khi qua màn trước.'),
