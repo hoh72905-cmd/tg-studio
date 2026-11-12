@@ -16,7 +16,8 @@
     "library": "node scripts/fetch-library.mjs",
     "web": "node scripts/web-serve.mjs",
     "web:build": "node scripts/web-build.mjs",
-    "web:test": "node scripts/web-test.mjs"
+    "web:test": "node scripts/web-test.mjs",
+    "web:deploy": "node scripts/web-deploy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
