@@ -11,6 +11,7 @@ npm install        # một lần: cài thư viện, chép Phaser + fflate vào w
 npm run web        # mở http://localhost:5173 để dùng trình biên tập
 npm run web:test   # kiểm thử tự động (trình biên tập + game + bản xuất)
 npm run web:build  # tạo thư mục dist-web/ để đưa website lên mạng
+npm run web:deploy # deploy web/ lên Vercel production
 ```
 
 **Trình biên tập** (`index.html`), các tab:
