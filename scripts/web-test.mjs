@@ -29,7 +29,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const env = { ...process.env, TG_WEB_URL: url, TG_WEB_OUT: outDir };
 delete env.ELECTRON_RUN_AS_NODE;
 const electron = createRequire(import.meta.url)('electron');
-const child = spawn(electron, [path.join(root, 'scripts', 'web-test-runner.cjs')], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const child = spawn(electron, [path.join(root, 'scripts', process.env.TG_RUNNER ?? 'web-test-runner.cjs')], { env, stdio: ['ignore', 'inherit', 'pipe'] });
 child.stderr.on('data', (d) => {
   const text = String(d).split('\n').filter((l) => l.trim() && !/vaapi|libva|dbus|Fontconfig|gpu_init|ozone|GLib|sandbox|bus\.cc/i.test(l)).join('\n');
   if (text) process.stderr.write(text + '\n');

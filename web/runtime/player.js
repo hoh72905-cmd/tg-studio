@@ -43,14 +43,18 @@ export class Player {
     this.sprite.on('animationcomplete', (anim) => this.onAnimComplete(anim.key));
   }
 
+  // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
   get x() {
-    return this.body.body.center.x;
+    const b = this.body?.body;
+    return b ? (this.lastX = b.center.x) : this.lastX ?? 0;
   }
   get y() {
-    return this.body.body.center.y;
+    const b = this.body?.body;
+    return b ? (this.lastY = b.center.y) : this.lastY ?? 0;
   }
   get feet() {
-    return this.body.body.bottom;
+    const b = this.body?.body;
+    return b ? (this.lastFeet = b.bottom) : this.lastFeet ?? 0;
   }
   get grounded() {
     return this.body.body.blocked.down || this.body.body.touching.down;

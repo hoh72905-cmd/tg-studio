@@ -51,20 +51,29 @@ export class Enemy {
     else this.sprite.play('warden-idle');
   }
 
+  // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
   get x() {
-    return this.body.body.center.x;
+    const b = this.body?.body;
+    return b ? (this.lastX = b.center.x) : this.lastX ?? 0;
   }
   get y() {
-    return this.body.body.center.y;
+    const b = this.body?.body;
+    return b ? (this.lastY = b.center.y) : this.lastY ?? 0;
   }
   get feet() {
-    return this.body.body.bottom;
+    const b = this.body?.body;
+    return b ? (this.lastFeet = b.bottom) : this.lastFeet ?? 0;
+  }
+  get height() {
+    const b = this.body?.body;
+    return b ? (this.lastH = b.height) : this.lastH ?? 16;
   }
   get grounded() {
-    return this.body.body.blocked.down;
+    return Boolean(this.body?.body?.blocked.down);
   }
   rect() {
-    const b = this.body.body;
+    const b = this.body?.body;
+    if (!b) return new Phaser.Geom.Rectangle(this.x, this.y, 0, 0); // đã chết
     return new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height);
   }
   restoreTint() {
@@ -93,10 +102,10 @@ export class Enemy {
   }
   /** Còn đất phía trước chân không (để không đi rơi xuống vực). */
   groundAhead(dir) {
-    return this.scene.solidAt(this.x + dir * (this.body.body.width / 2 + 3), this.feet + 4);
+    return this.scene.solidAt(this.x + dir * ((this.body?.body?.width ?? 12) / 2 + 3), this.feet + 4);
   }
   wallAhead(dir) {
-    return this.scene.solidAt(this.x + dir * (this.body.body.width / 2 + 3), this.feet - 6);
+    return this.scene.solidAt(this.x + dir * ((this.body?.body?.width ?? 12) / 2 + 3), this.feet - 6);
   }
   telegraph(offset = 28) {
     this.scene.fx.warn({ x: this.x, y: this.feet }, offset);
@@ -172,7 +181,12 @@ export class Enemy {
 
   die() {
     this.dead = true;
+    this.lastX = this.x; // nhớ vị trí trước khi huỷ thân vật lý
+    this.lastY = this.y;
+    this.lastFeet = this.feet;
     this.body.destroy();
+    this.laser?.destroy(); // xoá đường ngắm đỏ của cung thủ
+    this.laser = null;
     this.scene.fx.burst('blood', this.x, this.y, this.boss ? 40 : 14);
     this.scene.fx.burst('embers', this.x, this.y, this.boss ? 60 : 10);
     sfx(this.boss ? 'roar' : 'die');

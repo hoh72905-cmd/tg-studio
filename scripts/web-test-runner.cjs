@@ -215,6 +215,12 @@ app.whenReady().then(async () => {
     await sleep(500);
     const tdDiag = await tdj(`(() => { const s = ${tds}, e = window.__t, p = s.player; return { hp: e.hp, dx: Math.round(e.x - p.x), dy: Math.round(e.y - p.y), aim: p.aim, state: p.state, dead: e.dead, mode: s.mode, lastDev: s.player.lastMouse }; })()`);
     check('Chém trúng quái theo hướng ngắm', tdDiag.hp < tdBefore, JSON.stringify(tdDiag));
+    await tdj(`(() => { const s = ${tds}; window.__t.hp = 1; window.__t.body.body.reset(s.player.x + 14, s.player.y); s.player.aim = 0; return true; })()`);
+    await tkey('KeyJ', 'keydown');
+    await sleep(60);
+    await tkey('KeyJ', 'keyup');
+    await sleep(600);
+    check('Hạ quái (nhìn từ trên): game chạy tiếp, không lỗi', (await tdj(`window.__t.dead && !(window.TG_ERRORS ?? []).length`)), await tdj(`JSON.stringify(window.TG_ERRORS ?? [])`));
     await tkey('Space', 'keydown');
     await sleep(40);
     const rolled = await tdj(`${tds}.player.state === 'roll'`);
@@ -314,6 +320,16 @@ app.whenReady().then(async () => {
     await sleep(700);
     const after = await js(`window.__target.hp`);
     check('Chém trúng kẻ địch làm mất máu', after < before, `${before} -> ${after}`);
+    // hạ hẳn kẻ địch bằng đòn chém thật: trước đây làm game đứng hình (đọc vị trí sau khi thân vật lý bị huỷ)
+    for (let i = 0; i < 8 && !(await js(`window.__target.dead`)); i++) {
+      await js(`(() => { const s = ${scene}, e = window.__target; e.hp = 1; e.body.body.reset(s.player.x + s.player.facing * 16, s.player.y); return true; })()`);
+      await tap('KeyJ');
+      await sleep(250);
+    }
+    const t0 = await js(`${scene}.time.now`);
+    await sleep(500);
+    const killDiag = await js(`(() => { const s = ${scene}, e = window.__target; return { dead: e.dead, hp: e.hp, t: s.time.now, state: s.player.state, mode: s.mode, dx: Math.round(e.x - s.player.x), facing: s.player.facing, errs: (window.TG_ERRORS ?? []).length }; })()`);
+    check('Hạ kẻ địch: game chạy tiếp, không lỗi', killDiag.dead && killDiag.t > t0 + 250 && !killDiag.errs, JSON.stringify({ ...killDiag, t0 }));
     await js(`${scene}.enemies.forEach((e) => (e.active = !e.boss)), true`);
     await sleep(400);
     await shot('02-game-play');

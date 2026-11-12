@@ -22,6 +22,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    // Bảo vệ vòng lặp game: một lỗi lạ (ví dụ dữ liệu dự án bất thường) chỉ được ghi lại, game vẫn chạy tiếp thay vì đứng hình.
+    const seen = new Set();
+    this.sys.sceneUpdate = (time, delta) => {
+      try {
+        this.update(time, delta);
+      } catch (err) {
+        const key = String(err?.stack ?? err).split('\n').slice(0, 2).join('|');
+        if (seen.has(key)) return;
+        seen.add(key);
+        console.error('Lỗi trong game (game vẫn chạy tiếp):', err);
+        window.TG_ERRORS = [...(window.TG_ERRORS ?? []), String(err?.stack ?? err)];
+      }
+    };
     this.fx = new Fx(this);
     this.mode = 'menu';
     this.objects = [];
@@ -489,7 +502,7 @@ export class GameScene extends Phaser.Scene {
       const crit = Boolean(step.backstab && behind);
       const base = step.damage * mul * (crit ? step.backstab : 1) * (0.92 + Math.random() * 0.16);
       const applied = enemy.takeHit(Math.round(base), { fromX: player.x, knock: step.knock, stun: step.stun ?? 0, crit });
-      this.fx.number(enemy.x, enemy.y - enemy.body.body.height / 2 - 2, applied, crit ? 'gold' : 'white');
+      this.fx.number(enemy.x, enemy.y - enemy.height / 2 - 2, applied, crit ? 'gold' : 'white');
       this.fx.burst('sparks', enemy.x - player.facing * 2, enemy.y - 2, crit ? 14 : 7);
       player.onDealDamage(applied);
       hits++;
@@ -564,7 +577,7 @@ export class GameScene extends Phaser.Scene {
           }
           p.hit.add(enemy);
           const applied = enemy.takeHit(p.damage, { fromX: s.x - Math.sign(p.vx) * 10, knock: 60 });
-          this.fx.number(enemy.x, enemy.y - enemy.body.body.height / 2 - 2, applied, 'white');
+          this.fx.number(enemy.x, enemy.y - enemy.height / 2 - 2, applied, 'white');
           this.fx.burst('sparks', s.x, s.y, 5);
           this.player.onDealDamage(applied);
           sfx('hit');

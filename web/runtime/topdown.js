@@ -75,20 +75,25 @@ class TdPlayer {
     this.walk = 0;
     scene.input.on('pointermove', () => (this.lastMouse = scene.time.now));
   }
+  // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
   get x() {
-    return this.body.body.center.x;
+    const b = this.body?.body;
+    return b ? (this.lastX = b.center.x) : this.lastX ?? 0;
   }
   get y() {
-    return this.body.body.center.y;
+    const b = this.body?.body;
+    return b ? (this.lastY = b.center.y) : this.lastY ?? 0;
   }
   get feet() {
-    return this.body.body.bottom;
+    const b = this.body?.body;
+    return b ? (this.lastFeet = b.bottom) : this.lastFeet ?? 0;
   }
   get rolling() {
     return this.state === 'roll';
   }
   rect() {
-    const b = this.body.body;
+    const b = this.body?.body;
+    if (!b) return new Phaser.Geom.Rectangle(this.x, this.y, 0, 0); // đã chết
     return new Phaser.Geom.Rectangle(b.x - 1, b.y - 8, b.width + 2, b.height + 8);
   }
   weapon() {
@@ -314,17 +319,26 @@ class TdEnemy {
     this.wander = { x: 0, y: 0 };
     this.t = Math.random() * 10;
   }
+  // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
   get x() {
-    return this.body.body.center.x;
+    const b = this.body?.body;
+    return b ? (this.lastX = b.center.x) : this.lastX ?? 0;
   }
   get y() {
-    return this.body.body.center.y;
+    const b = this.body?.body;
+    return b ? (this.lastY = b.center.y) : this.lastY ?? 0;
   }
   get feet() {
-    return this.body.body.bottom;
+    const b = this.body?.body;
+    return b ? (this.lastFeet = b.bottom) : this.lastFeet ?? 0;
+  }
+  get height() {
+    const b = this.body?.body;
+    return b ? (this.lastH = b.height) : this.lastH ?? 16;
   }
   rect() {
-    const b = this.body.body;
+    const b = this.body?.body;
+    if (!b) return new Phaser.Geom.Rectangle(this.x, this.y, 0, 0); // đã chết
     const h = this.boss ? 30 : this.big ? 18 : 12;
     return new Phaser.Geom.Rectangle(b.x - 1, b.bottom - h, b.width + 2, h);
   }
@@ -401,6 +415,9 @@ class TdEnemy {
 
   die() {
     this.dead = true;
+    this.lastX = this.x; // nhớ vị trí trước khi huỷ thân vật lý
+    this.lastY = this.y;
+    this.lastFeet = this.feet;
     this.body.destroy();
     this.shadow.destroy();
     this.scene.fx.burst('blood', this.x, this.y - 6, this.boss ? 40 : 12);
