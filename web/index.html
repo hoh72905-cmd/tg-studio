@@ -20,16 +20,27 @@
       </div>
     </div>
     <div class="project">
-      <select id="project-select" title="Dự án"></select>
-      <button id="btn-duplicate" class="btn" type="button" title="Nhân bản dự án">Nhân bản</button>
-      <button id="btn-delete" class="btn danger" type="button" title="Xoá dự án khỏi trình duyệt">Xoá</button>
+      <select id="project-select" title="Dự án đang mở - đổi dự án hoặc tạo mới"></select>
+      <details class="menu" id="project-menu">
+        <summary class="btn" title="Thao tác với dự án">⋯</summary>
+        <div class="menu-list">
+          <button id="btn-duplicate" type="button">⧉ Nhân bản dự án</button>
+          <button id="btn-save-json" type="button">💾 Lưu file dự án (.json)</button>
+          <button id="btn-open-json" type="button">⤓ Mở file dự án (.json)</button>
+          <button id="btn-delete" class="danger" type="button">🗑 Xoá dự án</button>
+        </div>
+      </details>
       <input id="import-file" type="file" accept=".json,application/json" hidden>
-      <button id="btn-undo" class="btn" type="button" title="Hoàn tác thay đổi gần nhất (Ctrl+Z)" disabled>↶ Hoàn tác</button>
-      <button id="btn-redo" class="btn" type="button" title="Làm lại (Ctrl+Y)" disabled>↷ Làm lại</button>
+      <span id="save-status" class="muted small"></span>
+    </div>
+    <div class="tools">
+      <button id="btn-undo" class="btn" type="button" title="Hoàn tác thay đổi gần nhất (Ctrl+Z)" disabled>↶<span class="lbl"> Hoàn tác</span></button>
+      <button id="btn-redo" class="btn" type="button" title="Làm lại (Ctrl+Y)" disabled>↷</button>
       <button id="btn-check" class="btn check" type="button" title="Kiểm tra lỗi logic của game">✅ Kiểm tra</button>
+      <button id="btn-search" class="btn search-btn" type="button" title="Tìm nhanh chức năng (Ctrl+K)">🔍<span class="lbl"> Tìm chức năng</span> <kbd>Ctrl K</kbd></button>
       <button id="btn-mode" class="btn" type="button">🧭 Đơn giản</button>
-      <button id="btn-help" class="btn" type="button" title="Hướng dẫn cho tab đang mở">❓ Trợ giúp</button>
-      <span id="save-status" class="muted"></span>
+      <button id="btn-tour" class="btn" type="button" title="Hướng dẫn nhanh: chỉ từng phần của giao diện">🎓<span class="lbl"> Hướng dẫn nhanh</span></button>
+      <button id="btn-help" class="btn" type="button" title="Trợ giúp có hình cho phần đang mở">❓<span class="lbl"> Trợ giúp</span></button>
     </div>
   </header>
   <div class="workspace">

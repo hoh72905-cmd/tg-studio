@@ -6,6 +6,7 @@ import { THEMES } from '../runtime/themes.js';
 import { SOURCES } from './assets.js';
 import { BRUSHES } from './rooms.js';
 import { h } from './ui.js';
+import { VISUAL_STEPS } from './guide-steps.js';
 
 const p = (...c) => h('p', {}, ...c);
 const b = (t) => h('strong', {}, t);
@@ -22,11 +23,12 @@ export const SECTIONS = [
     id: 'start', title: '1. Làm game đầu tiên trong 5 phút', tab: 'home',
     body: () => [
       p('TG Studio là xưởng làm game ngay trên trình duyệt: không cần cài đặt, không cần biết lập trình. Bạn chỉnh nội dung bằng chuột, bấm Chơi thử để thử ngay, rồi xuất ra một website game để chia sẻ.'),
+      p('Trang chủ có 3 cách bắt đầu: ', b('🤖 Tạo bằng AI'), ' (gõ một câu ý tưởng), ', b('📚 Sửa từ mẫu'), ' (', String(GAME_TEMPLATES.length), ' mẫu) và ', b('＋ Làm từ trống'), ' (chọn góc nhìn rồi đi 6 bước). Nút 🎓 trên cùng chạy hướng dẫn nhanh chỉ từng phần giao diện; 🔍 hoặc Ctrl+K để tìm nhanh chức năng.'),
       ol(
-        [b('Nhanh nhất: '), 'tab ✨ Trợ lý tạo game - chọn thể loại, bối cảnh, bấm 🎲 lấy ý tưởng, chọn số chương / màn → "Tạo game ngay".'],
-        [b('Hoặc chọn mẫu: '), 'ở tab 🏠 Bắt đầu, chọn một trong ', String(GAME_TEMPLATES.length), ' mẫu (game hoàn chỉnh để sửa) hoặc "Game trống" để làm từ con số 0.'],
+        [b('Nhanh nhất: '), 'gõ ý tưởng vào ô "Tạo bằng AI" ở trang chủ, hoặc tab ✨ Trợ lý tạo game (không cần AI) - chọn thể loại, bối cảnh, số chương / màn → "Tạo game ngay".'],
+        [b('Hoặc chọn mẫu: '), 'ở trang chủ, chọn một mẫu (game hoàn chỉnh để sửa) hoặc "Làm từ trống" để làm từ con số 0.'],
         [b('Vẽ nhân vật: '), 'tab 🎨 Xưởng nhân vật - vẽ pixel từng khung hoạt ảnh hoặc ghép phụ kiện (thân, áo, tóc, mũ, khiên, vũ khí).'],
-        [b('Đặt tên và chọn nhân vật: '), 'tab 🎮 Game & nhân vật - đổi tên game, mô tả, máu, tốc độ, vũ khí ban đầu.'],
+        [b('Đặt tên và chọn nhân vật: '), 'tab 🧍 Nhân vật chính - đổi tên game, mô tả, hình nhân vật (kéo thả), máu, tốc độ, vũ khí ban đầu.'],
         [b('Vẽ bản đồ: '), 'tab 🧱 Bản đồ (vẽ phòng bằng chuột) và 🌋 Vùng đất (bộ chủ đề, độ dài, màu sắc, kẻ địch, trùm).'],
         [b('Thêm kẻ địch, vũ khí: '), 'tab 👹 Kẻ địch và ⚔ Vũ khí & kỹ năng. Muốn dùng hình của riêng bạn: tab 🖼 Tài nguyên.'],
         [b('Kiểm tra và chơi thử: '), 'nút ✅ trên thanh trên cùng liệt kê lỗi logic, bấm vào lỗi để tới đúng chỗ sửa. Tab ▶ Chơi thử để chơi ngay.'],
@@ -52,7 +54,7 @@ export const SECTIONS = [
         [GENRES.platformer, 'Chạy, nhảy, lăn né, chém combo, bắn kỹ năng. Kiểu Dead Cells: mỗi lượt chơi một bản đồ mới, chết thì về đầu nhưng giữ Tro để nâng cấp.', 'Bạn tự vẽ các mẫu phòng; game ghép ngẫu nhiên thành bản đồ.'],
         [GENRES.topdown, 'Đi 8 hướng, ngắm bằng chuột, chém vòng cung, lướt né. Xuống từng tầng hầm ngục, hạ trùm tầng cuối.', 'Hầm ngục tạo tự động (rot.js) mỗi lần chơi: phòng, hành lang, quái, rương.'],
       ]),
-      tip('Chưa biết chọn gì? Mở hai game mẫu ở tab 🏠 Bắt đầu và chơi thử mỗi game vài phút.'),
+      tip('Chưa biết chọn gì? Mở hai game mẫu ở trang chủ và chơi thử mỗi game vài phút.'),
     ],
   },
   {
@@ -95,7 +97,7 @@ export const SECTIONS = [
         '"Lưu & gán": chọn nhân vật chính (thể loại nhìn từ trên) hoặc một kẻ địch để dùng hình ngay. Bấm ▶ Chơi thử để xem.',
       ),
       h('h4', {}, 'Thư viện nhân vật có sẵn'),
-      p(LIBRARY.map((e) => e.name).join(', '), '. Chọn trong ô "Hình chi tiết" ở tab 👹 Kẻ địch hoặc 🎮 Game & nhân vật.'),
+      p(LIBRARY.map((e) => e.name).join(', '), '. Chọn trong ô "Hình chi tiết" ở tab 👹 Kẻ địch hoặc 🧍 Nhân vật chính.'),
       go('sprite'),
     ],
   },
@@ -157,7 +159,7 @@ export const SECTIONS = [
         [b('Thanh "Đang làm game": '), 'luôn hiện game đang mở và thanh "Hoàn thiện x/8" - bấm để xem việc còn thiếu, bấm từng bước để làm ngay.'],
         [b('⇆ Chia đôi: '), 'game chạy cạnh trình biên tập, tự cập nhật sau mỗi lần sửa - vừa chỉnh vừa thấy kết quả.'],
         [b('📱 Điện thoại: '), 'chép link chứa cả game, gửi qua Zalo / Messenger, mở trên điện thoại là chơi (cần chạy website trên mạng). Game có cần điều khiển cảm ứng 8 hướng và tự nhắc xoay ngang.'],
-        [b('↶ Hoàn tác / ✅ Kiểm tra / ❓ Trợ giúp: '), 'ở thanh "Đang làm game", dùng được ở mọi tab.'],
+        [b('↶ Hoàn tác / ✅ Kiểm tra / 🔍 Tìm / 🎓 Hướng dẫn nhanh / ❓ Trợ giúp: '), 'ở thanh trên cùng, dùng được ở mọi tab. Nút ⋯ cạnh tên dự án: nhân bản, lưu / mở file .json, xoá.'],
       ),
       go('projects'),
     ],
@@ -354,15 +356,84 @@ export const SECTIONS = [
 /** Phần hướng dẫn ứng với tab. */
 export const sectionsForTab = (tab) => SECTIONS.filter((s) => s.tab === tab || (tab === 'export' && s.id === 'check'));
 
-/** Tab "📖 Hướng dẫn": mục lục bên trái, nội dung bên phải. */
-export function guidePanel(host, onGo, focus) {
+// ---------------------------------------------------------------- hướng dẫn bằng hình
+let shotsPromise = null;
+// ảnh đang phóng to: bấm ra ngoài hoặc Esc để thu nhỏ
+const unzoom = () => document.querySelectorAll('.shot.zoomed').forEach((f) => f.classList.remove('zoomed'));
+document.addEventListener('click', (e) => !e.target.closest?.('.shot') && unzoom());
+document.addEventListener('keydown', (e) => e.key === 'Escape' && unzoom());
+/** Vị trí số đánh dấu trên ảnh (đo lúc chụp), tính theo % kích thước ảnh. */
+export const loadShots = () => (shotsPromise ??= fetch('assets/guide/shots.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+
+/** Ảnh chụp giao diện kèm các số đánh dấu. */
+export function shotFigure(step, { compact = false } = {}) {
+  const fig = h('figure', { class: `shot${compact ? ' compact' : ''}`, 'data-shot': step.id });
+  const img = h('img', { src: `assets/guide/${step.id}.jpg`, alt: `Ảnh giao diện: ${step.title}`, loading: 'lazy' });
+  img.addEventListener('error', () => fig.classList.add('missing'));
+  fig.title = 'Bấm để phóng to';
+  fig.addEventListener('click', () => {
+    fig.classList.toggle('zoomed');
+    fig.title = fig.classList.contains('zoomed') ? 'Bấm để thu nhỏ' : 'Bấm để phóng to';
+  });
+  const layer = h('div', { class: 'shot-marks' });
+  fig.append(img, layer, h('figcaption', { class: 'shot-missing muted small' }, 'Chưa có ảnh minh hoạ.'));
+  loadShots().then((all) => {
+    const marks = all[step.id]?.marks ?? [];
+    layer.replaceChildren(...marks.map((m, i) => (m ? h('span', { class: 'shot-mark', 'data-n': i + 1, style: `left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%` }, h('b', {}, String(i + 1))) : null)).filter(Boolean));
+  });
+  return fig;
+}
+
+/** Một bước hướng dẫn bằng hình: ảnh bên trái, chú thích đánh số bên phải. */
+export function visualStep(step, { compact = false } = {}) {
+  const fig = shotFigure(step, { compact });
+  const legend = h('ol', { class: 'shot-legend' }, ...step.marks.map((m, i) => {
+    const li = h('li', { 'data-n': i + 1 }, h('b', { class: 'shot-n' }, String(i + 1)), h('span', {}, m.text));
+    const hot = (on) => fig.querySelector(`.shot-mark[data-n="${i + 1}"]`)?.classList.toggle('hot', on);
+    li.addEventListener('mouseenter', () => hot(true));
+    li.addEventListener('mouseleave', () => hot(false));
+    return li;
+  }));
+  return h('section', { class: `vstep${compact ? ' compact' : ''}`, id: `vguide-${step.id}` },
+    h('div', { class: 'vstep-head' },
+      h('h3', {}, step.title),
+      h('button', { type: 'button', class: 'btn primary small', 'data-go': step.tab }, 'Làm ngay →'),
+    ),
+    h('p', { class: 'muted' }, step.intro),
+    h('div', { class: 'vstep-body' }, fig, legend),
+  );
+}
+
+/** Tab "📖 Hướng dẫn": hướng dẫn bằng hình + tra cứu chi tiết. focus: 'v:<id>' (bước hình) hoặc id phần tra cứu. */
+export function guidePanel(host, onGo, focus, { onTour } = {}) {
   const article = h('section', { class: 'main guide' });
-  const nav = h('aside', { class: 'side' }, h('h3', {}, 'Mục lục'), h('div', { class: 'list' }, ...SECTIONS.map((s) => h('button', { type: 'button', class: 'item', onclick: () => article.querySelector(`#guide-${s.id}`)?.scrollIntoView({ behavior: 'smooth' }) }, s.title))));
-  article.append(h('h2', {}, 'Hướng dẫn sử dụng TG Studio'), ...SECTIONS.map((s) => h('article', { class: 'card', id: `guide-${s.id}` }, h('h3', {}, s.title), ...s.body())));
+  const jump = (sel) => article.querySelector(sel)?.scrollIntoView({ behavior: 'smooth' });
+  const nav = h('aside', { class: 'side guide-nav' },
+    h('h3', {}, '🖼 Hướng dẫn bằng hình'),
+    h('div', { class: 'list' }, ...VISUAL_STEPS.map((s) => h('button', { type: 'button', class: 'item', onclick: () => jump(`#vguide-${s.id}`) }, s.title))),
+    h('h3', {}, '📚 Tra cứu chi tiết'),
+    h('div', { class: 'list' }, ...SECTIONS.map((s) => h('button', { type: 'button', class: 'item', onclick: () => jump(`#guide-${s.id}`) }, s.title))),
+  );
+  article.append(
+    h('section', { class: 'hero-banner small' },
+      h('div', { class: 'hero-text' },
+        h('span', { class: 'eyebrow' }, 'Hướng dẫn bằng hình'),
+        h('h1', {}, 'Nhìn ảnh, ', h('span', { class: 'grad' }, 'làm theo từng số')),
+        h('p', {}, 'Mỗi bước là ảnh chụp thật của giao diện. Các số trên ảnh khớp với chú thích bên cạnh - rê chuột vào chú thích để thấy vùng tương ứng sáng lên. Bấm "Làm ngay →" để mở đúng chỗ.'),
+        h('div', { class: 'row' },
+          onTour ? h('button', { type: 'button', class: 'btn primary', id: 'guide-tour', onclick: onTour }, '🎓 Chỉ trực tiếp trên giao diện') : null,
+          h('button', { type: 'button', class: 'btn', onclick: () => jump('#guide-ref') }, '📚 Tra cứu chi tiết ↓'),
+        ),
+      ),
+    ),
+    ...VISUAL_STEPS.map((s) => visualStep(s)),
+    h('h2', { id: 'guide-ref' }, '📚 Tra cứu chi tiết'),
+    ...SECTIONS.map((s) => h('article', { class: 'card', id: `guide-${s.id}` }, h('h3', {}, s.title), ...s.body())),
+  );
   article.addEventListener('click', (e) => {
     const target = e.target.closest('[data-go]');
     if (target) onGo(target.dataset.go);
   });
   host.replaceChildren(nav, article);
-  if (focus) requestAnimationFrame(() => article.querySelector(`#guide-${focus}`)?.scrollIntoView());
+  if (focus) requestAnimationFrame(() => article.querySelector(focus.startsWith('v:') ? `#vguide-${focus.slice(2)}` : `#guide-${focus}`)?.scrollIntoView());
 }

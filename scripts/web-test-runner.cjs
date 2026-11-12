@@ -75,6 +75,25 @@ app.whenReady().then(async () => {
     await win.loadURL(BASE);
     await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 18 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
+    // lần đầu mở: hướng dẫn nhanh tự chạy, làm sáng từng vùng
+    await waitFor(() => js(`!!document.querySelector('#tour .tour-box')`), 5000, 'hướng dẫn nhanh lần đầu');
+    check('Lần đầu mở web: tự chạy hướng dẫn nhanh', await js(`document.querySelector('#tour h3').textContent.includes('Chào mừng')`));
+    await js(`(document.querySelector('#tour-next').click(), true)`);
+    await sleep(300);
+    check('Hướng dẫn nhanh: làm sáng 3 cách bắt đầu ở trang chủ', await js(`(() => { const s = document.querySelector('#tour .tour-spot'); const r = document.querySelector('.paths').getBoundingClientRect(); return s.style.display === 'block' && Math.abs(parseFloat(s.style.left) - (r.left - 6)) < 2; })()`));
+    for (let i = 0; i < 3; i++) await js(`(document.querySelector('#tour-next').click(), true)`);
+    await sleep(300);
+    check('Hướng dẫn nhanh: tới thanh bước (tự mở bước nhân vật)', await js(`document.querySelector('#tour h3').textContent === 'Tiến độ hoàn thiện' && !!document.querySelector('#stepper')`));
+    await shot('000-tour');
+    await js(`(document.querySelector('#tour .btn').click(), true)`);
+    check('Bỏ qua hướng dẫn nhanh: đóng và ghi nhớ', await js(`!document.querySelector('#tour') && localStorage.getItem('tg-web.tourDone') === '1'`));
+    // tìm nhanh Ctrl+K
+    await js(`(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })), true)`);
+    await js(`(() => { const i = document.querySelector('#palette-input'); i.value = 'ban do'; i.dispatchEvent(new Event('input')); return true; })()`);
+    check('Tìm nhanh (Ctrl+K): gõ không dấu vẫn tìm ra "Bản đồ"', await js(`document.querySelector('.palette-item.active').textContent.includes('Bản đồ')`));
+    await shot('000-palette');
+    await js(`(document.querySelector('#palette-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })), true)`);
+    check('Tìm nhanh: Enter mở đúng tab', await js(`!document.querySelector('#palette') && localStorage.getItem('tg-web.tab') === 'rooms'`));
     await shot('00-editor-project');
     // trang bắt đầu, kiểm tra logic, hướng dẫn
     await js(`TG_EDITOR.show('home'), true`);
@@ -82,6 +101,10 @@ app.whenReady().then(async () => {
     check('Trang bắt đầu: 14 mẫu game (6 chiến dịch, 2 game trống) + danh sách dự án', await js(`document.querySelectorAll('.tpl-card').length === 14 && document.querySelectorAll('.project-card').length >= 2`));
     await sleep(600);
     await shot('00a-home');
+    check('Trang chủ: 3 cách bắt đầu (AI / mẫu / trống) + thẻ tiếp tục + 6 ảnh bước', await js(`document.querySelectorAll('.paths [data-path]').length === 3 && !!document.querySelector('#home-resume') && [...document.querySelectorAll('.step-shot img')].filter((i) => i.complete && i.naturalWidth > 0).length === 6`));
+    await js(`(document.querySelector('#project-menu summary').click(), true)`);
+    check('Menu ⋯ dự án: nhân bản / lưu / mở / xoá', await js(`document.querySelector('#project-menu').open && document.querySelectorAll('#project-menu .menu-list button').length === 4`));
+    await js(`(document.body.click(), true)`);
     const firstId = await js(`TG_EDITOR.store.project.id`);
     await js(`(document.querySelector('[data-create="blank-platformer"]').click(), true)`);
     check('Tạo game trống từ trang bắt đầu', await js(`(() => { const p = TG_EDITOR.store.project; return p.rooms.length === 3 && p.biomes.length === 1 && Object.keys(p.enemies).length === 1 && localStorage.getItem('tg-web.tab') === 'rules'; })()`));
@@ -330,6 +353,8 @@ app.whenReady().then(async () => {
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
     check('Hướng dẫn chi tiết: 19 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 19`));
+    await waitFor(() => js(`document.querySelectorAll('.pane-guide .shot-mark').length > 30`), 5000, 'số đánh dấu trên ảnh');
+    check('Hướng dẫn bằng hình: 11 bước có ảnh chụp thật + số đánh dấu khớp chú thích', await js(`(() => { const steps = [...document.querySelectorAll('.pane-guide .vstep')]; return steps.length === 11 && steps.every((v) => v.querySelectorAll('.shot-mark').length === v.querySelectorAll('.shot-legend li').length) && Promise.all(steps.map((v) => fetch(v.querySelector('.shot img').src).then((r) => r.ok && r.headers.get('content-type').includes('image')))).then((ok) => ok.every(Boolean)); })()`));
     await shot('00a3-guide');
     await js(`TG_EDITOR.show('rooms'), true`);
     await waitFor(() => js(`!!document.querySelector('.room-canvas')`), 5000, 'trình vẽ phòng');
@@ -347,6 +372,7 @@ app.whenReady().then(async () => {
     await js(`(() => { TG_EDITOR.openHelp(); return true; })()`);
     await sleep(200);
     check('Nút Trợ giúp mở hướng dẫn đúng tab đang làm', await js(`!document.querySelector('#drawer').hidden && document.querySelector('#drawer-body').textContent.includes('Bản đồ')`));
+    check('Trợ giúp có ảnh minh hoạ của phần đang mở', await js(`!!document.querySelector('#drawer-body .vstep.compact .shot img[src*="map.jpg"]')`));
     await shot('00b2-help');
     await js(`(document.querySelector('#drawer-close').click(), true)`);
     await shot('00b-editor-rooms');

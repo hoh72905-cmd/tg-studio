@@ -3,7 +3,9 @@ import { assetsPanel } from './assets.js';
 import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
-import { guidePanel, sectionsForTab } from './guide.js';
+import { guidePanel, sectionsForTab, visualStep } from './guide.js';
+import { visualForTab, VISUAL_STEPS } from './guide-steps.js';
+import { endTour, openPalette, startTour, tourDone } from './tour.js';
 import { spritePanel } from './sprite.js';
 import { campaignPanel } from './campaign.js';
 import { wizardPanel } from './wizard.js';
@@ -11,8 +13,8 @@ import { libraryPanel } from './library.js';
 import { homePanel } from './home.js';
 import { rulesPanel } from './rules.js';
 import { projectsPanel } from './projects.js';
-import { aiPanel } from './ai-panel.js';
-import { checkServerAI } from './ai.js';
+import { aiPanel, prefillAI } from './ai-panel.js';
+import { aiReady, checkServerAI } from './ai.js';
 import { createRoomEditor } from './rooms.js';
 import { mapPanel } from './mapdraw.js';
 import { heroStudio, testArena } from './studio.js';
@@ -239,7 +241,7 @@ function render(id) {
   else if (id === 'play') renderPlay(el);
   else if (id === 'export') renderExport(el);
   else if (id === 'guide') {
-    guidePanel(el, show, guideFocus);
+    guidePanel(el, show, guideFocus, { onTour: runTour });
     guideFocus = null;
   }
 }
@@ -271,9 +273,33 @@ const homeActions = {
   },
   importFile: () => $('#import-file').click(),
   go: (t) => show(t),
+  /** Trang chủ: gõ ý tưởng -> mở Trợ lý AI và tạo game ngay. */
+  aiIdea(text) {
+    prefillAI('game', text);
+    show('ai');
+    requestAnimationFrame(() => {
+      const card = document.querySelector('[data-ai="game"]');
+      card?.scrollIntoView({ block: 'center' });
+      if (aiReady()) card?.querySelector('[data-ai-run="game"]')?.click();
+    });
+  },
+  /** Tiếp tục: mở bước đầu tiên chưa làm. */
+  resume() {
+    const p = store.project;
+    const st = STEPS.find((x) => !(x.id === 'play' ? p.meta?.playtested : p.meta?.visited?.[x.id]));
+    show(st?.id ?? 'play');
+  },
+  guide(id) {
+    guideFocus = `v:${id}`;
+    show('guide');
+  },
 };
 function renderHome(el) {
-  homePanel(el, { list: store.list(), currentId: store.project.id, actions: homeActions });
+  const p = store.project;
+  const steps = progressSteps(p);
+  const art = themePreview(p.genre === 'topdown' ? 'dungeon' : p.biomes[0]?.theme ?? 'dungeon', 160, 90);
+  art.classList.add('continue-art');
+  homePanel(el, { list: store.list(), currentId: p.id, actions: homeActions, current: { name: p.name, done: steps.filter((x) => x[1]).length, total: steps.length, next: steps.find((x) => !x[1])?.[0].replace(/^Đã /, ''), art } });
 }
 function removeProject(id) {
   store.remove(id);
@@ -316,8 +342,11 @@ function openCheck() {
 function openHelp() {
   drawerMode = 'help';
   const sections = sectionsForTab(tab);
+  const vis = visualForTab(tab);
   $('#drawer-title').textContent = `Trợ giúp: ${plainName(tab)}`;
   $('#drawer-body').replaceChildren(
+    ...(vis ? [visualStep(vis, { compact: true })] : []),
+    h('button', { type: 'button', class: 'btn small', onclick: () => (closeDrawer(), runTour()) }, '🎓 Hướng dẫn nhanh trên giao diện'),
     ...sections.map((s) => h('article', { class: 'help-section' }, h('h4', {}, s.title), ...s.body())),
     ...(sections.length ? [] : [h('p', {}, 'Xem hướng dẫn đầy đủ ở tab 📖 Hướng dẫn.')]),
     h('button', { type: 'button', class: 'btn', onclick: () => {
@@ -453,6 +482,13 @@ $('#import-file').addEventListener('change', async (e) => {
   }
   renderProjects();
 });
+// menu "⋯" của dự án: tự đóng sau khi chọn
+const projectMenu = $('#project-menu');
+projectMenu.addEventListener('click', (e) => e.target.closest('.menu-list button') && projectMenu.removeAttribute('open'));
+document.addEventListener('click', (e) => !e.target.closest('#project-menu') && projectMenu.removeAttribute('open'));
+const saveJson = () => download(`${slugify(store.project.name)}.tgproject.json`, JSON.stringify(store.project, null, 2), 'application/json');
+$('#btn-save-json').addEventListener('click', saveJson);
+$('#btn-open-json').addEventListener('click', () => $('#import-file').click());
 $('#btn-duplicate').addEventListener('click', () => {
   store.duplicate();
   renderProjects();
@@ -476,6 +512,46 @@ store.on((reason) => {
     clearTimeout(checkTimer);
     checkTimer = setTimeout(updateCheckBadge, reason === 'open' ? 0 : 350);
   }
+});
+
+// ---------------------------------------------------------------- hướng dẫn nhanh + tìm nhanh (Ctrl+K)
+function runTour() {
+  closeDrawer();
+  startTour({ beforeStep: (st) => {
+    if (st.sel === '.paths' && tab !== 'home') show('home');
+    if (['#stepper', '.ctx-progress', '#btn-check', '#btn-undo'].includes(st.sel) && !STEPS.some((x) => x.tabs.includes(tab))) show('project');
+  } });
+}
+$('#btn-tour').addEventListener('click', runTour);
+const groupOf = (id) => GROUPS.find(([, ids]) => ids.includes(id))?.[0] ?? '';
+function paletteItems() {
+  return [
+    ...TABS.map(([id, label]) => ({ label, hint: `${groupOf(id)} · mở tab`, run: () => show(id) })),
+    { label: '▶ Thử ngay phần đang làm', hint: 'chơi thử', run: testCurrent },
+    { label: '🧍 Thử nhân vật trong sân tập', hint: 'chơi thử nhân vật', run: testHero },
+    { label: '🧪 Thử cách chơi (thể loại)', hint: 'chơi thử thể loại luật', run: testGenre },
+    { label: '⇆ Chia đôi màn hình (vừa sửa vừa xem)', hint: 'xem trước', run: toggleDock },
+    { label: '📱 Chơi thử trên điện thoại', hint: 'link điện thoại', run: openPhone },
+    { label: '✅ Kiểm tra lỗi logic', hint: 'soát lỗi', run: openCheck },
+    { label: '📋 Các bước hoàn thiện game', hint: 'tiến độ', run: openProgress },
+    { label: '↶ Hoàn tác', hint: 'Ctrl+Z', run: () => store.undo() },
+    { label: '💾 Lưu file dự án (.json)', hint: 'tải về sao lưu', run: saveJson },
+    { label: '⤓ Mở file dự án (.json)', hint: 'nhập', run: () => $('#import-file').click() },
+    { label: '⧉ Nhân bản dự án', hint: 'bản sao', run: () => (store.duplicate(), renderProjects()) },
+    { label: '＋ Game trống mới (màn hình ngang)', hint: 'tạo mới', run: () => homeActions.create('Game của tôi', 'blank-platformer') },
+    { label: '＋ Game trống mới (nhìn từ trên)', hint: 'tạo mới', run: () => homeActions.create('Game của tôi', 'blank-topdown') },
+    { label: '🎓 Hướng dẫn nhanh trên giao diện', hint: 'tour', run: runTour },
+    ...VISUAL_STEPS.map((s) => ({ label: `🖼 Hướng dẫn bằng hình: ${s.title}`, hint: 'hướng dẫn', run: () => homeActions.guide(s.id) })),
+  ];
+}
+$('#btn-search').addEventListener('click', () => openPalette(paletteItems()));
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (document.querySelector('#palette')) document.querySelector('#palette').remove();
+    else openPalette(paletteItems());
+  }
+  if (e.key === 'Escape' && document.querySelector('#tour')) endTour();
 });
 
 // ---------------------------------------------------------------- chế độ đơn giản / nâng cao
@@ -686,4 +762,6 @@ checkServerAI().then(() => tab === 'ai' && render('ai'));
 renderProjects();
 updateCheckBadge();
 show(TABS.some(([id]) => id === tab) ? tab : 'home');
-window.TG_EDITOR = { store, show, checkProject: () => checkProject(store.project), openCheck, openHelp };
+// lần đầu mở website: tự chạy hướng dẫn nhanh
+if (!tourDone() && !/[?&]notour/.test(location.search)) setTimeout(() => !tourDone() && runTour(), 700);
+window.TG_EDITOR = { store, show, checkProject: () => checkProject(store.project), openCheck, openHelp, runTour, endTour, openPalette: () => openPalette(paletteItems()) };

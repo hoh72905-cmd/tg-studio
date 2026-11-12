@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.join(root, process.env.TG_WEB_ROOT ?? 'web');
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', md: 'text/plain; charset=utf-8' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', md: 'text/plain; charset=utf-8' };
 // TG_TEST_AI=1: phục vụ /api/ai bằng khoá trong .env.local để kiểm thử trợ lý AI (tốn vài lượt Gemini)
 const { callGemini, DEFAULT_MODEL, limitInfo, rateLimited } = await import('../api/_gemini.js');
 const aiKey = process.env.TG_TEST_AI ? (fs.readFileSync(path.join(root, '.env.local'), 'utf8').match(/^GEMINI_API_KEY=(.+)$/m)?.[1] ?? '').trim() : '';

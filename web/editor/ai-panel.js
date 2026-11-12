@@ -12,6 +12,8 @@ import { h } from './ui.js';
 const results = {}; // giữ kết quả gần nhất của từng thẻ khi chuyển tab
 const busy = {};
 const prompts = {};
+/** Điền sẵn mô tả cho một tính năng AI (ví dụ từ trang chủ). */
+export const prefillAI = (id, text) => (prompts[id] = text);
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /** Dải khung -> tài nguyên hình của dự án. */

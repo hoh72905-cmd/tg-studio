@@ -2,16 +2,17 @@
 import { GENRES } from '../runtime/defaults.js';
 import { LIBRARY_BY_ID } from '../runtime/library.js';
 import { GAME_TEMPLATES } from '../runtime/templates.js';
-import { THEMES } from '../runtime/themes.js';
 import { themePreview } from './forms.js';
 import { h } from './ui.js';
 
+/** 6 bước làm game (ảnh chụp thật ở assets/guide). */
 const STEPS = [
-  ['1', 'Trợ lý / mẫu', '✨ Trợ lý dựng game từ 4 câu trả lời, hoặc chọn mẫu.'],
-  ['2', 'Vẽ & ghép nhân vật', '🎨 Xưởng nhân vật: vẽ pixel, ghép phụ kiện.'],
-  ['3', 'Vẽ bản đồ', '🧱 Phòng chơi: vẽ màn bằng chuột.'],
-  ['4', 'Kiểm tra & chơi thử', '✅ soát lỗi logic, ▶ chơi ngay.'],
-  ['5', 'Xuất bản', 'Tải .zip, đưa lên itch.io / web.'],
+  ['genre', '①', 'Thể loại & luật', 'rules'],
+  ['hero', '②', 'Nhân vật', 'project'],
+  ['map', '③', 'Bản đồ', 'rooms'],
+  ['enemies', '④', 'Kẻ địch', 'enemies'],
+  ['campaign', '⑤', 'Nội dung', 'campaign'],
+  ['play', '⑥', 'Chơi thử & xuất bản', 'play'],
 ];
 const FILTERS = { all: 'Tất cả', campaign: 'Chiến dịch chinh phục', platformer: 'Màn hình ngang', topdown: 'Nhìn từ trên', blank: 'Game trống' };
 let filter = 'all';
@@ -106,9 +107,10 @@ const ago = (t) => {
 };
 
 /**
- * actions: { create(name, templateId), open(id), duplicate(id), remove(id), importFile(), go(tab) }
+ * actions: { create(name, templateId), open(id), duplicate(id), remove(id), importFile(), go(tab), aiIdea(text), resume(), guide(stepId) }
+ * current: { name, genre, done, total, next, art } - game đang mở
  */
-export function homePanel(host, { list, currentId, actions }) {
+export function homePanel(host, { list, currentId, actions, current }) {
   const gallery = h('div', { class: 'tpl-grid' });
   const chips = h('div', { class: 'chips' });
   const drawGallery = () => {
@@ -141,30 +143,68 @@ export function homePanel(host, { list, currentId, actions }) {
     h('button', { type: 'button', class: 'btn small danger', title: 'Xoá dự án', onclick: () => actions.remove(p.id) }, 'Xoá'),
   );
 
+  const idea = h('textarea', { rows: 2, id: 'home-ai-idea', placeholder: 'Ví dụ: ninja mèo giải cứu thành phố khỏi robot xâm lược' });
+  const runIdea = () => (idea.value.trim() ? actions.aiIdea(idea.value.trim()) : idea.focus());
+  idea.addEventListener('keydown', (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), runIdea()));
+  const galleryHead = h('div', { class: 'section-head', id: 'home-templates' }, h('h2', {}, 'Mẫu game'), chips);
+  const pathCard = (key, icon, title, desc, ...body) => h('article', { class: `path-card path-${key}`, 'data-path': key },
+    h('div', { class: 'path-head' }, h('span', { class: 'path-icon' }, icon), h('div', {}, h('h3', {}, title), h('p', {}, desc))),
+    ...body);
+  const shotImg = (id) => {
+    const im = h('img', { src: `assets/guide/${id}.jpg`, alt: '', loading: 'lazy' });
+    im.addEventListener('error', () => im.remove());
+    return im;
+  };
+
   host.replaceChildren(h('section', { class: 'main wide home' },
-    h('section', { class: 'hero-banner' },
-      h('div', { class: 'hero-text' },
+    h('section', { class: 'home-hero' },
+      h('div', { class: 'home-hero-text' },
         h('span', { class: 'eyebrow' }, 'TG Studio · xưởng làm game pixel'),
-        h('h1', {}, 'Tạo game của riêng bạn', h('br'), h('span', { class: 'grad' }, 'không cần lập trình')),
-        h('p', {}, 'Chọn một mẫu hoặc bắt đầu từ game trống. Vẽ nhân vật, ghép phụ kiện, vẽ bản đồ, chỉnh kẻ địch bằng chuột, chơi thử ngay trên trình duyệt rồi xuất bản thành website game.'),
-        h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn primary big', onclick: () => actions.go('wizard') }, '✨ Trợ lý tạo game'),
-          h('button', { type: 'button', class: 'btn big', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '＋ Game trống (làm từng bước)'),
-          h('button', { type: 'button', class: 'btn big', onclick: () => actions.go('guide') }, '📖 Hướng dẫn'),
-          h('button', { type: 'button', class: 'btn big ghost', onclick: () => actions.importFile() }, '⤓ Mở file .json'),
-        ),
-      ),
-      h('div', { class: 'hero-stats' },
-        h('div', {}, h('strong', {}, String(GAME_TEMPLATES.length)), h('span', {}, 'mẫu game')),
-        h('div', {}, h('strong', {}, '434'), h('span', {}, 'phụ kiện nhân vật')),
-        h('div', {}, h('strong', {}, String(Object.keys(LIBRARY_BY_ID).length)), h('span', {}, 'nhân vật / quái có sẵn')),
-        h('div', {}, h('strong', {}, String(Object.keys(THEMES).length)), h('span', {}, 'bộ cảnh nền')),
+        h('h1', {}, 'Làm game của riêng bạn ', h('span', { class: 'grad' }, 'không cần lập trình')),
+        h('p', { class: 'muted' }, 'Chọn một cách bắt đầu. Mọi thứ tự lưu, làm tới đâu bấm ▶ Thử ngay tới đó.'),
       ),
     ),
-    h('ol', { class: 'steps' }, ...STEPS.map(([n, t, d]) => h('li', {}, h('span', { class: 'step-n' }, n), h('div', {}, h('strong', {}, t), h('small', {}, d))))),
-    h('div', { class: 'section-head' }, h('h2', {}, 'Mẫu game'), chips),
+    h('div', { class: 'paths' },
+      pathCard('ai', '🤖', 'Tạo bằng AI', 'Gõ một câu ý tưởng - AI dựng cả game có chiến dịch, kẻ địch, trùm, lời thoại.',
+        idea,
+        h('div', { class: 'row tight-row' },
+          h('button', { type: 'button', class: 'btn primary', id: 'home-ai-run', onclick: runIdea }, '✨ AI tạo game'),
+          h('button', { type: 'button', class: 'btn small ghost', onclick: () => actions.go('wizard') }, 'Không dùng AI: trợ lý 4 câu hỏi'),
+        ),
+      ),
+      pathCard('template', '📚', 'Sửa từ mẫu', `${GAME_TEMPLATES.filter((t) => !t.blank).length} game hoàn chỉnh - đổi nhân vật, bản đồ, kẻ địch theo ý bạn.`,
+        h('div', { class: 'path-thumbs' }, ...GAME_TEMPLATES.filter((t) => !t.blank).slice(0, 3).map((t) => h('button', { type: 'button', class: 'path-thumb', title: t.name, onclick: () => actions.create(`${t.name} (bản của tôi)`, t.id) }, templateArt(t)))),
+        h('button', { type: 'button', class: 'btn', onclick: () => galleryHead.scrollIntoView({ behavior: 'smooth' }) }, 'Xem tất cả mẫu ↓'),
+      ),
+      pathCard('blank', '＋', 'Làm từ trống', 'Tự xây từng bước: thể loại → nhân vật → bản đồ → kẻ địch → nội dung.',
+        h('div', { class: 'path-choices' },
+          h('button', { type: 'button', class: 'btn', 'data-blank': 'platformer', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '⚔ Màn hình ngang'),
+          h('button', { type: 'button', class: 'btn', 'data-blank': 'topdown', onclick: () => actions.create('Game của tôi', 'blank-topdown') }, '🗝 Nhìn từ trên'),
+        ),
+        h('small', { class: 'muted' }, 'Đổi góc nhìn được bất cứ lúc nào ở bước ①.'),
+      ),
+    ),
+    current ? h('section', { class: 'continue-card' },
+      current.art,
+      h('div', { class: 'grow' },
+        h('small', { class: 'muted' }, 'Tiếp tục làm'),
+        h('h3', {}, current.name),
+        h('div', { class: 'continue-bar' }, h('span', { style: `width:${(current.done / current.total) * 100}%` })),
+        h('small', { class: 'muted' }, `Hoàn thiện ${current.done}/${current.total}${current.next ? ` · Việc tiếp theo: ${current.next}` : ' · Game đã sẵn sàng!'}`),
+      ),
+      h('button', { type: 'button', class: 'btn primary', id: 'home-resume', onclick: () => actions.resume() }, 'Tiếp tục →'),
+      h('button', { type: 'button', class: 'btn', onclick: () => actions.go('projects') }, '📁 Mọi dự án'),
+    ) : null,
+    h('div', { class: 'section-head' }, h('h2', {}, 'Làm game qua 6 bước'), h('button', { type: 'button', class: 'btn small', onclick: () => actions.go('guide') }, '📖 Hướng dẫn bằng hình')),
+    h('ol', { class: 'step-shots' }, ...STEPS.map(([id, n, t, tabId]) => h('li', {},
+      h('button', { type: 'button', class: 'step-shot', 'data-step-shot': id, title: `Xem hướng dẫn: ${t}`, onclick: () => actions.guide(id) },
+        h('span', { class: 'step-shot-img' }, shotImg(id)),
+        h('span', { class: 'step-shot-cap' }, h('b', {}, n), ' ', t)),
+      h('button', { type: 'button', class: 'btn small ghost', onclick: () => actions.go(tabId) }, 'Mở →')))),
+    galleryHead,
     gallery,
-    h('h2', {}, `Dự án của tôi (${list.length})`),
-    h('div', { class: 'project-list' }, ...list.map(projectCard)),
+    h('h2', {}, `Dự án gần đây (${list.length})`),
+    h('div', { class: 'project-list' }, ...list.slice(0, 6).map(projectCard)),
+    list.length > 6 ? h('button', { type: 'button', class: 'btn small', onclick: () => actions.go('projects') }, `Xem cả ${list.length} dự án →`) : null,
   ));
 }

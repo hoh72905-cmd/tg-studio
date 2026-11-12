@@ -8,7 +8,7 @@ import { DEFAULT_MODEL, callGemini, limitInfo, rateLimited } from '../api/_gemin
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', process.argv[2] ?? 'web');
 const port = Number(process.env.PORT) || 5173;
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', svg: 'image/svg+xml', md: 'text/markdown; charset=utf-8', ico: 'image/x-icon' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', md: 'text/markdown; charset=utf-8', ico: 'image/x-icon' };
 
 // Khoá Gemini cho trợ lý AI: biến môi trường GEMINI_API_KEY, hoặc dòng GEMINI_API_KEY=... trong .env.local / .env (không đưa lên git)
 for (const name of ['.env.local', '.env']) {
