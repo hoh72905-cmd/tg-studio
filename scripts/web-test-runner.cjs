@@ -232,6 +232,23 @@ app.whenReady().then(async () => {
     await sleep(300);
     check('Đổi cỡ hình đang vẽ 32 → 64 và hoàn tác về 32', z64 % 64 === 0 && (await js(`document.querySelector('.pane-sprite .side h3:nth-of-type(3)')?.textContent.includes('32×32') || [...document.querySelectorAll('.pane-sprite .side h3')].some((x) => x.textContent.includes('(32×32)'))`)), String(z64));
     await shot('00a7-sprite');
+    // vẽ phụ kiện riêng: mở trình vẽ 16×16 (nhân vật mờ phía sau), vẽ, xong → mặc lên nhân vật
+    await js(`(document.querySelector('#px-draw-part').click(), true)`);
+    await sleep(300);
+    check('Vẽ phụ kiện: mở khung 16×16 có thanh "Đang vẽ phụ kiện"', await js(`!!document.querySelector('#px-part-done') && document.querySelector('.px-canvas').width % 16 === 0 && document.querySelectorAll('.px-thumb').length === 1`));
+    const pp = await rectOf('.px-canvas');
+    mouse('mouseMove', pp.x + pp.w * 0.3, pp.y + pp.h * 0.5);
+    mouse('mouseDown', pp.x + pp.w * 0.3, pp.y + pp.h * 0.5);
+    mouse('mouseMove', pp.x + pp.w * 0.7, pp.y + pp.h * 0.5);
+    mouse('mouseUp', pp.x + pp.w * 0.7, pp.y + pp.h * 0.5);
+    await sleep(150);
+    await shot('00a7b-draw-part');
+    await js(`(document.querySelector('#px-part-done').click(), true)`);
+    await sleep(500);
+    check('Lưu phụ kiện tự vẽ và mặc lên nhân vật (hiện ★ trong bảng phụ kiện)', await js(`(() => { const parts = Object.values(TG_EDITOR.store.project.parts ?? {}); return parts.length === 1 && parts[0].slot === 'torso' && parts[0].src.startsWith('data:image/png') && !document.querySelector('#px-part-done') && !!document.querySelector('.part.custom.active'); })()`));
+    await js(`(document.querySelector('[data-ai-template="monster"]').click(), true)`);
+    await sleep(150);
+    check('AI vẽ giúp: bấm mẫu câu điền sẵn yêu cầu có chỗ [ngoặc] để thay', await js(`(() => { const t = document.querySelector('#px-ai-prompt'); return t.value.includes('[loài vật]') && document.querySelector('#px-ai-kind').value === 'monster' && t.selectionEnd > t.selectionStart; })()`));
     // hoàn tác toàn dự án
     await js(`(() => { TG_EDITOR.show('project'); const p = TG_EDITOR.store.project; window.__oldName = p.name; p.name = 'Tên Đổi Thử'; TG_EDITOR.store.changed('name'); return true; })()`);
     await sleep(900);
@@ -328,6 +345,14 @@ app.whenReady().then(async () => {
       const limitText = await js(`document.querySelector('#ai-limits').textContent`);
       const left = Number(limitText.match(/còn (\d+)\/20/)?.[1] ?? 99);
       check('Trên web xem được giới hạn AI: lượt còn lại giảm sau khi dùng', left < 20 && limitText.includes('Trong ngày') && limitText.includes('giờ của bạn'), limitText.slice(0, 160));
+      // AI vẽ pixel trong Xưởng nhân vật, rồi sửa tay được
+      await js(`(() => { window.confirm = () => true; TG_EDITOR.show('sprite'); return true; })()`);
+      await sleep(300);
+      await js(`(() => { const t = document.querySelector('#px-ai-prompt'); t.value = 'Quái vật slime màu xanh lá, có một mắt to, trông dễ thương'; t.dispatchEvent(new Event('input')); document.querySelector('#px-ai-run').click(); return true; })()`);
+      await waitFor(() => js(`!!document.querySelector('.px-ai .ok-line, .px-ai .warn')`), 90000, 'AI vẽ pixel');
+      const pxErr = await js(`document.querySelector('.px-ai .warn')?.textContent ?? ''`);
+      check('AI vẽ pixel trong Xưởng nhân vật (hình mới, sửa tay được)', !pxErr && (await js(`document.querySelectorAll('.px-thumb').length === 1`)), pxErr);
+      await shot('00a7c-ai-pixel');
       await shot('00b61-ai-limits');
       check('AI tạo nhân vật (ghép phụ kiện) và thêm làm kẻ địch', !charErr && (await js(`Object.keys(TG_EDITOR.store.project.enemies).length`)) === nEn + 1, charErr);
       await js(`(() => { const t = document.querySelector('#ai-game-prompt'); t.value = 'mèo ninja giải cứu thành phố khỏi robot'; t.dispatchEvent(new Event('input')); document.querySelector('[data-ai-run="game"]').click(); return true; })()`);
@@ -444,6 +469,72 @@ app.whenReady().then(async () => {
     await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'chơi bản đồ vẽ tay');
     await sleep(600);
     check('Chơi thử bản đồ vẽ tay (màn hình ngang)', await frameOf('play.html?embed').executeJavaScript(`TG_GAME.scene.getScene('game').level.hand === true && !(window.TG_ERRORS ?? []).length`));
+    // ---- cơ chế bản đồ: công tắc + khối, chìa khoá + cổng, dịch chuyển, bệ nhún, thang, biển báo, trang trí
+    await js(`(() => {
+      const W = 40, H = 14;
+      const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => (x === 0 || x === W - 1 || y === 0 || y >= 12 ? '#' : '.')));
+      const props = {};
+      const put = (x, y, ch, pr) => { g[y][x] = ch; if (pr) props[x + ',' + y] = pr; };
+      put(3, 11, 'P'); put(4, 11, 'N', { text: 'Xin chào' }); put(2, 11, 'A', { sprite: 'lib:skeleton' }); put(6, 11, 's', { ch: 1 }); put(8, 11, 'K');
+      for (let y = 1; y <= 11; y++) put(10, y, 'I', { ch: 1 });
+      for (let y = 1; y <= 11; y++) put(14, y, y >= 10 ? 'G' : '#');
+      put(16, 11, 'T', { ch: 2 }); put(34, 11, 'T', { ch: 2 }); put(20, 11, 'J');
+      for (let y = 6; y <= 11; y++) put(26, y, 'H');
+      put(24, 6, '='); put(25, 6, '='); put(27, 6, '='); put(28, 6, '=');
+      put(18, 11, 'e'); put(30, 11, 'L'); put(31, 11, '~'); put(32, 11, '~'); put(5, 7, 'M', { dist: 3 }); put(37, 11, 'D');
+      const b = TG_EDITOR.store.project.biomes[0];
+      b.map = { rows: g.map((r) => r.join('')), props }; b.useMap = true;
+      TG_EDITOR.store.changed('map'); TG_EDITOR.show('rooms'); return true; })()`);
+    await sleep(300);
+    check('Bản đồ có cơ chế: kiểm tra bản đồ không báo lỗi', await js(`![...document.querySelectorAll('.map-props .issue.error')].length && !!document.querySelector('.map-props .ok-line')`), await js(`[...document.querySelectorAll('.map-props .issue')].map((i) => i.textContent).join(' | ')`));
+    const cellPt = (x, y) => js(`(() => { const r = document.querySelector('.map-canvas').getBoundingClientRect(); const z = r.width / 40; return { x: r.left + (${x} + 0.5) * z, y: r.top + (${y} + 0.5) * z }; })()`);
+    const clickAt = async (pt) => { mouse('mouseMove', pt.x, pt.y); mouse('mouseDown', pt.x, pt.y); await sleep(30); mouse('mouseUp', pt.x, pt.y); await sleep(120); };
+    await js(`(document.querySelector('[data-map-tool="pick"]').click(), true)`);
+    await clickAt(await cellPt(4, 11));
+    check('👆 Chọn & sửa ô: bấm biển báo hiện ô sửa lời nhắn', await js(`document.querySelector('#map-inspector textarea')?.value === 'Xin chào'`));
+    await js(`(() => { const t = document.querySelector('#map-inspector textarea'); t.value = 'Đi tìm chìa khoá!'; t.dispatchEvent(new Event('change')); return true; })()`);
+    check('Sửa thông số ô: lời biển báo lưu vào bản đồ', await js(`TG_EDITOR.store.project.biomes[0].map.props['4,11'].text === 'Đi tìm chìa khoá!'`));
+    await js(`(document.querySelector('[data-map-tool="select"]').click(), true)`);
+    const r1 = await cellPt(3, 11);
+    const r2 = await cellPt(4, 11);
+    mouse('mouseMove', r1.x, r1.y); mouse('mouseDown', r1.x, r1.y); await sleep(30); mouse('mouseMove', r2.x, r2.y); await sleep(30); mouse('mouseUp', r2.x, r2.y); await sleep(150);
+    await js(`(document.querySelector('#map-copy').click(), document.querySelector('#map-paste').click(), true)`);
+    await sleep(150);
+    await clickAt(await cellPt(20, 3));
+    check('⬚ Chọn vùng → chép → dán: chép cả thông số (biển báo)', await js(`(() => { const m = TG_EDITOR.store.project.biomes[0].map; return m.rows[3][21] === 'N' && m.props['21,3']?.text === 'Đi tìm chìa khoá!' && m.rows.join('').split('P').length === 2; })()`));
+    await shot('00c2-map-mechanics');
+    await js(`(document.querySelector('#map-play').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_GAME.scene.getScene('game').mech)`), 20000, 'chơi bản đồ có cơ chế');
+    await sleep(500);
+    const mj = (code) => frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); const st = s.mech.state; const pl = s.player; ${code} })()`);
+    check('Cơ chế: khối công tắc đóng lúc đầu (chắn đường)', await mj(`return st.blocks.length === 11 && s.level.grid[5][10] === '#' && s.ground.getTileAt(10, 5)?.collides;`));
+    await mj(`s.interactables.find((i) => i.label === 'Gạt công tắc').use(); return true;`);
+    check('Gạt công tắc: khối cùng kênh biến mất', await mj(`return s.level.grid[5][10] === '.' && !s.ground.getTileAt(10, 5);`));
+    await mj(`pl.body.body.reset(8 * 16 + 8, 12 * 16 - 10); return true;`);
+    await sleep(400);
+    check('Nhặt chìa khoá', await mj(`return st.keys === 1;`));
+    await mj(`s.interactables.find((i) => i.gate).use(); return true;`);
+    check('Dùng chìa mở cả cổng khoá (2 ô liền nhau)', await mj(`return st.keys === 0 && s.level.grid[10][14] === '.' && s.level.grid[11][14] === '.';`));
+    await mj(`s.interactables.find((i) => i.label === 'Dịch chuyển' && i.x === 16 * 16 + 8).use(); return true;`);
+    await sleep(100);
+    check('Cổng dịch chuyển: tới cổng cùng kênh', await mj(`return pl.x > 33 * 16 && pl.x < 35 * 16;`));
+    await mj(`pl.body.body.reset(20 * 16 + 8, 9 * 16); return true;`);
+    let bounced = false;
+    for (let i = 0; i < 20 && !bounced; i++) {
+      await sleep(50);
+      bounced = await mj(`return pl.body.body.velocity.y < -350;`);
+    }
+    check('Bệ nhún: bật nhảy thật cao', bounced);
+    await sleep(1500);
+    await mj(`pl.body.body.reset(26 * 16 + 8, 12 * 16 - 10); return true;`);
+    await sleep(300);
+    const ly0 = await mj(`return pl.y;`);
+    await frameOf('play.html?embed').executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' })), true`);
+    await sleep(600);
+    const climb = await mj(`return { climbing: Boolean(pl.climbing), y: pl.y };`);
+    await frameOf('play.html?embed').executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp' })), true`);
+    check('Thang: giữ ↑ để leo lên', climb.climbing && climb.y < ly0 - 20, JSON.stringify({ ly0, climb }));
+    check('Bục di chuyển, nước, dung nham, biển báo, trang trí hình động: chạy không lỗi', await mj(`return st.platforms.length === 1 && st.water.size === 2 && st.lava.length === 1 && s.interactables.some((i) => i.label === 'Đọc biển báo') && s.objects.some((o) => o.isUser) && !(window.TG_ERRORS ?? []).length;`));
     await js(`(() => { TG_EDITOR.store.project.biomes[0].useMap = false; TG_EDITOR.store.changed('map'); TG_EDITOR.show('rooms'); document.querySelector('[data-map-mode="rooms"]').click(); return true; })()`);
     await sleep(200);
     // ================= Thể loại nhìn từ trên (hầm ngục rot.js) =================

@@ -1,5 +1,6 @@
 // Dự án game đang chạy. Trình biên tập gửi dự án vào (chơi thử), bản xuất đọc từ game.json.
 import { TEMPLATES } from './defaults.js';
+import { MAP_CHARS, cleanProps } from './mapmech.js';
 import { LIBRARY_BY_ID } from './library.js';
 import { THEMES } from './themes.js';
 import { GOALS, RULE_DEFAULTS, TRIGGER_ACTIONS, TRIGGER_EVENTS } from './rules.js';
@@ -41,9 +42,13 @@ export function normalizeProject(input) {
     if (!THEMES[biome.theme]) biome.theme = 'dungeon';
     // bản đồ vẽ tay: các hàng cùng độ dài, kích thước hợp lệ
     if (isObj(biome.map) && Array.isArray(biome.map.rows) && biome.map.rows.length) {
-      const rows = biome.map.rows.slice(0, 120).map((r) => String(r).replace(/[^#.=^veba fBcWkoPDS]/g, '.').replace(/ /g, '.'));
+      const ok = new Set(MAP_CHARS);
+      const rows = biome.map.rows.slice(0, 120).map((r) => [...String(r)].map((ch) => (ok.has(ch) ? ch : '.')).join(''));
       const w = Math.max(8, Math.min(240, Math.max(...rows.map((r) => r.length))));
+      const props = biome.map.props;
       biome.map = { rows: rows.map((r) => r.padEnd(w, '.').slice(0, w)) };
+      const cleaned = cleanProps(biome.map.rows, props);
+      if (Object.keys(cleaned).length) biome.map.props = cleaned;
       if (biome.map.rows.length < 8) biome.map.rows.push(...Array(8 - biome.map.rows.length).fill('#'.repeat(w)));
     } else delete biome.map;
     biome.useMap = Boolean(biome.useMap && biome.map);

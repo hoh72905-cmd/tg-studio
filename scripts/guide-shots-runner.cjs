@@ -46,13 +46,13 @@ app.whenReady().then(async () => {
       if (st.prep) await js(`(${st.prep}, true)`);
       await js(`(TG_EDITOR.show(${JSON.stringify(st.tab)}), true)`);
       await sleep(500);
+      // cuộn các vùng về đầu
+      await js(`(document.querySelectorAll('.main, .side').forEach((n) => (n.scrollTop = 0)), true)`);
       if (st.after) {
         await js(`(${st.after}, true)`);
         await sleep(500);
       }
       if (st.tab === 'play') await sleep(3500); // chờ game chạy
-      // cuộn các vùng về đầu
-      await js(`(document.querySelectorAll('.main, .side').forEach((n) => (n.scrollTop = 0)), true)`);
       await sleep(900);
       const marks = await js(`(${JSON.stringify(st.marks.map((m) => m.sel))}).map((sel) => {
         const el = document.querySelector(sel);

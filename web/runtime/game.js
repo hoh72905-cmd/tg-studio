@@ -10,6 +10,7 @@ import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
 import { Player } from './player.js';
+import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
 import { persist, save, unlockedPool, upgradeLevel } from './save.js';
 
@@ -474,6 +475,7 @@ export class GameScene extends Phaser.Scene {
     this.objects = [];
     this.crates = null;
     this.boss = null;
+    this.mech = null;
     this.cameras.main.stopFollow();
   }
 
@@ -522,6 +524,7 @@ export class GameScene extends Phaser.Scene {
     this.currentRoom = null;
 
     for (const e of level.entities) this.spawnEntity(e, index, attract);
+    this.mech = buildMechanics(this, level.mech);
 
     if (attract) {
       cam.setScroll(0, Math.max(0, (level.entities.find((e) => e.type === 'player')?.y ?? 100) - 170));
@@ -1002,6 +1005,7 @@ export class GameScene extends Phaser.Scene {
     const dt = Math.min(delta, 50) / 1000;
     const player = this.player;
     player.update(dt);
+    this.mech?.update(dt);
     const cam = this.cameras.main;
     const view = new Phaser.Geom.Rectangle(cam.scrollX - 160, cam.scrollY - 120, 480 + 320, 270 + 240);
     for (const enemy of this.enemies) {

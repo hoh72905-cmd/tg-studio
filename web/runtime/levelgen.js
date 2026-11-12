@@ -2,6 +2,7 @@
 // trái / phải / trên / dưới, giống cách các game roguelite hành động "lai" giữa làm tay và ngẫu nhiên.
 import { DEFAULT_ROOMS } from './defaults.js';
 import { project } from './project.js';
+import { MECH_CHARS } from './mapmech.js';
 
 export const CW = 24; // số ô mỗi phòng theo chiều ngang
 export const CH = 14; // theo chiều dọc
@@ -135,17 +136,20 @@ function handLevel(biome, rng) {
   const cols = Math.ceil(W / CW);
   const rws = Math.ceil(H / CH);
   const grid = rows.map((r) => [...r].map((ch) => ('#.=^v'.includes(ch) ? ch : '.')));
+  const mapProps = biome.map.props ?? {};
+  const mech = [];
   const cells = [];
   const cellAt = (c, r) => cells.find((x) => x.c === c && x.r === r);
   for (let r = 0; r < rws; r++) for (let c = 0; c < cols; c++) cells.push({ c, r, kind: 'combat', conn: { L: c > 0, R: c < cols - 1, U: r > 0, D: r < rws - 1 } });
   const spawns = [];
   rows.forEach((row, y) => [...row].forEach((ch, x) => {
     if ('#.=^v'.includes(ch)) return;
+    if (MECH_CHARS.includes(ch)) return void mech.push({ ch, x, y, props: mapProps[`${x},${y}`] ?? {} });
     const cell = cellAt(Math.floor(x / CW), Math.floor(y / CH));
     if (ch === 'P') cell.kind = 'start';
     if (ch === 'D' && cell.kind !== 'boss') cell.kind = 'exit';
     if (ch === 'B') cell.kind = 'boss';
-    spawns.push({ mark: ch, x: x * 16 + 8, y: (y + 1) * 16, room: cell, cx: x, cy: y });
+    spawns.push({ mark: ch, x: x * 16 + 8, y: (y + 1) * 16, room: cell, cx: x, cy: y, props: mapProps[`${x},${y}`] });
   }));
   // thiếu điểm xuất phát / cổng: tự đặt ở ô trống đầu / cuối để màn vẫn chơi được
   const open = (fromEnd) => {
@@ -169,7 +173,7 @@ function handLevel(biome, rng) {
     spawns.push({ mark: 'B', x: Math.max(24, doorSpot.x - 48), y: doorSpot.y, room: doorSpot.room, cx: doorSpot.cx, cy: doorSpot.cy, auto: true });
   }
   if (biome.boss) doorSpot.room.kind = 'boss';
-  return { grid, W, H, cols, rws, rooms: cells, spawns };
+  return { grid, W, H, cols, rws, rooms: cells, spawns, mech };
 }
 
 export function generateLevel(biomeIndex, seed) {
@@ -254,7 +258,7 @@ export function generateLevel(biomeIndex, seed) {
         const odds = hand ? 1 : { e: biome.density + 0.2, b: biome.density + 0.1, a: biome.density, f: biome.density * 0.8 }[s.mark];
         if (!combatRoom || !rng.chance(Math.min(1, odds))) break;
         const roles = { e: ['ground', 'heavy'], b: ['heavy'], a: ['ranged'], f: ['flying'] }[s.mark];
-        const kind = pickRole(roles, ['ground', 'heavy']);
+        const kind = enemies[s.props?.kind] && ROLE[enemies[s.props.kind].archetype] !== 'boss' ? s.props.kind : pickRole(roles, ['ground', 'heavy']);
         if (kind) entities.push({ type: 'enemy', kind, x: s.x, y: s.y - (s.mark === 'f' ? 8 : 0), room: s.room });
         break;
       }
@@ -269,7 +273,7 @@ export function generateLevel(biomeIndex, seed) {
     }
   }
 
-  return { grid, width: W, height: H, entities, rooms, cols, rows: hand ? hand.rws : ROWS, biome, rng, hand: Boolean(hand) };
+  return { grid, width: W, height: H, entities, rooms, cols, rows: hand ? hand.rws : ROWS, biome, rng, hand: Boolean(hand), mech: hand?.mech ?? [] };
 }
 
 // ---------------------------------------------------------------- chuyển lưới ký tự thành ô của bộ tileset

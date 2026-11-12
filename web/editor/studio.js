@@ -7,7 +7,7 @@ import { aiCharacter } from './ai-gen.js';
 import { assetFromFrames, walkFrames } from './ai-panel.js';
 import { animCanvas, assetInfo, importFiles, LIBRARY_DND } from './assets.js';
 import { themePreview } from './forms.js';
-import { composeRecipe } from './sprite.js';
+import { composeRecipe, openAssetInStudio } from './sprite.js';
 import { bound, card, field, h, row } from './ui.js';
 
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -155,6 +155,12 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
   const aiInput = h('input', { type: 'text', placeholder: 'Ví dụ: nữ hiệp sĩ tóc đỏ, giáp bạc, cầm kiếm', class: 'grow', id: 'hero-ai-desc' });
   const aiBox = h('div', { class: 'studio-ai' },
     h('strong', {}, '🤖 AI tạo nhân vật chính'),
+    h('div', { class: 'chips' }, ...['Hiệp sĩ [màu] giáp [chất liệu], cầm [vũ khí]', 'Pháp sư [màu áo] râu dài, cầm gậy [phép]', 'Vẽ pixel: ninja [màu] đeo mặt nạ [con vật]'].map((t) => h('button', { type: 'button', class: 'chip', title: 'Dùng mẫu câu này rồi thay chữ trong [ngoặc]', onclick: () => {
+      aiInput.value = t;
+      aiInput.focus();
+      const i = t.indexOf('[');
+      aiInput.setSelectionRange(i, t.indexOf(']', i) + 1);
+    } }, t.replace(/\[[^\]]*\]/g, '…')))),
     h('div', { class: 'row tight-row' }, aiInput, h('button', { type: 'button', class: 'btn primary small', disabled: aiBusy, onclick: async () => {
       if (!aiReady()) return go?.('ai');
       if (!aiInput.value.trim()) return aiInput.focus();
@@ -177,7 +183,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
       aiBusy = false;
       redraw();
     } }, aiBusy ? '⏳ Đang tạo…' : '✨ Tạo')),
-    aiMsg ? h('small', { class: aiMsg.startsWith('✓') ? 'ok-line' : 'warn' }, aiMsg) : h('small', { class: 'muted' }, 'Thêm "vẽ pixel" để AI vẽ mới thay vì ghép phụ kiện.'),
+    aiMsg ? h('small', { class: aiMsg.startsWith('✓') ? 'ok-line' : 'warn' }, aiMsg, aiMsg.startsWith('✓') ? ' Bấm "✏ Sửa tay hình này" để vẽ đè / tẩy.' : '') : h('small', { class: 'muted' }, 'Thêm "vẽ pixel" để AI vẽ mới thay vì ghép phụ kiện. Kết quả sửa tay được trong Xưởng.'),
   );
 
   const weapons = Object.fromEntries(Object.entries(p.weapons).map(([id, w]) => [id, `${ICON[w.icon] ?? '🗡'} ${w.name}`]));
@@ -191,6 +197,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
         h('div', { class: 'row tight-row' },
           h('button', { type: 'button', class: 'btn primary', id: 'hero-test', onclick: () => onTest?.() }, '▶ Thử nhân vật này'),
           h('button', { type: 'button', class: 'btn', onclick: () => go?.('sprite') }, '🎨 Vẽ nhân vật mới'),
+          hero.asset ? h('button', { type: 'button', class: 'btn', id: 'hero-edit-art', title: 'Mở hình nhân vật trong Xưởng để vẽ đè, tẩy, thêm khung', onclick: async () => (await openAssetInStudio(p, hero.asset)) && go?.('sprite') }, '✏ Sửa tay hình này') : null,
         ),
         h('h3', {}, 'Đổi hình nhân vật'),
         h('div', { class: 'chips' }, ...Object.entries(tabs).map(([k, l]) => h('button', { type: 'button', class: `chip${galleryTab === k ? ' active' : ''}`, 'data-hero-tab': k, onclick: () => ((galleryTab = k), redraw()) }, l))),

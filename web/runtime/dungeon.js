@@ -1,6 +1,7 @@
 // Tạo hầm ngục cho thể loại nhìn từ trên: tự động (rot.js, mã nguồn mở BSD-3) hoặc từ bản đồ vẽ tay.
 // Không phụ thuộc Phaser - trình biên tập cũng dùng (nút "Tạo ngẫu nhiên để sửa").
 import { project } from './project.js';
+import { MECH_CHARS } from './mapmech.js';
 
 export function generateDungeon(biomeIndex, seed) {
   const biome = project().biomes[biomeIndex];
@@ -35,8 +36,14 @@ export function handDungeon(biome) {
   const H = rows.length;
   const W = rows[0].length;
   const grid = rows.map((r) => [...r].map((ch) => (ch === '#' ? '#' : '.')));
+  const props = biome.map.props ?? {};
   const markers = [];
-  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '#' && ch !== '.' && markers.push({ ch, x, y })));
+  const mech = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '#' || ch === '.') return;
+    if (MECH_CHARS.includes(ch)) mech.push({ ch, x, y, props: props[`${x},${y}`] ?? {} });
+    else markers.push({ ch, x, y, props: props[`${x},${y}`] });
+  }));
   const floors = [];
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (grid[y][x] === '.') floors.push({ x, y });
   const first = floors[0] ?? { x: 1, y: 1 };
@@ -45,6 +52,6 @@ export function handDungeon(biome) {
   const d = markers.find((m) => m.ch === 'D') ?? far;
   const b = markers.find((m) => m.ch === 'B') ?? d;
   const box = (c, r) => ({ cx: c.x, cy: c.y, x1: c.x - r, x2: c.x + r, y1: c.y - r, y2: c.y + r });
-  return { grid, width: W, height: H, rooms: [], start: { ...box(p, 1), y1: p.y }, exit: box(b, 5), door: { cx: d.x, cy: d.y }, bossAt: b, markers, hand: true, biome };
+  return { grid, width: W, height: H, rooms: [], start: { ...box(p, 1), y1: p.y }, exit: box(b, 5), door: { cx: d.x, cy: d.y }, bossAt: b, markers, mech, hand: true, biome };
 }
 

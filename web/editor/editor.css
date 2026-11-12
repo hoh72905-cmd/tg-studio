@@ -602,3 +602,36 @@ body[data-tab="play"] .preview-dock { display: none; }
 .shot { cursor: zoom-in; }
 .shot.zoomed { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, calc(94vh * 1.674)); z-index: 96; cursor: zoom-out; box-shadow: 0 0 0 100vmax rgba(5, 3, 10, 0.82); border-color: var(--accent); }
 .shot.zoomed .shot-mark b { width: 28px; height: 28px; font-size: 14px; left: -13px; top: -13px; }
+
+/* ===== bản đồ: cơ chế, chọn & sửa ô, vùng chọn ===== */
+.map-layers { position: relative; display: inline-block; line-height: 0; }
+.map-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+.map-side { width: 240px; }
+.map-side .tools { margin-bottom: 8px; }
+.brush-box { border: 1px solid var(--border); border-radius: 10px; padding: 4px 6px; margin-bottom: 6px; background: rgba(0, 0, 0, 0.12); }
+.brush-box > summary { cursor: pointer; font-weight: 700; font-size: 12.5px; color: var(--accent2); padding: 4px 2px; }
+.brush-box .brushes { margin: 4px 0 2px; gap: 1px; }
+.brush-box .brush { font-size: 12.5px; padding: 3px 6px; }
+.map-sprites { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 240px; overflow-y: auto; padding: 2px; }
+.map-sprites .pick.mini canvas { width: 32px; height: 32px; }
+.map-inspector { background: rgba(255, 179, 107, 0.06); border: 1px solid rgba(255, 179, 107, 0.35); border-radius: 12px; padding: 8px 10px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
+.map-inspector h3 { margin: 0; }
+.map-inspector p { margin: 0; }
+.map-inspector .field { margin-bottom: 4px; }
+.map-cell-title { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.map-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.map-sprite-preview { width: 96px; }
+.map-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 8px; }
+.map-start { appearance: none; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; font: inherit; color: var(--text); background: var(--panel2); border: 2px solid var(--border); border-radius: 14px; padding: 14px; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.map-start:hover { border-color: var(--accent); transform: translateY(-2px); }
+.map-start span { font-size: 26px; }
+.map-start small { color: var(--muted); }
+.map-canvas.drop-over { outline: 3px dashed var(--accent); outline-offset: 2px; }
+.map-inspector .btn { white-space: normal; text-align: left; }
+/* xưởng nhân vật: vẽ phụ kiện, AI vẽ giúp */
+.part-tools { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.part-row { display: flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.part.custom { border-color: rgba(255, 209, 102, 0.6); }
+.part-banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.px-ai { margin-top: 10px; }
+.px-ai .field { margin-bottom: 2px; }

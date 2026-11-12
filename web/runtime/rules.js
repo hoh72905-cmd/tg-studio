@@ -38,6 +38,8 @@ export const TRIGGER_EVENTS = {
   lowhp: 'Máu xuống dưới 30%',
   timer: 'Mỗi N giây',
   area: 'Bắt đầu một vùng',
+  switch: 'Gạt công tắc (bản đồ)',
+  key: 'Nhặt chìa khoá (bản đồ)',
 };
 export const TRIGGER_ACTIONS = {
   heal: { name: 'Hồi máu', value: 'Lượng máu' },

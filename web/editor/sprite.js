@@ -1,7 +1,9 @@
 // Tab "🎨 Xưởng nhân vật": vẽ pixel nhiều khung hoạt ảnh + ghép phụ kiện (Kenney Roguelike Characters, CC0).
 // Hình lưu thành tài nguyên của dự án (dải khung PNG) nên dùng ngay cho nhân vật chính / kẻ địch và đi theo khi xuất game.
 import { PARTS, PARTS_IMAGE, PART_ORDER } from '../runtime/parts.js';
-import { animCanvas } from './assets.js';
+import { animCanvas, assetInfo } from './assets.js';
+import { aiPixel } from './ai-gen.js';
+import { aiReady } from './ai.js';
 import { bound, card, field, h, row } from './ui.js';
 
 // Bảng màu Endesga 32 (dùng tự do) + trong suốt
@@ -30,6 +32,63 @@ const rgbaToHex = (r, g, b) => `#${[r, g, b].map((v) => v.toString(16).padStart(
 
 /** Trạng thái tài liệu đang vẽ (giữ khi chuyển tab). */
 let doc = null;
+/** Hình nhân vật đang làm dở khi chuyển sang vẽ phụ kiện. */
+let prevDoc = null;
+/** Phụ kiện người dùng tự vẽ: project.parts = { id: { name, slot, src } }; công thức ghép dùng "custom:<id>". */
+let customParts = {};
+const customImgs = new Map();
+function customImg(id) {
+  const part = customParts[id];
+  if (!part) return null;
+  let im = customImgs.get(id);
+  if (!im || im.srcKey !== part.src) {
+    im = new Image();
+    im.srcKey = part.src;
+    im.src = part.src;
+    customImgs.set(id, im);
+  }
+  return im;
+}
+/** Ảnh 16×16 của một phụ kiện (Kenney [cột, hàng] hoặc "custom:<id>"). */
+function partImageData(cell) {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const cx = c.getContext('2d');
+  if (typeof cell === 'string') {
+    const im = customImg(cell.replace(/^custom:/, ''));
+    if (im?.complete && im.width) cx.drawImage(im, 0, 0, 16, 16);
+  } else if (cell) cx.drawImage(partsImage, cell[0] * 17, cell[1] * 17, 16, 16, 0, 0, 16, 16);
+  return cx.getImageData(0, 0, 16, 16);
+}
+const frameURL = (f) => {
+  const c = document.createElement('canvas');
+  c.width = f.width;
+  c.height = f.height;
+  c.getContext('2d').putImageData(f, 0, 0);
+  return c.toDataURL('image/png');
+};
+/** Đặt hình vào khung w×h (giữa - dưới, cắt phần thừa). */
+function fitTo(img, w, hh) {
+  if (img.width === w && img.height === hh) return img;
+  const out = new ImageData(w, hh);
+  const ox = Math.floor((w - img.width) / 2);
+  const oy = hh - img.height;
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const tx = x + ox;
+    const ty = y + oy;
+    if (tx >= 0 && ty >= 0 && tx < w && ty < hh) out.data.set(img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4), (ty * w + tx) * 4);
+  }
+  return out;
+}
+const AI_TEMPLATES = [
+  ['🧍 Nhân vật', 'character', 'Nhân vật [nghề nghiệp] mặc [trang phục] màu [màu], tóc [kiểu tóc], cầm [vũ khí]'],
+  ['👹 Quái vật', 'monster', 'Quái vật [loài vật] màu [màu], có [đặc điểm nổi bật], trông [hung dữ / dễ thương]'],
+  ['🎩 Phụ kiện', 'part', '[Mũ / kiếm / khiên / áo giáp] bằng [chất liệu] màu [màu], có [hoa văn]'],
+  ['🌳 Đồ vật', 'object', '[Cây / đuốc / rương / cột đá] cho bối cảnh [rừng / hầm ngục / thành phố], màu [màu]'],
+  ['✨ Sửa hình đang vẽ', 'edit', 'Thêm [mũ / áo choàng / vũ khí] màu [màu] cho nhân vật, giữ nguyên phần còn lại'],
+];
+const aiState = { prompt: '', kind: 'character', size: 16, where: 'new', busy: false, msg: '' };
 
 function newDoc(w = 16, hgt = 16, name = 'Nhân vật mới') {
   return { id: null, name, w, h: hgt, frames: [new ImageData(w, hgt)], frame: 0, fps: 6, undo: [], redo: [], recipe: null };
@@ -75,6 +134,11 @@ export function composeRecipe(recipe, w, hgt) {
   for (const key of PART_ORDER) {
     const cell = recipe[key];
     if (!cell) continue;
+    if (typeof cell === 'string') {
+      const im = customImg(cell.replace(/^custom:/, ''));
+      if (im?.complete && im.width) ctx.drawImage(im, 0, 0, 16, 16, ox, oy, 16, 16);
+      continue;
+    }
     ctx.drawImage(partsImage, cell[0] * 17, cell[1] * 17, 16, 16, ox, oy, 16, 16);
   }
   return ctx.getImageData(0, 0, w, hgt);
@@ -96,6 +160,17 @@ export function openRecipeInStudio(recipe, name = 'Nhân vật ghép') {
   doc.dirty = true;
 }
 
+/** Mở một hình (của dự án hoặc thư viện) trong Xưởng nhân vật để sửa tay. Hình thư viện được sửa thành bản sao. */
+export async function openAssetInStudio(project, id) {
+  const a = assetInfo(project, id);
+  if (!a) return false;
+  customParts = project.parts ?? {};
+  prevDoc = null;
+  doc = await docFromAsset(id, a);
+  if (String(id).startsWith('lib:')) Object.assign(doc, { id: null, name: `${a.name} (bản sửa)`, dirty: true });
+  return true;
+}
+
 /** Mở các khung hình bất kỳ (ví dụ AI vẽ) trong Xưởng nhân vật, chưa lưu. */
 export function openFramesInStudio(frames, name = 'Nhân vật AI', recipe = null) {
   doc = newDoc(frames[0].width, frames[0].height, name);
@@ -106,6 +181,7 @@ export function openFramesInStudio(frames, name = 'Nhân vật AI', recipe = nul
 
 export function spritePanel(host, project, changed, { onAssign } = {}) {
   doc ??= newDoc();
+  customParts = project.parts ?? {};
   let tool = 'pen';
   let color = '#e43b44';
   let mirror = false;
@@ -144,6 +220,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       ctx.drawImage(c, 0, 0, doc.w * z, doc.h * z);
       ctx.globalAlpha = 1;
     };
+    if (doc.guide) draw(doc.guide, 0.28); // vẽ phụ kiện: nhân vật mờ phía sau để căn chỗ
     if (onion && doc.frame > 0) draw(doc.frames[doc.frame - 1], 0.3);
     draw(doc.frames[doc.frame], 1);
     if (grid && z >= 6) {
@@ -579,17 +656,184 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
 
   // ---------------------------------------------------------------- ghép phụ kiện
   const partGrid = h('div', { class: 'part-grid' });
+  const partTools = h('div', { class: 'part-tools' });
+
+  // ---------------------------------------------------------------- vẽ phụ kiện riêng
+  /** Mở trình vẽ phụ kiện 16×16 cho mục đang chọn (từ trống hoặc từ một phụ kiện có sẵn để vẽ đè). */
+  function drawPart(fromCell = null, id = null, name = null) {
+    const slot = partTab;
+    doc.recipe ??= {};
+    const guide = composeRecipe({ ...doc.recipe, [slot]: null }, 16, 16);
+    if (!doc.partSlot) prevDoc = doc;
+    doc = newDoc(16, 16, name ?? `${PARTS[slot].name} của tôi`);
+    Object.assign(doc, { partSlot: slot, partId: id, guide, recipe: null });
+    if (fromCell) doc.frames = [partImageData(fromCell)];
+    render();
+  }
+  function editPart(id) {
+    const pt = customParts[id];
+    if (!pt) return;
+    partTab = pt.slot;
+    const im = customImg(id);
+    const go = () => drawPart(`custom:${id}`, id, pt.name);
+    if (im.complete && im.width) go();
+    else im.addEventListener('load', go, { once: true });
+  }
+  function savePart() {
+    project.parts ??= {};
+    const id = doc.partId ?? uid();
+    project.parts[id] = { name: doc.name || 'Phụ kiện', slot: doc.partSlot, src: frameURL(doc.frames[doc.frame]) };
+    customParts = project.parts;
+    customImgs.delete(id);
+    doc.partId = id;
+    doc.dirty = false;
+    changed('parts');
+    render();
+    return id;
+  }
+  /** Xong phụ kiện: về lại nhân vật đang làm và mặc phụ kiện vừa vẽ. */
+  function partDone(wear = true) {
+    const slot = doc.partSlot;
+    const id = wear ? (doc.dirty || !doc.partId ? savePart() : doc.partId) : null;
+    doc = prevDoc ?? newDoc(16, 16, 'Nhân vật ghép');
+    prevDoc = null;
+    partTab = slot;
+    if (!id) return render();
+    doc.recipe ??= { body: PARTS.body.items[0] };
+    doc.recipe[slot] = `custom:${id}`;
+    render();
+    customImg(id).decode().then(() => applyRecipe(), () => applyRecipe());
+  }
+
+  // ---------------------------------------------------------------- AI vẽ giúp
+  function aiBox() {
+    const ta = h('textarea', { rows: 3, id: 'px-ai-prompt', placeholder: 'Chọn một mẫu câu bên trên rồi thay chữ trong [ngoặc vuông], hoặc tự viết mô tả.' });
+    ta.value = aiState.prompt;
+    ta.addEventListener('input', () => (aiState.prompt = ta.value));
+    // Tab: nhảy tới chỗ [ ... ] tiếp theo để thay
+    ta.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const i = ta.value.indexOf('[', e.shiftKey ? 0 : ta.selectionEnd);
+      const j = i >= 0 ? ta.value.indexOf(']', i) : -1;
+      if (i < 0 || j < 0) return;
+      e.preventDefault();
+      ta.setSelectionRange(i, j + 1);
+    });
+    const useTemplate = (kind, text) => {
+      aiState.prompt = text;
+      if (kind === 'edit') aiState.where = 'edit';
+      else {
+        aiState.kind = kind;
+        if (aiState.where === 'edit') aiState.where = 'new';
+      }
+      render();
+      const t = document.querySelector('#px-ai-prompt');
+      t?.focus();
+      const i = text.indexOf('[');
+      if (t && i >= 0) t.setSelectionRange(i, text.indexOf(']', i) + 1);
+    };
+    const sel = (key, opts, id) => {
+      const el = h('select', { id }, ...Object.entries(opts).map(([v, l]) => h('option', { value: v }, l)));
+      el.value = String(aiState[key]);
+      el.addEventListener('change', () => ((aiState[key] = key === 'size' ? Number(el.value) : el.value), render()));
+      return el;
+    };
+    return h('div', { class: 'studio-ai px-ai' },
+      h('strong', {}, '🤖 AI vẽ giúp'),
+      h('div', { class: 'chips' }, ...AI_TEMPLATES.map(([label, kind, text]) => h('button', { type: 'button', class: 'chip', 'data-ai-template': kind, title: text, onclick: () => useTemplate(kind, text) }, label))),
+      ta,
+      h('small', { class: 'muted' }, 'Thay chữ trong [ngoặc vuông] bằng ý của bạn (phím Tab để nhảy tới chỗ tiếp theo).'),
+      aiState.where === 'edit' ? null : field('Vẽ gì', sel('kind', { character: 'Nhân vật', monster: 'Quái vật', part: 'Phụ kiện (16×16)', object: 'Đồ vật / trang trí' }, 'px-ai-kind')),
+      aiState.where === 'edit' || aiState.kind === 'part' ? null : field('Cỡ', sel('size', { 16: '16×16', 24: '24×24', 32: '32×32' }, 'px-ai-size')),
+      field('Kết quả', sel('where', { new: 'Hình mới', frame: 'Thêm thành khung mới', edit: 'Sửa hình đang vẽ theo yêu cầu' }, 'px-ai-where')),
+      h('button', { type: 'button', class: 'btn primary small', id: 'px-ai-run', disabled: aiState.busy, onclick: runAI }, aiState.busy ? '⏳ AI đang vẽ…' : '✨ AI vẽ'),
+      aiState.msg ? h('small', { class: aiState.msg.startsWith('✓') ? 'ok-line' : 'warn' }, aiState.msg) : h('small', { class: 'muted' }, 'Vẽ xong là hình bình thường: vẽ đè, tẩy, thêm khung, đổi màu thoải mái.'),
+    );
+  }
+  async function runAI() {
+    const text = aiState.prompt.trim();
+    if (!aiReady()) return alert('Chưa kết nối AI - mở tab 🤖 Trợ lý AI để kiểm tra.');
+    if (!text) return document.querySelector('#px-ai-prompt')?.focus();
+    if (/\[[^\]]*\]/.test(text) && !confirm('Còn chỗ [trong ngoặc vuông] chưa thay. Vẫn vẽ?')) return;
+    const where = aiState.where;
+    if (where === 'edit' && (doc.w > 32 || doc.h > 32)) return alert('AI chỉ sửa được hình tối đa 32×32. Đổi cỡ hình nhỏ lại trước.');
+    if (where === 'new' && aiState.kind !== 'part' && doc.dirty && !doc.partSlot && !confirm('Hình đang vẽ chưa lưu. AI vẽ hình mới sẽ thay hình này - tiếp tục?')) return;
+    aiState.busy = true;
+    aiState.msg = '';
+    render();
+    try {
+      const kind = aiState.kind;
+      const r = await aiPixel(text, { size: kind === 'part' ? 16 : aiState.size, kind, base: where === 'edit' ? doc.frames[doc.frame] : null });
+      if (where === 'edit') {
+        snapshot();
+        doc.frames[doc.frame] = r.image;
+        doc.dirty = true;
+      } else if (where === 'frame') {
+        snapshot();
+        doc.frames.splice(doc.frame + 1, 0, fitTo(r.image, doc.w, doc.h));
+        doc.frame += 1;
+        doc.dirty = true;
+      } else if (kind === 'part') {
+        if (!doc.partSlot) drawPart();
+        snapshot();
+        doc.frames = [r.image];
+        doc.frame = 0;
+        doc.name = r.name || doc.name;
+        doc.dirty = true;
+      } else {
+        doc = newDoc(r.image.width, r.image.height, r.name || 'Hình AI vẽ');
+        doc.frames = [r.image];
+        doc.dirty = true;
+      }
+      aiState.msg = `✓ AI đã vẽ "${r.name}". Giờ sửa tay thoải mái (vẽ đè, tẩy, thêm khung) rồi bấm 💾 Lưu.`;
+    } catch (err) {
+      aiState.msg = `✕ ${err.message}`;
+    }
+    aiState.busy = false;
+    render();
+  }
   const partTabs = h('div', { class: 'part-tabs' });
   function renderParts() {
-    doc.recipe ??= { body: PARTS.body.items[0], legs: PARTS.legs.items[0], feet: PARTS.feet.items[0], torso: PARTS.torso.items[0], hair: PARTS.hair.items[0] };
+    // đang vẽ phụ kiện: bảng phụ kiện dùng công thức của nhân vật đang làm dở (chỉ để xem / lấy mẫu vẽ đè)
+    const rec = doc.partSlot ? (prevDoc?.recipe ?? {}) : (doc.recipe ??= { body: PARTS.body.items[0], legs: PARTS.legs.items[0], feet: PARTS.feet.items[0], torso: PARTS.torso.items[0], hair: PARTS.hair.items[0] });
     partTabs.replaceChildren(...PART_ORDER.map((k) => h('button', { type: 'button', class: `chip${k === partTab ? ' active' : ''}`, onclick: () => ((partTab = k), renderParts()) }, PARTS[k].name)));
-    const none = h('button', { type: 'button', class: `part${!doc.recipe[partTab] ? ' active' : ''}`, title: 'Không dùng', onclick: () => setPart(null) }, '∅');
-    partGrid.replaceChildren(...(partTab === 'body' ? [] : [none]), ...PARTS[partTab].items.map((cell) => {
+    const none = h('button', { type: 'button', class: `part${!rec[partTab] ? ' active' : ''}`, title: 'Không dùng', onclick: () => setPart(null) }, '∅');
+    const mine = Object.entries(customParts).filter(([, pt]) => pt.slot === partTab);
+    const mineButtons = mine.map(([id, pt]) => {
+      const c = h('canvas', { width: 16, height: 16 });
+      const im = customImg(id);
+      const draw = () => c.getContext('2d').drawImage(im, 0, 0, 16, 16);
+      if (im.complete && im.width) draw();
+      else im.addEventListener('load', draw, { once: true });
+      const cell = `custom:${id}`;
+      const b = h('button', { type: 'button', class: `part custom${String(rec[partTab]) === cell ? ' active' : ''}`, draggable: 'true', title: `★ ${pt.name} (bạn vẽ) - bấm để mặc, bấm đúp để sửa`, 'data-custom-part': id, onclick: () => setPart(cell), ondblclick: () => editPart(id) }, c);
+      const key = partTab;
+      b.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-tg-part', JSON.stringify({ key, cell })));
+      return b;
+    });
+    const curCell = doc.partSlot ? null : rec[partTab];
+    partTools.replaceChildren(
+      h('div', { class: 'row tight-row' },
+        h('button', { type: 'button', class: 'btn small primary', id: 'px-draw-part', title: 'Tự vẽ một phụ kiện 16×16 cho mục này, nhân vật hiện mờ phía sau để căn chỗ', onclick: () => drawPart() }, `✏ Vẽ ${PARTS[partTab].name.toLowerCase()} mới`),
+        curCell ? h('button', { type: 'button', class: 'btn small', title: 'Mở phụ kiện đang mặc để vẽ đè / sửa thành phụ kiện mới', onclick: () => (typeof curCell === 'string' ? editPart(curCell.slice(7)) : drawPart(curCell)) }, '⧉ Sửa phụ kiện đang mặc') : null,
+      ),
+      mine.length ? h('div', { class: 'list' }, ...mine.map(([id, pt]) => h('div', { class: 'part-row' },
+        h('span', { class: 'grow' }, `★ ${pt.name}`),
+        h('button', { type: 'button', class: 'btn small', title: 'Sửa', onclick: () => editPart(id) }, '✏'),
+        h('button', { type: 'button', class: 'btn small danger', title: 'Xoá phụ kiện', onclick: () => {
+          if (!confirm(`Xoá phụ kiện "${pt.name}"?`)) return;
+          delete project.parts[id];
+          for (const k of Object.keys(rec)) if (rec[k] === `custom:${id}`) rec[k] = null;
+          changed('parts');
+          renderParts();
+        } }, '🗑')))) : null,
+    );
+    partGrid.replaceChildren(...mineButtons, ...(partTab === 'body' ? [] : [none]), ...PARTS[partTab].items.map((cell) => {
       const c = h('canvas', { width: 16, height: 16 });
       const draw = () => c.getContext('2d').drawImage(partsImage, cell[0] * 17, cell[1] * 17, 16, 16, 0, 0, 16, 16);
       if (partsImage.complete) draw();
       else partsImage.addEventListener('load', draw, { once: true });
-      const active = doc.recipe[partTab]?.join() === cell.join();
+      const active = String(rec[partTab]) === String(cell);
       const b = h('button', { type: 'button', class: `part${active ? ' active' : ''}`, draggable: 'true', title: 'Bấm hoặc kéo thả vào khung vẽ', onclick: () => setPart(cell) }, c);
       const key = partTab;
       b.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-tg-part', JSON.stringify({ key, cell })));
@@ -597,6 +841,13 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     }));
   }
   function setPart(cell) {
+    if (doc.partSlot) {
+      // đang vẽ phụ kiện: lấy phụ kiện này làm mẫu để vẽ đè
+      if (!cell) return;
+      snapshot();
+      doc.frames[doc.frame] = partImageData(cell);
+      return commit();
+    }
     doc.recipe[partTab] = cell;
     applyRecipe();
     renderParts();
@@ -700,7 +951,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     const sizeSel = { v: SIZES.includes(doc.w) ? doc.w : 32 };
     const resize = { v: SIZES.find((x) => x > Math.max(doc.w, doc.h)) ?? 128, mode: 'scale' };
     const targets = { '': '- chọn -' };
-    if (project.genre === 'topdown') targets.__hero = `Nhân vật chính (${project.hero.name})`;
+    targets.__hero = `Nhân vật chính (${project.hero.name})`;
     for (const [eid, e] of Object.entries(project.enemies)) targets[eid] = `Kẻ địch: ${e.name}`;
     const target = { v: '' };
     host.replaceChildren(
@@ -714,6 +965,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         field('Cách đổi', bound(resize, 'mode', () => {}, { options: { scale: 'Phóng to / thu nhỏ hình theo (vẽ thêm chi tiết)', canvas: 'Giữ nguyên hình, thêm / bớt chỗ trống' } })),
         h('button', { type: 'button', class: 'btn', id: 'px-resize', onclick: () => resizeDoc(Number(resize.v), resize.mode) }, '⤢ Đổi cỡ'),
         h('p', { class: 'muted small' }, 'Phóng to ×2 rồi vẽ thêm chi tiết (bóng, viền, hoa văn) là cách nhanh để có nhân vật đẹp hơn. Hoàn tác được.'),
+        aiBox(),
         h('button', { type: 'button', class: 'btn add', onclick: () => {
           if (doc.dirty && !confirm('Hình đang vẽ chưa lưu. Bỏ thay đổi?')) return;
           doc = newDoc(16, 16, 'Nhân vật ghép');
@@ -733,6 +985,12 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
           h('label', { class: 'inline' }, 'Cỡ bút', (() => { const sel = h('select', {}, ...[1, 2, 3].map((n) => h('option', { value: n }, `${n}×${n}`))); sel.value = brush; sel.addEventListener('change', () => (brush = Number(sel.value))); return sel; })()),
           h('label', { class: 'inline' }, 'Phóng to', (() => { const sel = h('select', { id: 'px-zoom' }, ...Object.entries(ZOOMS).map(([v, l]) => h('option', { value: v }, l))); sel.value = zoomLevel; sel.addEventListener('change', () => ((zoomLevel = Number(sel.value)), paint())); return sel; })()),
         ),
+        doc.partSlot ? h('div', { class: 'banner part-banner' },
+          h('span', {}, `✏ Đang vẽ phụ kiện "${PARTS[doc.partSlot].name}" (16×16). Nhân vật mờ phía sau chỉ để căn chỗ, không được lưu.`),
+          h('button', { type: 'button', class: 'btn small primary', id: 'px-part-done', onclick: () => partDone(true) }, '✓ Xong, mặc lên nhân vật'),
+          h('button', { type: 'button', class: 'btn small', id: 'px-save-part', onclick: savePart }, '💾 Lưu phụ kiện'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => (!doc.dirty || confirm('Bỏ phụ kiện đang vẽ?')) && partDone(false) }, 'Thoát'),
+        ) : null,
         h('div', { class: 'px-stage' }, canvas),
         h('div', { class: 'toolbar small' },
           status, h('span', { class: 'spacer' }),
@@ -761,7 +1019,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         h('h3', {}, 'Xem trước'),
         preview,
         field('Tốc độ (khung/giây)', bound(doc, 'fps', () => renderPreview(), { type: 'range', min: 1, max: 20, step: 1 })),
-        h('button', { type: 'button', class: 'btn primary', id: 'px-save', onclick: save }, doc.id ? '💾 Lưu thay đổi' : '💾 Lưu vào tài nguyên'),
+        doc.partSlot ? h('button', { type: 'button', class: 'btn primary', onclick: () => partDone(true) }, '✓ Lưu & mặc phụ kiện') : h('button', { type: 'button', class: 'btn primary', id: 'px-save', onclick: save }, doc.id ? '💾 Lưu thay đổi' : '💾 Lưu vào tài nguyên'),
         h('div', { class: 'row tight-row' },
           h('button', { type: 'button', class: 'btn small', title: 'Lưu thành một hình mới, giữ nguyên hình cũ', onclick: () => ((doc.id = null), (doc.name = `${doc.name} (bản sao)`), save()) }, '⧉ Lưu bản sao'),
           h('button', { type: 'button', class: 'btn small', title: 'Tải dải khung PNG về máy', onclick: () => {
@@ -781,8 +1039,8 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
             render();
           } }, '🗑 Xoá hình') : null,
         ),
-        h('h3', {}, 'Kiểm tra thiết kế'),
-        checkBox,
+        doc.partSlot ? null : h('h3', {}, 'Kiểm tra thiết kế'),
+        doc.partSlot ? null : checkBox,
         row(
           field('Dùng cho', bound(target, 'v', () => {}, { options: targets })),
           h('button', { type: 'button', class: 'btn small', onclick: () => {
@@ -796,8 +1054,8 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
           } }, 'Lưu & gán'),
         ),
         h('h3', {}, 'Ghép phụ kiện'),
-        h('p', { class: 'muted small' }, 'Chọn thân, áo, tóc, mũ, khiên, vũ khí… Ghép xong có thể vẽ sửa tay từng điểm ảnh.'),
-        partTabs, partGrid,
+        h('p', { class: 'muted small' }, 'Chọn thân, áo, tóc, mũ, khiên, vũ khí… hoặc tự vẽ phụ kiện riêng (★). Ghép xong vẫn vẽ sửa tay từng điểm ảnh.'),
+        partTabs, partGrid, partTools,
         h('button', { type: 'button', class: 'btn small', onclick: () => ((doc.recipe = randomRecipe()), (doc.recipe.body ??= PARTS.body.items[0]), applyRecipe(), renderParts()) }, '🎲 Ngẫu nhiên'),
         h('p', { class: 'muted small' }, 'Phụ kiện: Roguelike Characters - Kenney (CC0).'),
       ),

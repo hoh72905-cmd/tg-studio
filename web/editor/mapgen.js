@@ -12,12 +12,15 @@ export const MAP_PRESETS = {
     { id: 'cave', icon: '🕳', name: 'Hang gai', params: { length: 100, height: 18, hills: 0.4, platforms: 0.4, spikes: 0.55, enemies: 10, chests: 2, coins: 10, ceiling: true } },
     { id: 'arena', icon: '🏟', name: 'Đấu trường', params: { length: 52, height: 16, hills: 0, platforms: 0.7, spikes: 0, enemies: 16, chests: 1, coins: 8 } },
     { id: 'run', icon: '🏃', name: 'Đường chạy dài', params: { length: 190, height: 16, hills: 0.35, platforms: 0.2, spikes: 0.3, enemies: 8, chests: 1, coins: 30 } },
+    { id: 'puzzle', icon: '🔐', name: 'Lâu đài cơ quan', params: { length: 110, height: 26, hills: 0.3, platforms: 0.55, spikes: 0.3, enemies: 9, chests: 2, coins: 12, mechanics: { signs: ['Tìm chìa khoá để mở cổng cuối đường!', 'Gạt công tắc để mở kho báu.'], springs: 2, lava: true, water: false, vault: true, lockedExit: true, teleporters: false, platforms: 2, ladders: true, crumble: true } } },
+    { id: 'lake', icon: '🌊', name: 'Hồ nước & bục trôi', params: { length: 120, height: 20, hills: 0.4, platforms: 0.3, spikes: 0.1, enemies: 8, chests: 2, coins: 20, mechanics: { signs: ['Bấm nhảy liên tục để bơi.'], springs: 1, lava: false, water: true, vault: false, lockedExit: false, teleporters: true, platforms: 3, ladders: false, crumble: false } } },
   ],
   topdown: [
     { id: 'rooms', icon: '🏰', name: 'Nhiều phòng', params: { width: 64, height: 40, style: 'rooms', roomSize: 'medium', enemies: 16, chests: 4, coins: 12 } },
     { id: 'maze', icon: '🌀', name: 'Mê cung', params: { width: 61, height: 41, style: 'maze', roomSize: 'small', enemies: 12, chests: 5, coins: 20 } },
     { id: 'arena', icon: '🏟', name: 'Đấu trường', params: { width: 44, height: 30, style: 'arena', roomSize: 'large', enemies: 18, chests: 2, coins: 8 } },
     { id: 'cave', icon: '🪨', name: 'Hang động', params: { width: 70, height: 44, style: 'cave', roomSize: 'medium', enemies: 16, chests: 3, coins: 14 } },
+    { id: 'puzzle', icon: '🔐', name: 'Hầm cơ quan', params: { width: 64, height: 40, style: 'rooms', roomSize: 'medium', enemies: 12, chests: 3, coins: 10, mechanics: { signs: ['Cửa xuống tầng bị khoá - tìm chìa khoá!'], springs: 2, lava: true, water: true, vault: true, lockedExit: true, teleporters: true, platforms: 0, ladders: false, crumble: false } } },
   ],
 };
 
@@ -143,7 +146,146 @@ function topdownMap(o, boss) {
   return g.map((r) => r.join(''));
 }
 
-/** Tạo bản đồ: genre 'platformer' | 'topdown', params theo MAP_PRESETS (hoặc do AI chọn), boss = có ô trùm. */
+/** Tạo bản đồ: genre 'platformer' | 'topdown', params theo MAP_PRESETS (hoặc do AI chọn), boss = có ô trùm.
+ * Trả về { rows, props } - props là thông số của các ô cơ chế (biển báo, kênh công tắc...). */
 export function proceduralMap(genre, params, boss = false) {
-  return genre === 'topdown' ? topdownMap(params, boss) : platformerMap(params, boss);
+  const rows = genre === 'topdown' ? topdownMap(params, boss) : platformerMap(params, boss);
+  return params.mechanics ? addMechanics(genre, rows, params.mechanics) : { rows, props: {} };
+}
+
+/** Đặt cơ chế vào bản đồ có sẵn: biển báo, bệ nhún, dung nham, nước, kho báu công tắc, cổng khoá, dịch chuyển, bục di chuyển, thang, gạch vỡ. */
+export function addMechanics(genre, rows, m = {}) {
+  const td = genre === 'topdown';
+  const g = rows.map((r) => [...r]);
+  const H = g.length;
+  const W = g[0].length;
+  const props = {};
+  const at = (x, y) => g[y]?.[x];
+  const find = (ch) => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === ch) return [x, y];
+    return null;
+  };
+  const [px, py] = find('P') ?? [2, 2];
+  const [dx, dy] = find('D') ?? [W - 3, H - 3];
+  // chỗ đứng trống: màn hình ngang cần đất / bục ngay dưới
+  const spots = (x1 = 1, x2 = W - 2) => {
+    const out = [];
+    for (let y = 1; y < H - 1; y++) for (let x = Math.max(1, x1); x <= Math.min(W - 2, x2); x++) {
+      if (at(x, y) !== '.') continue;
+      if (!td && !'#='.includes(at(x, y + 1))) continue;
+      if (Math.hypot(x - px, y - py) < 4 || Math.hypot(x - dx, y - dy) < 4) continue;
+      out.push([x, y]);
+    }
+    return out;
+  };
+  const pick = (list) => list.splice(Math.floor(R() * list.length), 1)[0];
+  const put = (x, y, ch, pr) => {
+    g[y][x] = ch;
+    if (pr) props[`${x},${y}`] = pr;
+  };
+  // biển báo: cái đầu gần điểm xuất phát
+  (m.signs ?? []).slice(0, 4).forEach((text, i) => {
+    const list = i === 0 ? spots(px - 6, px + 8) : spots(Math.floor((W * i) / 4), Math.floor((W * (i + 1)) / 4));
+    const s = pick(list);
+    if (s) put(s[0], s[1], 'N', { text: String(text).slice(0, 200) });
+  });
+  // dung nham: màn hình ngang thay hố gai; nhìn từ trên thành vũng
+  if (m.lava) {
+    if (!td) g.forEach((row, y) => row.forEach((ch, x) => ch === '^' && (g[y][x] = 'L')));
+    else for (let n = 0; n < 3; n++) {
+      const s = pick(spots());
+      if (s) for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) at(s[0] + xx, s[1] + yy) === '.' && put(s[0] + xx, s[1] + yy, 'L');
+    }
+  }
+  // nước: một hồ nông
+  if (m.water) {
+    if (!td) {
+      const x0 = Math.floor(W * (0.3 + R() * 0.3));
+      for (let x = x0; x < Math.min(W - 6, x0 + 8); x++) {
+        let y = 1;
+        while (y < H - 1 && at(x, y + 1) !== '#') y++;
+        for (let k = 0; k < 2; k++) if (at(x, y - k) === '.') put(x, y - k, '~');
+      }
+    } else for (let n = 0; n < 2; n++) {
+      const s = pick(spots());
+      if (s) for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 3; xx++) at(s[0] + xx, s[1] + yy) === '.' && put(s[0] + xx, s[1] + yy, '~');
+    }
+  }
+  // bệ nhún
+  for (let n = 0; n < (m.springs | 0); n++) {
+    const s = pick(spots().filter(([x, y]) => td || (at(x, y + 1) === '#' && [1, 2, 3, 4].every((k) => at(x, y - k) === '.'))));
+    if (s) put(s[0], s[1], 'J');
+  }
+  // kho báu khoá bằng công tắc (kênh 1)
+  if (m.vault) {
+    const s = pick(spots(Math.floor(W * 0.4), W - 6).filter(([x, y]) => td || at(x, y + 1) === '#'));
+    const sw = pick(spots(1, Math.floor(W * 0.5)));
+    if (s && sw) {
+      put(s[0], s[1], 'c');
+      const ring = td ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] : [[-1, 0], [1, 0], [-1, -1], [0, -1], [1, -1]];
+      for (const [ox, oy] of ring) if (at(s[0] + ox, s[1] + oy) === '.') put(s[0] + ox, s[1] + oy, 'I', { ch: 1 });
+      put(sw[0], sw[1], 's', { ch: 1 });
+    }
+  }
+  // cổng khoá trước lối ra + chìa khoá ở nửa đầu bản đồ
+  if (m.lockedExit) {
+    const key = pick(spots(4, Math.floor(W * 0.6)));
+    if (key) {
+      put(key[0], key[1], 'K');
+      if (td) {
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if ((ox || oy) && at(dx + ox, dy + oy) === '.') put(dx + ox, dy + oy, 'G');
+      } else {
+        const x = Math.max(2, dx - 3);
+        let floor = dy;
+        while (floor < H - 1 && at(x, floor + 1) !== '#') floor++;
+        for (let y = 1; y <= floor; y++) {
+          if (y >= floor - 1) put(x, y, 'G');
+          else if (at(x, y) !== '#') put(x, y, '#');
+        }
+      }
+    }
+  }
+  // cặp cổng dịch chuyển (kênh 2): gần đầu và về phía cuối
+  if (m.teleporters) {
+    const a = pick(spots(1, Math.floor(W * 0.25)));
+    const b = pick(spots(Math.floor(W * 0.6), W - 6));
+    if (a && b) {
+      put(a[0], a[1], 'T', { ch: 2 });
+      put(b[0], b[1], 'T', { ch: 2 });
+    }
+  }
+  if (!td) {
+    // bục di chuyển ngang trên cao
+    for (let n = 0; n < (m.platforms | 0); n++) {
+      const s = pick(spots(8, W - 14));
+      if (s && s[1] > 4 && [0, 1, 2, 3, 4, 5].every((k) => at(s[0] + k, s[1] - 3) === '.')) put(s[0], s[1] - 3, 'M', { dir: 'h', dist: 4, speed: 45 });
+    }
+    // thang lên các bục gỗ
+    if (m.ladders) {
+      let made = 0;
+      for (let x = 6; x < W - 6 && made < 4; x += 3) {
+        for (let y = 2; y < H - 3; y++) {
+          if (at(x, y) !== '=' || at(x, y + 1) !== '.') continue;
+          let yy = y + 1;
+          while (yy < H - 1 && at(x, yy) === '.') yy++;
+          if (at(x, yy) !== '#' || yy - y < 3) continue;
+          for (let k = y; k < yy; k++) put(x, k, 'H');
+          made++;
+          x += 8;
+          break;
+        }
+      }
+    }
+    // một vài đoạn bục gỗ thành gạch vỡ
+    if (m.crumble) {
+      let made = 0;
+      for (let y = 2; y < H - 2 && made < 3; y++) for (let x = 2; x < W - 2 && made < 3; x++) {
+        if (at(x, y) === '=' && at(x - 1, y) !== '=' && R() < 0.25) {
+          for (let k = 0; at(x + k, y) === '='; k++) put(x + k, y, 'x');
+          made++;
+        }
+      }
+    }
+  }
+  return { rows: g.map((r) => r.join('')), props };
 }

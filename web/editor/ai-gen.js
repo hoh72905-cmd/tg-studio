@@ -124,6 +124,67 @@ export async function aiCharacter(desc, mode = 'parts', project = null) {
   return { ...r, image: img };
 }
 
+const HEX16 = '0123456789abcdef';
+/** Mã hoá hình thành bảng màu (≤ 16 màu) + các hàng ký tự, để AI đọc và sửa. */
+export function encodePixels(img) {
+  const pal = [];
+  const rows = [];
+  const d = img.data;
+  for (let y = 0; y < img.height; y++) {
+    let line = '';
+    for (let x = 0; x < img.width; x++) {
+      const i = (y * img.width + x) * 4;
+      if (d[i + 3] < 128) {
+        line += '.';
+        continue;
+      }
+      const rgb = [d[i], d[i + 1], d[i + 2]];
+      let k = pal.findIndex((c) => c[0] === rgb[0] && c[1] === rgb[1] && c[2] === rgb[2]);
+      if (k < 0 && pal.length < 16) k = pal.push(rgb) - 1;
+      if (k < 0) k = pal.reduce((best, c, j) => ((c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2 < (pal[best][0] - rgb[0]) ** 2 + (pal[best][1] - rgb[1]) ** 2 + (pal[best][2] - rgb[2]) ** 2 ? j : best), 0);
+      line += HEX16[k];
+    }
+    rows.push(line);
+  }
+  return { palette: pal.map((c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`), rows };
+}
+const decodePixels = (palette, rows, w, hh) => {
+  const img = new ImageData(w, hh);
+  const pal = palette.map((hex) => {
+    const n = parseInt(String(hex).replace('#', '').slice(0, 6), 16) || 0;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+  });
+  rows.slice(0, hh).forEach((line, y) => [...String(line).padEnd(w, '.').slice(0, w)].forEach((ch, x) => {
+    const idx = HEX16.indexOf(ch.toLowerCase());
+    if (idx >= 0 && pal[idx]) img.data.set(pal[idx], (y * w + x) * 4);
+  }));
+  return img;
+};
+const PIXEL_KINDS = {
+  character: 'một nhân vật nhìn nghiêng (quay mặt sang phải), đứng chạm đáy khung, đầu to rõ',
+  monster: 'một quái vật / kẻ địch nhìn nghiêng (quay mặt sang phải), chạm đáy khung',
+  part: 'một phụ kiện để mặc lên nhân vật 16x16 (mũ ở trên đầu: hàng 0-6; áo ở giữa: hàng 6-12; vũ khí cầm ở tay phải: cột 10-15; khiên ở tay trái). Chỉ vẽ phụ kiện, phần còn lại trong suốt',
+  object: 'một đồ vật / trang trí bản đồ (cây, đuốc, rương, cột...), chạm đáy khung',
+};
+/**
+ * AI vẽ pixel art. kind: character | monster | part | object. base: hình hiện có (ImageData) để AI sửa theo yêu cầu.
+ * Trả về { name, image } - hình sửa tay tiếp được trong Xưởng nhân vật.
+ */
+export async function aiPixel(desc, { size = 16, kind = 'character', base = null } = {}) {
+  const w = base ? base.width : size;
+  const hh = base ? base.height : size;
+  const schema = obj({ name: str('Tên ngắn cho hình'), palette: arr(str('Màu #rrggbb'), 2, 16), rows: arr(str(`Đúng ${w} ký tự`), hh, hh, `${hh} hàng`) });
+  const enc = base ? encodePixels(base) : null;
+  const r = await askAI({
+    system: SYSTEM, schema, temperature: base ? 0.4 : 0.75,
+    prompt: (base
+      ? `Đây là hình pixel art ${w}x${hh} hiện có.\nBảng màu: ${JSON.stringify(enc.palette)}\nCác hàng:\n${enc.rows.join('\n')}\n\nHãy SỬA hình theo yêu cầu: "${desc}". Giữ nguyên những phần không được nhắc tới, giữ phong cách và kích thước.\n`
+      : `Vẽ pixel art ${w}x${hh}: ${PIXEL_KINDS[kind] ?? PIXEL_KINDS.character}. Mô tả: "${desc}".\n`)
+      + `Trả về palette (tối đa 16 màu, nên có màu viền tối) và ${hh} hàng, mỗi hàng đúng ${w} ký tự: "." = trong suốt, "0"-"9","a"-"f" = chỉ số màu trong palette. Có viền tối, đánh bóng sáng trên-trái, màu tương phản.`,
+  });
+  return { name: r.name, image: decodePixels(r.palette, r.rows, w, hh) };
+}
+
 /** Chỉ số chuẩn của game: sát thương trung bình vũ khí ban đầu, máu nhân vật, máu quái thường. */
 export function balanceInfo(project) {
   const w = project.weapons[project.hero.startWeapon];
@@ -255,12 +316,20 @@ export async function aiGenre(desc, project) {
 // ---------------------------------------------------------------- 9. thông số bản đồ từ mô tả
 export async function aiMap(desc, project, biome) {
   const td = project.genre === 'topdown';
+  const mech = obj({
+    signs: arr(str('Lời nhắn trên biển báo, ngắn, tiếng Việt'), 0, 4, 'Biển báo hướng dẫn / cốt truyện'),
+    springs: int('Số bệ nhún', 0, 6), lava: { type: 'boolean', description: 'Có dung nham' }, water: { type: 'boolean', description: 'Có nước' },
+    vault: { type: 'boolean', description: 'Kho báu bị khối chắn, gạt công tắc để mở' }, lockedExit: { type: 'boolean', description: 'Cổng ra bị khoá, phải tìm chìa khoá' },
+    teleporters: { type: 'boolean', description: 'Có cặp cổng dịch chuyển' }, platforms: int('Số bục di chuyển (chỉ màn hình ngang)', 0, 6),
+    ladders: { type: 'boolean', description: 'Có thang leo (chỉ màn hình ngang)' }, crumble: { type: 'boolean', description: 'Có gạch vỡ (chỉ màn hình ngang)' },
+  });
   const schema = td
-    ? obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), width: int('Rộng (ô)', 30, 120), height: int('Cao (ô)', 20, 80), style: str('Kiểu', { enum: ['rooms', 'maze', 'arena', 'cave'] }), roomSize: str('Cỡ phòng', { enum: ['small', 'medium', 'large'] }), enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40) })
-    : obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), length: int('Dài (ô)', 40, 200), height: int('Cao (ô)', 14, 42), hills: num('Độ gồ ghề địa hình 0-1', 0, 1), platforms: num('Mật độ bục gỗ 0-1', 0, 1), spikes: num('Mật độ hố gai 0-1', 0, 1), ceiling: { type: 'boolean' }, enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40) });
+    ? obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), width: int('Rộng (ô)', 30, 120), height: int('Cao (ô)', 20, 80), style: str('Kiểu', { enum: ['rooms', 'maze', 'arena', 'cave'] }), roomSize: str('Cỡ phòng', { enum: ['small', 'medium', 'large'] }), enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40), mechanics: mech })
+    : obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), length: int('Dài (ô)', 40, 200), height: int('Cao (ô)', 14, 42), hills: num('Độ gồ ghề địa hình 0-1', 0, 1), platforms: num('Mật độ bục gỗ 0-1', 0, 1), spikes: num('Mật độ hố gai 0-1', 0, 1), ceiling: { type: 'boolean' }, enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40), mechanics: mech });
   return askAI({
     system: SYSTEM, schema, temperature: 0.7,
     prompt: `Thiết kế thông số bản đồ ${td ? 'nhìn từ trên (hầm ngục)' : 'màn hình ngang (đi cảnh)'} cho vùng "${biome.name}" của game "${project.name}" theo mô tả: "${desc}".\n`
-      + (td ? 'Kiểu: rooms = nhiều phòng nối hành lang, maze = mê cung, arena = một sảnh lớn có cột, cave = hang động tự nhiên.' : 'Chiều cao lớn (30-42) = leo tháp nhiều tầng; ceiling = có trần (hang). Cân bằng: không quá nhiều gai, đủ chỗ nghỉ.'),
+      + (td ? 'Kiểu: rooms = nhiều phòng nối hành lang, maze = mê cung, arena = một sảnh lớn có cột, cave = hang động tự nhiên.' : 'Chiều cao lớn (30-42) = leo tháp nhiều tầng; ceiling = có trần (hang). Cân bằng: không quá nhiều gai, đủ chỗ nghỉ.')
+      + '\nmechanics: chọn cơ chế hợp với mô tả (câu đố công tắc, chìa khoá, nước, dung nham...). Mô tả không nhắc tới thì dùng ít cơ chế; luôn có 1-2 biển báo dẫn đường.',
   });
 }

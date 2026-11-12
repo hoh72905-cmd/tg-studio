@@ -5,6 +5,7 @@ import { GameScene } from './game.js';
 import { input } from './input.js';
 import { makeRng, usesHandMap } from './levelgen.js';
 import { generateDungeon, handDungeon } from './dungeon.js';
+import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
 import { rules } from './rules.js';
@@ -703,7 +704,8 @@ export class TopdownScene extends GameScene {
         const x = px(m.x);
         const y = px(m.y);
         if (ROLE_OF[m.ch]) {
-          const id = pickFor(m.ch);
+          const forced = project().enemies[m.props?.kind];
+          const id = forced && forced.archetype !== 'td-boss' ? m.props.kind : pickFor(m.ch);
           if (!id) continue;
           this.enemies.push(new TdEnemy(this, id, x, y, biome.scale));
           this.spawnSpots.push({ x, y });
@@ -747,6 +749,7 @@ export class TopdownScene extends GameScene {
       if (!altarRoom && room !== exit && i > 1) altarRoom = room;
     });
     if (altarRoom) this.spawnItem(px(altarRoom.cx), px(altarRoom.cy));
+    this.mech = buildMechanics(this, level.mech);
 
     if (attract) {
       cam.centerOn(px(start.cx), px(start.cy));
