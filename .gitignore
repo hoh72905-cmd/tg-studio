@@ -6,3 +6,4 @@ src/renderer/vendor/
 # web/vendor/ được đưa lên git để Vercel phục vụ trực tiếp (phaser, fflate, rot.js)
 dist-web/
 .vercel
+.env*

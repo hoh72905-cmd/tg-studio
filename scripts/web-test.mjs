@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/`;
+const url = process.env.TG_TEST_URL ?? `http://127.0.0.1:${server.address().port}/`; // TG_TEST_URL: kiểm thử website đã deploy
 const outDir = process.env.TG_SELFTEST_DIR ? path.join(process.env.TG_SELFTEST_DIR, `web-${Date.now()}`) : fs.mkdtempSync(path.join(os.tmpdir(), 'tg-web-'));
 fs.mkdirSync(outDir, { recursive: true });
 

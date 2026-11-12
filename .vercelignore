@@ -1,0 +1,4 @@
+# Chỉ đưa website (web/) lên Vercel
+/*
+!/web
+!/vercel.json
