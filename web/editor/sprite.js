@@ -725,7 +725,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       if (kind === 'edit' || kind === 'frame') aiState.where = kind;
       else {
         aiState.kind = kind;
-        if (aiState.where === 'edit') aiState.where = 'new';
+        aiState.where = 'new'; // mẫu nhân vật / quái / phụ kiện / đồ vật: vẽ hình mới
       }
       render();
       const t = document.querySelector('#px-ai-prompt');
