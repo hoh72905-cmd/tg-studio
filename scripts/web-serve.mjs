@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_MODEL, callGemini } from '../api/_gemini.js';
+import { DEFAULT_MODEL, callGemini, limitInfo, rateLimited } from '../api/_gemini.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', process.argv[2] ?? 'web');
 const port = Number(process.env.PORT) || 5173;
@@ -24,12 +24,14 @@ for (const name of ['.env.local', '.env']) {
 /** /api/ai như hàm Vercel (api/ai.js), để chạy ở máy cũng có AI. */
 async function apiAi(req, res) {
   const send = (status, obj) => res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(obj));
-  if (req.method === 'GET') return send(200, { enabled: Boolean(process.env.GEMINI_API_KEY), model: DEFAULT_MODEL() });
+  if (req.method === 'GET') return send(200, { enabled: Boolean(process.env.GEMINI_API_KEY), model: DEFAULT_MODEL(), limits: limitInfo('local') });
+  if (rateLimited('local')) return send(429, { error: 'Hết lượt AI của website trong lúc này.', limits: limitInfo('local'), site: true });
+  if (rateLimited('local')) return send(429, { error: 'Hết lượt AI của website trong lúc này.', limits: limitInfo('local'), site: true });
   let raw = '';
   for await (const chunk of req) raw += chunk;
   try {
     const out = await callGemini({ key: process.env.GEMINI_API_KEY, ...JSON.parse(raw || '{}') });
-    send(out.status, out.error ? { error: out.error } : { text: out.text, model: out.model });
+    send(out.status, out.error ? { error: out.error, limits: limitInfo('local') } : { text: out.text, model: out.model, limits: limitInfo('local') });
   } catch (err) {
     send(502, { error: err.message });
   }

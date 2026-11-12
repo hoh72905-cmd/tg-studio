@@ -484,3 +484,12 @@ body[data-tab="play"] .preview-dock { display: none; }
 .ctx-progress { min-width: 112px; }
 @media (max-width: 1500px) { .ctx-actions .lbl { display: none; } .ctx-text small:first-child { display: none; } }
 @media (max-width: 1250px) { #btn-phone, #btn-split { display: inline-block; } }
+
+/* giới hạn AI */
+.ai-limits .limit-row { margin: 6px 0 10px; max-width: 520px; }
+.limit-head { display: flex; justify-content: space-between; font-size: 13px; }
+.limit-head strong { color: var(--ok); }
+.limit-bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin: 4px 0 2px; }
+.limit-bar span { display: block; height: 100%; background: var(--ok); }
+.limit-bar span.warn { background: var(--accent2); }
+.limit-bar span.full { background: var(--danger); }

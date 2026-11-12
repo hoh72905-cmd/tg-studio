@@ -52,13 +52,27 @@ export async function callGemini({ key, model, system, prompt, schema, temperatu
 }
 
 // ---------------------------------------------------------------- chống lạm dụng khoá của website
+export const LIMITS_PER_USER = { recent: 20, windowMin: 10, day: 200 };
 const hits = new Map(); // ip -> [thời điểm]
+/** Lượt đã dùng / còn lại của một người (để hiện trên web). */
+export function limitInfo(ip) {
+  const now = Date.now();
+  const list = (hits.get(ip) ?? []).filter((t) => now - t < 86400000);
+  const recentList = list.filter((t) => now - t < LIMITS_PER_USER.windowMin * 60000);
+  const oldest = recentList[0];
+  return {
+    maxRecent: LIMITS_PER_USER.recent, windowMin: LIMITS_PER_USER.windowMin, maxDay: LIMITS_PER_USER.day,
+    recent: recentList.length, day: list.length,
+    leftRecent: Math.max(0, LIMITS_PER_USER.recent - recentList.length), leftDay: Math.max(0, LIMITS_PER_USER.day - list.length),
+    resetRecentSec: oldest ? Math.ceil((oldest + LIMITS_PER_USER.windowMin * 60000 - now) / 1000) : 0,
+  };
+}
 /** Tối đa 20 lượt / 10 phút và 200 lượt / ngày cho mỗi IP (trong một phiên máy chủ). */
 export function rateLimited(ip) {
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((t) => now - t < 86400000);
-  const recent = list.filter((t) => now - t < 600000).length;
-  if (recent >= 20 || list.length >= 200) return true;
+  const recent = list.filter((t) => now - t < LIMITS_PER_USER.windowMin * 60000).length;
+  if (recent >= LIMITS_PER_USER.recent || list.length >= LIMITS_PER_USER.day) return true;
   list.push(now);
   hits.set(ip, list);
   if (hits.size > 5000) hits.delete(hits.keys().next().value);

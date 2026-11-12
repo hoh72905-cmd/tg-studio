@@ -302,6 +302,10 @@ app.whenReady().then(async () => {
       const nEn = await js(`Object.keys(TG_EDITOR.store.project.enemies).length`);
       const charErr = await js(`document.querySelector('#ai-char-result .warn')?.textContent ?? ''`);
       if (!charErr) await js(`([...document.querySelectorAll('#ai-char-result button')].find((b) => b.textContent.includes('kẻ địch')).click(), true)`);
+      const limitText = await js(`document.querySelector('#ai-limits').textContent`);
+      const left = Number(limitText.match(/còn (\d+)\/20/)?.[1] ?? 99);
+      check('Trên web xem được giới hạn AI: lượt còn lại giảm sau khi dùng', left < 20 && limitText.includes('Trong ngày') && limitText.includes('giờ của bạn'), limitText.slice(0, 160));
+      await shot('00b61-ai-limits');
       check('AI tạo nhân vật (ghép phụ kiện) và thêm làm kẻ địch', !charErr && (await js(`Object.keys(TG_EDITOR.store.project.enemies).length`)) === nEn + 1, charErr);
       await js(`(() => { const t = document.querySelector('#ai-game-prompt'); t.value = 'mèo ninja giải cứu thành phố khỏi robot'; t.dispatchEvent(new Event('input')); document.querySelector('[data-ai-run="game"]').click(); return true; })()`);
       await waitFor(() => js(`!!document.querySelector('[data-ai-apply="game"], #ai-game-result .warn')`), 120000, 'AI tạo game');

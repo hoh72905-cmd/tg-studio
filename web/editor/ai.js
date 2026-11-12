@@ -31,7 +31,7 @@ export function saveAiConfig(patch) {
   return next;
 }
 // khoá đặt sẵn ở máy chủ (/api/ai): người dùng không cần tự dán khoá
-const server = { checked: false, enabled: false, model: '' };
+const server = { checked: false, enabled: false, model: '', limits: null, lastError: '' };
 export async function checkServerAI() {
   try {
     const ctrl = new AbortController();
@@ -39,7 +39,7 @@ export async function checkServerAI() {
     const res = await fetch('api/ai', { signal: ctrl.signal, cache: 'no-store' });
     clearTimeout(t);
     const data = res.ok ? await res.json() : {};
-    Object.assign(server, { checked: true, enabled: Boolean(data.enabled), model: data.model ?? '' });
+    Object.assign(server, { checked: true, enabled: Boolean(data.enabled), model: data.model ?? '', limits: data.limits ?? null });
   } catch {
     Object.assign(server, { checked: true, enabled: false });
   }
@@ -140,8 +140,11 @@ async function askServer({ system, prompt, schema, temperature, signal, model })
     throw new AiError('network', 'Không kết nối được tới máy chủ AI. Kiểm tra mạng Internet.');
   }
   const data = await res.json().catch(() => ({}));
+  if (data.limits) server.limits = data.limits; // lượt còn lại (hiện ở mục "Giới hạn AI")
   if (!res.ok) {
-    if (res.status === 429) throw new AiError('quota', data.error ?? 'Đã dùng AI nhiều trong thời gian ngắn. Thử lại sau ít phút, hoặc dán khoá riêng của bạn.');
+    server.lastError = `${new Date().toLocaleTimeString('vi-VN')} · ${data.error ?? res.status}`;
+    if (res.status === 429 && data.site) throw new AiError('quota', `Hết lượt AI của website: còn ${data.limits?.leftRecent ?? 0} lượt trong ${data.limits?.windowMin ?? 10} phút. Thử lại sau khoảng ${Math.ceil((data.limits?.resetRecentSec ?? 60) / 60)} phút.`);
+    if (res.status === 429) throw new AiError('quota', 'Google báo hết lượt miễn phí của dự án trong lúc này. Đợi khoảng 1 phút rồi thử lại.');
     if (res.status === 501) throw new AiError('nokey', 'Website chưa cài khoá AI. Dán khoá Gemini riêng của bạn trong "Cài đặt AI".');
     throw explain(res.status, { error: { message: data.error } });
   }
@@ -155,4 +158,13 @@ async function askServer({ system, prompt, schema, temperature, signal, model })
 export async function testAI() {
   const r = await askAI({ prompt: 'Trả lời đúng một từ: "OK".', temperature: 0 });
   return String(r).trim().slice(0, 40);
+}
+
+/** Giờ Google đặt lại lượt mỗi ngày (0 giờ theo giờ Thái Bình Dương), đổi sang giờ của người dùng. */
+export function googleResetTime() {
+  const now = new Date();
+  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  const next = new Date(la);
+  next.setHours(24, 0, 0, 0);
+  return new Date(now.getTime() + (next - la));
 }

@@ -2,7 +2,7 @@
 import { GENRES } from '../runtime/defaults.js';
 import { LIBRARY_BY_ID } from '../runtime/library.js';
 import { GOALS, TRIGGER_ACTIONS, TRIGGER_EVENTS } from '../runtime/rules.js';
-import { AI_MODELS, GET_KEY_URL, aiConfig, aiReady, aiSource, saveAiConfig, serverAI, testAI } from './ai.js';
+import { AI_MODELS, GET_KEY_URL, aiConfig, aiReady, aiSource, checkServerAI, googleResetTime, saveAiConfig, serverAI, testAI } from './ai.js';
 import { aiBiome, aiCharacter, aiChat, aiGame, aiReview, aiRules, aiStory, enemyFromAi } from './ai-gen.js';
 import { themePreview } from './forms.js';
 import { SECTIONS } from './guide.js';
@@ -97,6 +97,33 @@ export function aiSettings(onChange) {
   );
 }
 
+/** Thẻ "Giới hạn AI": lượt của website cho người dùng này, lượt đã dùng hôm nay, giờ Google đặt lại lượt. */
+export function aiLimits(onRefresh) {
+  const src = aiSource();
+  const L = serverAI().limits;
+  const cfg = aiConfig();
+  const today = new Date().toISOString().slice(0, 10);
+  const usedToday = cfg.day === today ? cfg.uses : 0;
+  const reset = googleResetTime().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const bar = (label, used, max, extra) => h('div', { class: 'limit-row' },
+    h('div', { class: 'limit-head' }, h('span', {}, label), h('strong', {}, `còn ${Math.max(0, max - used)}/${max}`)),
+    h('div', { class: 'limit-bar' }, h('span', { class: used >= max ? 'full' : used / max > 0.7 ? 'warn' : '', style: `width:${Math.min(100, (used / max) * 100)}%` })),
+    extra ? h('small', { class: 'muted' }, extra) : null);
+  return h('section', { class: 'card ai-limits', id: 'ai-limits' },
+    h('div', { class: 'section-head' }, h('h3', {}, '📊 Giới hạn AI'), h('button', { type: 'button', class: 'btn small', onclick: async () => (await checkServerAI(), onRefresh()) }, '↻ Cập nhật')),
+    src === 'server' && L ? h('div', {},
+      h('p', { class: 'small' }, 'Bạn đang dùng AI miễn phí của website. Mỗi người có:'),
+      bar(`Trong ${L.windowMin} phút`, L.recent, L.maxRecent, L.recent && L.resetRecentSec ? `Lượt cũ nhất hồi lại sau khoảng ${Math.ceil(L.resetRecentSec / 60)} phút.` : 'Mỗi lượt hồi lại sau 10 phút.'),
+      bar('Trong ngày', L.day, L.maxDay),
+    ) : null,
+    src === 'own' ? h('p', { class: 'small' }, 'Bạn đang dùng khoá riêng: website không giới hạn thêm - chỉ có giới hạn của Google cho dự án của khoá này.') : null,
+    src === 'none' ? h('p', { class: 'small warn' }, 'Chưa kết nối AI.') : null,
+    h('p', { class: 'small' }, `Hôm nay trình duyệt này đã dùng AI ${usedToday} lượt.`),
+    h('p', { class: 'muted small' }, `Giới hạn của Google (gói miễn phí): tính chung cho cả dự án Google của khoá - mọi người dùng website cộng lại. Lượt theo ngày đặt lại lúc 0 giờ giờ Mỹ (Thái Bình Dương), tức ${reset} giờ của bạn. Google không công bố số lượt cố định; chủ khoá xem số chính xác tại `, h('a', { href: 'https://aistudio.google.com/rate-limit?timeRange=last-28-days', target: '_blank', rel: 'noopener' }, 'AI Studio → Rate limit'), '.'),
+    serverAI().lastError ? h('p', { class: 'small warn' }, `Lỗi gần nhất: ${serverAI().lastError}`) : null,
+  );
+}
+
 export function aiPanel(host, { store, changed, show, adopt }) {
   const redraw = () => aiPanel(host, { store, changed, show, adopt });
   const p = store.project;
@@ -145,8 +172,9 @@ export function aiPanel(host, { store, changed, show, adopt }) {
         h('h1', {}, 'Mô tả bằng lời - ', h('span', { class: 'grad' }, 'AI làm phần còn lại')),
         h('p', {}, 'AI tạo cả game từ một câu ý tưởng, ghép hoặc vẽ nhân vật, thiết kế vùng đất, nghĩ luật chơi mới, viết cốt truyện và góp ý như một nhà thiết kế game. Mọi kết quả đều xem trước được, bạn chọn có dùng hay không.'),
       ),
-      h('div', { class: `ai-status ${ready ? 'on' : 'off'}` }, { own: `● Dùng khoá riêng của bạn · ${aiConfig().model}`, server: `● AI sẵn sàng (khoá của website) · ${serverAI().model}`, none: '○ Chưa kết nối AI' }[aiSource()]),
+      h('div', { class: `ai-status ${ready ? 'on' : 'off'}` }, { own: `● Dùng khoá riêng của bạn · ${aiConfig().model}`, server: `● AI sẵn sàng (khoá của website) · ${serverAI().model}${serverAI().limits ? ` · còn ${serverAI().limits.leftRecent}/${serverAI().limits.maxRecent} lượt` : ''}`, none: '○ Chưa kết nối AI' }[aiSource()]),
     ),
+    aiLimits(redraw),
     h('details', { class: 'card ai-config', open: !ready }, h('summary', {}, aiSource() === 'server' ? '⚙ Cài đặt AI - website đã có sẵn AI; khoá riêng là tuỳ chọn (dùng khi muốn nhiều lượt hơn)' : '⚙ Cài đặt AI - khoá Gemini API miễn phí'), aiSettings(redraw)),
     h('div', { class: 'ai-grid' },
       feature('game', '🎮', 'Tạo cả game từ ý tưởng', 'Một câu mô tả → game có chiến dịch 3 chương × 3 màn, kẻ địch, trùm, lời thoại. Tạo thành dự án mới.', {
