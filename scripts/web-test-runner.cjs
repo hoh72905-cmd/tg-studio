@@ -82,7 +82,65 @@ app.whenReady().then(async () => {
     await shot('00a-home');
     const firstId = await js(`TG_EDITOR.store.project.id`);
     await js(`(document.querySelector('[data-create="blank-platformer"]').click(), true)`);
-    check('Tạo game trống từ trang bắt đầu', await js(`(() => { const p = TG_EDITOR.store.project; return p.rooms.length === 3 && p.biomes.length === 1 && Object.keys(p.enemies).length === 1 && localStorage.getItem('tg-web.tab') === 'project'; })()`));
+    check('Tạo game trống từ trang bắt đầu', await js(`(() => { const p = TG_EDITOR.store.project; return p.rooms.length === 3 && p.biomes.length === 1 && Object.keys(p.enemies).length === 1 && localStorage.getItem('tg-web.tab') === 'rules'; })()`));
+    check('Game trống bắt đầu ở bước 1 (thể loại), thanh 6 bước', await js(`document.querySelectorAll('#stepper .step').length === 6 && document.querySelector('#stepper .step.current').dataset.step === 'rules'`));
+    await shot('00a01-step1-genre');
+    // bước 1: thể loại mẫu đổi góc nhìn -> chơi thử -> hoàn tác
+    await js(`(() => { window.confirm = () => true; document.querySelector('[data-genre-preset="Đấu trường sinh tồn"]').click(); return true; })()`);
+    await sleep(400);
+    check('Thể loại mẫu: đổi góc nhìn sang nhìn từ trên + luật sinh tồn', await js(`TG_EDITOR.store.project.genre === 'topdown' && TG_EDITOR.store.project.rules.goal === 'survive' && TG_EDITOR.store.project.meta.genreName === 'Đấu trường sinh tồn'`));
+    await js(`(document.querySelector('#genre-test').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'thử thể loại');
+    await sleep(900);
+    check('Thử cách chơi: game nhìn từ trên + sinh tồn chạy được', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.topdown && s.objective?.type === 'survive' && !(window.TG_ERRORS ?? []).length; })()`));
+    await js(`(document.querySelector('#btn-undo').click(), true)`);
+    await sleep(300);
+    check('Hoàn tác đổi thể loại: về lại màn hình ngang', await js(`TG_EDITOR.store.project.genre === 'platformer'`));
+    await js(`(document.querySelector('#btn-next-step') ? true : TG_EDITOR.show('rules'), true)`);
+    await js(`TG_EDITOR.show('rules'), true`);
+    await sleep(200);
+    await js(`(document.querySelector('#btn-next-step').click(), true)`);
+    await sleep(300);
+    check('Nút "Bước tiếp" chuyển sang bước 2 (Nhân vật)', await js(`localStorage.getItem('tg-web.tab') === 'project' && !!document.querySelector('.studio .stage')`));
+    // bước 2: đổi nhân vật chính (màn hình ngang) sang hình thư viện, thử đánh
+    await js(`(document.querySelector('[data-hero-tab="library"]').click(), true)`);
+    await sleep(200);
+    await js(`(document.querySelector('[data-hero-lib="fox-run"]').click(), true)`);
+    check('Đổi nhân vật chính màn hình ngang sang hình thư viện', await js(`TG_EDITOR.store.project.hero.asset === 'lib:fox-run'`));
+    // kéo thả: thả hình "đại bàng" từ kho vào sân khấu
+    await js(`(() => { const dt = new DataTransfer(); dt.setData('text/x-tg-sprite', 'lib:eagle'); document.querySelector('.studio .stage').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
+    await sleep(200);
+    check('Kéo thả hình vào sân khấu để thay nhân vật', await js(`TG_EDITOR.store.project.hero.asset === 'lib:eagle'`));
+    await js(`(document.querySelector('[data-hero-lib="fox-run"]').click(), true)`);
+    await shot('00a02-step2-hero');
+    await js(`(document.querySelector('#hero-test').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_GAME.scene.getScene('game').player)`), 20000, 'sân tập nhân vật');
+    const hf = () => frameOf('play.html?embed');
+    await hf().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })), true`);
+    await sleep(60);
+    await hf().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ' })), true`);
+    const atk = await hf().executeJavaScript(`TG_GAME.scene.getScene('game').player.state`);
+    await sleep(700);
+    const heroDiag = await hf().executeJavaScript(`(() => { const pl = TG_GAME.scene.getScene('game').player; return { custom: pl.custom, weapon: !!pl.weaponSprite, state: pl.state, t: pl.stateTime, dur: pl.attackDur, hit: pl.hitDone, errs: window.TG_ERRORS ?? [] }; })()`);
+    check('Sân tập: nhân vật hình tuỳ chọn chạy, chém (vệt chém + vũ khí) và kết thúc đòn', heroDiag.custom && heroDiag.weapon && heroDiag.state === 'normal' && !heroDiag.errs.length && atk === 'attack', JSON.stringify({ atk, ...heroDiag }));
+    await shot('00a03-hero-test');
+    // bước 4: thử đánh một kẻ địch
+    await js(`TG_EDITOR.show('enemies'), true`);
+    await sleep(300);
+    await js(`(document.querySelector('[data-enemy-test]').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'thử kẻ địch');
+    await sleep(500);
+    check('Thử đánh một kẻ địch (sân tập chỉ có loại đó)', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); const kinds = new Set(s.enemies.map((e) => e.id)); return kinds.size === 1; })()`));
+    if (process.env.TG_TEST_AI) {
+      await js(`TG_EDITOR.show('rules'), true`);
+      await sleep(200);
+      await js(`(() => { window.alert = () => {}; const t = document.querySelector('#genre-ai-prompt'); t.value = 'đua nhặt kho báu trên các tầng mây, trọng lực thấp'; t.dispatchEvent(new Event('input')); document.querySelector('#genre-ai-run').click(); return true; })()`);
+      await waitFor(() => js(`!!document.querySelector('#genre-ai-apply, .genre-ai .warn')`), 90000, 'AI thiết kế thể loại');
+      const gErr = await js(`document.querySelector('.genre-ai .warn')?.textContent ?? ''`);
+      if (!gErr) await js(`(document.querySelector('#genre-ai-apply').click(), true)`);
+      await sleep(300);
+      check('AI thiết kế thể loại game và áp dụng', !gErr && (await js(`!!TG_EDITOR.store.project.meta.genreName`)), gErr);
+    }
     // mẫu có bộ chủ đề chi tiết + thư viện nhân vật: chơi thử
     await js(`(() => { TG_EDITOR.store.create('Thử Nghĩa Địa', 'cemetery'); TG_EDITOR.show('biomes'); return true; })()`);
     await sleep(400);
@@ -327,6 +385,26 @@ app.whenReady().then(async () => {
     mouse('mouseMove', mr.x + 90, mr.y + 30);
     mouse('mouseUp', mr.x + 90, mr.y + 30);
     await sleep(200);
+    await js(`(() => { window.confirm = () => true; document.querySelector('[data-map-preset="tower"]').click(); return true; })()`);
+    await sleep(300);
+    check('Kiểu bản đồ dựng sẵn "Tháp cao" (bảng thuộc tính bên phải)', await js(`TG_EDITOR.store.project.biomes[0].map.rows.length === 42 && !!document.querySelector('.map-props')`));
+    // kéo cọ "rương" thả vào bản đồ; công cụ di chuyển vật thể
+    const dropPt = await js(`(() => { const c = document.querySelector('.map-canvas'); const r = c.getBoundingClientRect(); const z = r.width / TG_EDITOR.store.project.biomes[0].map.rows[0].length; const rows = TG_EDITOR.store.project.biomes[0].map.rows; for (let y = 2; y < rows.length - 2; y++) for (let x = 2; x < 30; x++) if (rows[y][x] === '.' && r.top + (y + 0.5) * z < innerHeight - 10 && r.left + (x + 0.5) * z < innerWidth - 300) return { x, y, cx: r.left + (x + 0.5) * z, cy: r.top + (y + 0.5) * z }; return null; })()`);
+    await js(`(() => { const dt = new DataTransfer(); dt.setData('text/x-tg-brush', 'c'); document.querySelector('.map-canvas').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: ${dropPt.cx}, clientY: ${dropPt.cy} })); return true; })()`);
+    await sleep(150);
+    check('Kéo cọ thả vào bản đồ (đặt rương)', await js(`TG_EDITOR.store.project.biomes[0].map.rows[${dropPt.y}][${dropPt.x}] === 'c'`), JSON.stringify(dropPt));
+    await js(`([...document.querySelectorAll('.pane-rooms .brush')].find((b) => b.textContent.includes('Di chuyển')).click(), true)`);
+    await sleep(150);
+    const mv = await js(`(() => { const c = document.querySelector('.map-canvas'); const r = c.getBoundingClientRect(); const z = r.width / TG_EDITOR.store.project.biomes[0].map.rows[0].length; return { z, x: r.left + (${dropPt.x} + 0.5) * z, y: r.top + (${dropPt.y} + 0.5) * z }; })()`);
+    mouse('mouseMove', mv.x, mv.y);
+    mouse('mouseDown', mv.x, mv.y);
+    await sleep(30);
+    mouse('mouseMove', mv.x + mv.z, mv.y);
+    await sleep(30);
+    mouse('mouseUp', mv.x + mv.z, mv.y);
+    await sleep(150);
+    check('✋ Di chuyển: kéo rương sang ô bên cạnh', await js(`(() => { const r = TG_EDITOR.store.project.biomes[0].map.rows[${dropPt.y}]; return r[${dropPt.x}] === '.' && r[${dropPt.x} + 1] === 'c'; })()`));
+    await js(`([...document.querySelectorAll('.pane-rooms .brush')].find((b) => b.textContent.includes('Bút')).click(), true)`);
     check('Vẽ bằng chuột trên bản đồ + hoàn tác được', await js(`!document.querySelector('#map-undo').disabled || TG_EDITOR.store.canUndo`));
     await shot('00c1-mapdraw');
     await js(`(document.querySelector('#map-play').click(), true)`);

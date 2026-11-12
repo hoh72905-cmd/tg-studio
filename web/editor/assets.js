@@ -18,6 +18,8 @@ export const SOURCES = [
   ['Freesound.org', 'https://freesound.org/search/?f=license:%22Creative+Commons+0%22', 'Âm thanh, link đã lọc CC0.'],
 ];
 
+/** Kiểu dữ liệu khi kéo một hình (mã hình) giữa các bảng. */
+export const LIBRARY_DND = 'text/x-tg-sprite';
 export const imageAssets = (project) => Object.entries(project.assets ?? {}).filter(([, a]) => a.kind === 'image');
 /** Thông tin hình theo mã: tài nguyên của dự án hoặc "lib:<id>" trong thư viện CC0. */
 export function assetInfo(project, id) {

@@ -3,6 +3,8 @@ import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
 import { THEMES } from '../runtime/themes.js';
 import { animCanvas, assetInfo, imageOptions } from './assets.js';
+import { draggable, dropZone } from './studio.js';
+import { LIBRARY } from '../runtime/library.js';
 import { bound, card, field, h, row } from './ui.js';
 
 const MODES = { minor: 'Thứ (u buồn)', dorian: 'Dorian (bí ẩn)', phrygian: 'Phrygian (căng thẳng)' };
@@ -253,7 +255,7 @@ export function biomesPanel(host, project, changed) {
 }
 
 // ---------------------------------------------------------------- kẻ địch
-export function enemiesPanel(host, project, changed) {
+export function enemiesPanel(host, project, changed, { onTest } = {}) {
   const ids = () => Object.keys(project.enemies);
   const draw = master(host, {
     title: 'Kẻ địch',
@@ -313,20 +315,36 @@ export function enemiesPanel(host, project, changed) {
         changed('enemies');
       };
       const custom = assetInfo(project, e.asset);
+      preview.classList.add('enemy-big');
       detail.append(
-        card(e.name,
-          h('div', { class: 'tint' }, custom ? animCanvas(custom, 72) : preview, h('div', { class: 'grow' },
-            field('Tên', bound(e, 'name', () => (changed('enemies'), redraw()))),
-            field('Kiểu hành vi', bound(e, 'archetype', () => (paint(), changed('enemies'), redraw()), { options: Object.fromEntries(Object.entries(ARCHETYPES).filter(([, v]) => v.genre === project.genre).map(([k, v]) => [k, v.label])) })),
-            project.genre === 'topdown' && h('div', { class: 'field' }, h('span', {}, 'Hình'), tilePicker(TD_CREATURES, e.sprite, (i) => {
+        h('div', { class: 'studio compact' },
+          h('div', { class: 'studio-visual' },
+            dropZone(h('div', { class: 'stage small' }, custom ? animCanvas(custom, 120) : preview, h('span', { class: 'stage-label' }, e.name), h('span', { class: 'drop-hint' }, '⤓ Thả hình vào đây')), project, changed, (id) => {
+              e.asset = id;
+              changed('enemies');
+              redraw();
+            }),
+            h('div', { class: 'lib-strip', title: 'Kéo thả vào ô hình, hoặc bấm' }, ...LIBRARY.filter((x) => x.tags.includes('enemy')).map((x) => draggable(h('button', { type: 'button', class: `pick mini${e.asset === `lib:${x.id}` ? ' active' : ''}`, title: `${x.name} - kéo thả hoặc bấm`, 'data-enemy-lib': x.id, onclick: () => {
+              e.asset = `lib:${x.id}`;
+              changed('enemies');
+              redraw();
+            } }, animCanvas({ src: x.file, frameW: x.frameW, frameH: x.frameH, frames: x.frames, start: 0, fps: x.fps }, 32)), `lib:${x.id}`))),
+            onTest ? h('button', { class: 'btn primary', type: 'button', 'data-enemy-test': item.id, onclick: () => onTest(item.id) }, '▶ Thử đánh kẻ địch này') : null,
+            project.genre === 'topdown' && h('div', { class: 'field' }, h('span', {}, 'Hình (bộ Kenney)'), tilePicker(TD_CREATURES, e.sprite, (i) => {
               e.sprite = i;
+              e.asset = null;
               paint();
               changed('enemies');
               redraw();
             })),
             field('Hình chi tiết (tự vẽ, nhập vào hoặc thư viện)', bound(e, 'asset', () => (changed('enemies'), redraw()), { options: imageOptions(project), parse: (v) => v || null })),
             field('Màu tô (trắng = giữ nguyên)', bound(e, 'tint', () => (paint(), changed('enemies')), { type: 'color' })),
-          )),
+          ),
+        card(e.name,
+          h('div', { class: 'grow' },
+            field('Tên', bound(e, 'name', () => (changed('enemies'), redraw()))),
+            field('Kiểu hành vi', bound(e, 'archetype', () => (paint(), changed('enemies'), redraw()), { options: Object.fromEntries(Object.entries(ARCHETYPES).filter(([, v]) => v.genre === project.genre).map(([k, v]) => [k, v.label])) })),
+          ),
           h('div', { class: 'grid3' },
             field('Máu', bound(e, 'hp', changed, { type: 'number', min: 1, max: 9999 })),
             field('Sát thương', bound(e, 'damage', changed, { type: 'number', min: 0, max: 500 })),
@@ -338,6 +356,7 @@ export function enemiesPanel(host, project, changed) {
           ),
           h('p', { class: 'muted' }, ARCHETYPES[e.archetype]?.role === 'boss' ? 'Trùm: chọn ở mục Vùng đất → "Trùm cuối vùng", và vẽ ô B trong phòng trùm.' : 'Thêm kẻ địch vào vùng đất ở mục Vùng đất → "Kẻ địch xuất hiện".'),
           remove && row(h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kẻ địch')),
+        ),
         ),
       );
       paint();

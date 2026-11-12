@@ -25,9 +25,9 @@ const SLIDERS = [
 ];
 const x = (v) => `×${Number(v).toFixed(2).replace(/\.?0+$/, '')}`;
 
-export function rulesPanel(host, p, changed) {
+export function rulesPanel(host, p, changed, { header } = {}) {
   const R = p.rules;
-  const redraw = () => rulesPanel(host, p, changed);
+  const redraw = () => rulesPanel(host, p, changed, { header });
   const set = (patch) => {
     Object.assign(R, patch);
     changed('rules');
@@ -76,7 +76,10 @@ export function rulesPanel(host, p, changed) {
   };
 
   host.replaceChildren(h('section', { class: 'main wide' },
-    h('section', { class: 'hero-banner small' },
+    ...(header ? header(redraw) : []),
+    header ? h('div', { class: 'section-head' }, h('h2', {}, 'Tinh chỉnh luật chơi'),
+      isDefault ? h('span', { class: 'badge' }, 'Đang dùng luật mặc định') : h('button', { type: 'button', class: 'btn small', onclick: () => confirm('Đưa mọi luật về mặc định?') && set(structuredClone(RULE_DEFAULTS)) }, '↺ Về luật mặc định')) : null,
+    header ? null : h('section', { class: 'hero-banner small' },
       h('div', { class: 'hero-text' },
         h('span', { class: 'eyebrow' }, 'Nâng cao · Luật chơi sáng tạo'),
         h('h1', {}, 'Tự tạo ', h('span', { class: 'grad' }, 'cách chơi của riêng bạn')),
@@ -86,7 +89,7 @@ export function rulesPanel(host, p, changed) {
         ),
       ),
     ),
-    card('Bộ luật dựng sẵn - bấm để áp dụng',
+    card(header ? 'Bộ luật nhanh (giữ nguyên góc nhìn)' : 'Bộ luật dựng sẵn - bấm để áp dụng',
       h('div', { class: 'recipe-grid' }, ...RECIPES.map((r) => h('button', { type: 'button', class: 'recipe', 'data-recipe': r.name, onclick: () => set({ ...structuredClone(RULE_DEFAULTS), ...structuredClone(r.rules), triggers: [...(r.rules.triggers ?? R.triggers)] }) },
         h('span', { class: 'recipe-icon' }, r.icon), h('strong', {}, r.name), h('small', {}, r.desc)))),
     ),

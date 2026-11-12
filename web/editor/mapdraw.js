@@ -4,6 +4,10 @@ import { ARCHETYPES } from '../runtime/defaults.js';
 import { generateLevel } from '../runtime/levelgen.js';
 import { setProject } from '../runtime/project.js';
 import { generateDungeon } from '../runtime/dungeon.js';
+import { THEMES } from '../runtime/themes.js';
+import { aiReady } from './ai.js';
+import { aiMap } from './ai-gen.js';
+import { MAP_PRESETS, proceduralMap } from './mapgen.js';
 import { bound, field, h, row } from './ui.js';
 
 const BRUSHES = {
@@ -18,9 +22,11 @@ const BRUSHES = {
     ['c', 'Rương', '#f2c14e'], ['W', 'Bệ vũ khí', '#9ad0ff'], ['k', 'Thùng gỗ', '#a0703c'], ['o', 'Xu', '#ffe066'],
   ],
 };
-const TOOLS = [['pen', '✏ Bút'], ['line', '╱ Đường thẳng'], ['rect', '▭ Tô hình chữ nhật'], ['fill', '🪣 Đổ đầy']];
+const TOOLS = [['pen', '✏ Bút'], ['move', '✋ Di chuyển vật thể (kéo thả)'], ['line', '╱ Đường thẳng'], ['rect', '▭ Tô hình chữ nhật'], ['fill', '🪣 Đổ đầy']];
+const TERRAIN = '#.=^v';
+const BRUSH_DND = 'text/x-tg-brush';
 const ZOOMS = { 8: 'Nhỏ', 12: 'Vừa', 16: 'To', 22: 'Rất to' };
-const state = { biome: 0, brush: '#', tool: 'pen', zoom: 12, undo: [], redo: [] };
+const state = { biome: 0, brush: '#', tool: 'pen', zoom: 12, undo: [], redo: [], aiPrompt: '', aiBusy: false, aiMsg: '' };
 
 /** Bản đồ trống: khung tường, sàn ở dưới (màn hình ngang) hoặc phòng kín (nhìn từ trên). */
 function blankMap(genre, w, hh) {
@@ -117,8 +123,8 @@ export function checkMap(project, biome) {
   return out;
 }
 
-export function mapPanel(host, project, changed, { onPlay } = {}) {
-  const redraw = () => mapPanel(host, project, changed, { onPlay });
+export function mapPanel(host, project, changed, { onPlay, go } = {}) {
+  const redraw = () => mapPanel(host, project, changed, { onPlay, go });
   const td = project.genre === 'topdown';
   const brushes = BRUSHES[td ? 'topdown' : 'platformer'];
   state.biome = Math.min(state.biome, project.biomes.length - 1);
@@ -231,6 +237,13 @@ export function mapPanel(host, project, changed, { onPlay } = {}) {
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = cellAt(e);
     const ch = e.button === 2 ? '.' : state.brush;
+    if (state.tool === 'move' && e.button !== 2) {
+      if (TERRAIN.includes(grid[y]?.[x] ?? '#')) return; // chỉ nắm được vật thể (P, D, quái, rương...)
+      snapshot();
+      drag = { move: grid[y][x], x, y };
+      canvas.classList.add('grabbing');
+      return;
+    }
     snapshot();
     if (state.tool === 'fill') {
       flood(x, y, ch);
@@ -244,6 +257,17 @@ export function mapPanel(host, project, changed, { onPlay } = {}) {
     const [x, y] = cellAt(e);
     status.textContent = x >= 0 && y >= 0 && x < size.w && y < size.h ? `Ô (${x}, ${y}) · ${brushes.find((b) => b[0] === grid[y][x])?.[1] ?? grid[y][x]}` : '';
     if (!drag) return;
+    if (drag.move) {
+      if ((x !== drag.x || y !== drag.y) && grid[y]?.[x] === '.') {
+        grid[drag.y][drag.x] = '.';
+        paintCell(drag.x, drag.y);
+        grid[y][x] = drag.move;
+        paintCell(x, y);
+        drag.x = x;
+        drag.y = y;
+      }
+      return;
+    }
     if (state.tool === 'pen') {
       line(drag.lx, drag.ly, x, y, drag.ch);
       drag.lx = x;
@@ -258,9 +282,25 @@ export function mapPanel(host, project, changed, { onPlay } = {}) {
   const end = () => {
     if (!drag) return;
     drag = null;
+    canvas.classList.remove('grabbing');
     commit();
     renderChecks();
   };
+  canvas.addEventListener('dragover', (e) => {
+    if (!grid || !e.dataTransfer.types.includes(BRUSH_DND)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  canvas.addEventListener('drop', (e) => {
+    const ch = e.dataTransfer.getData(BRUSH_DND);
+    if (!grid || !ch) return;
+    e.preventDefault();
+    const [x, y] = cellAt(e);
+    snapshot();
+    set(x, y, ch);
+    commit();
+    renderChecks();
+  });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('keydown', (e) => {
@@ -293,14 +333,63 @@ export function mapPanel(host, project, changed, { onPlay } = {}) {
     start(Array.from({ length: hh }, (_, y) => Array.from({ length: w }, (_, x) => old[y]?.[x] ?? (y === hh - 1 || x === 0 || x === w - 1 || y === 0 ? '#' : '.')).join('')));
   };
 
+  // ---------------------------------------------------------------- bảng thuộc tính bên phải: vùng đất + tạo tự động + kiểm tra
+  const bosses = { '': '(không có trùm)', ...Object.fromEntries(Object.entries(project.enemies).filter(([, e]) => ARCHETYPES[e.archetype]?.role === 'boss').map(([id, e]) => [id, e.name])) };
+  const presets = MAP_PRESETS[td ? 'topdown' : 'platformer'];
+  const aiInput = h('textarea', { rows: 2, placeholder: td ? 'Ví dụ: mê cung tối nhiều ngã rẽ, kho báu giấu ở góc' : 'Ví dụ: leo tháp cao nhiều tầng bục, ít gai, nhiều xu', id: 'map-ai-prompt' });
+  aiInput.value = state.aiPrompt;
+  aiInput.addEventListener('input', () => (state.aiPrompt = aiInput.value));
+  const props = h('aside', { class: 'side right map-props' },
+    h('h3', {}, 'Vùng đất này'),
+    field('Tên vùng', bound(biome, 'name', () => changed('biomes'))),
+    td ? null : field('Bộ chủ đề (hình nền, ô đất)', bound(biome, 'theme', () => { if (THEMES[biome.theme]?.sky) biome.sky = THEMES[biome.theme].sky; changed('biomes'); }, { options: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, t.name])) })),
+    field('Trùm của vùng', bound(biome, 'boss', () => (changed('biomes'), renderChecks()), { options: bosses, parse: (v) => v || null })),
+    field('Độ khó (nhân máu kẻ địch)', bound(biome, 'scale', () => changed('biomes'), { type: 'number', min: 0.5, max: 5, step: 0.05 })),
+    h('button', { type: 'button', class: 'btn small', onclick: () => go?.('biomes') }, 'Màu, nhạc, loại kẻ địch → tab Vùng đất'),
+    h('h3', {}, 'Tạo bản đồ tự động'),
+    h('div', { class: 'map-presets' }, ...presets.map((pr) => h('button', { type: 'button', class: 'recipe mini', 'data-map-preset': pr.id, onclick: () => (!grid || confirm(`Thay bản đồ hiện tại bằng kiểu "${pr.name}"?`)) && start(proceduralMap(project.genre, pr.params, Boolean(biome.boss))) }, h('span', { class: 'recipe-icon' }, pr.icon), h('strong', {}, pr.name)))),
+    h('div', { class: 'studio-ai' },
+      h('strong', {}, '🤖 Mô tả bản đồ cho AI'),
+      aiInput,
+      h('button', { type: 'button', class: 'btn primary small', id: 'map-ai-run', disabled: state.aiBusy, onclick: async () => {
+        if (!aiReady()) return go?.('ai');
+        if (!aiInput.value.trim()) return aiInput.focus();
+        state.aiBusy = true;
+        state.aiMsg = '';
+        redraw();
+        try {
+          const r = await aiMap(aiInput.value.trim(), project, biome);
+          state.aiMsg = `✓ ${r.name}: ${r.notes}`;
+          state.aiBusy = false;
+          start(proceduralMap(project.genre, r, Boolean(biome.boss)));
+          return;
+        } catch (err) {
+          state.aiMsg = `✕ ${err.message}`;
+        }
+        state.aiBusy = false;
+        redraw();
+      } }, state.aiBusy ? '⏳ AI đang thiết kế…' : '✨ Tạo bản đồ bằng AI'),
+      state.aiMsg ? h('small', { class: state.aiMsg.startsWith('✓') ? 'ok-line' : 'warn' }, state.aiMsg) : h('small', { class: 'muted' }, 'AI chọn kích thước, địa hình, số quái, rương… rồi dựng bản đồ để bạn vẽ sửa tiếp.'),
+    ),
+    grid ? h('h3', {}, 'Kiểm tra bản đồ') : null,
+    grid ? checks : null,
+  );
+
   host.replaceChildren(
     h('aside', { class: 'side' },
       h('h3', {}, 'Cọ vẽ'),
-      h('div', { class: 'brushes' }, ...brushes.map(([ch, label, c, key]) => h('button', { type: 'button', class: `brush${state.brush === ch ? ' active' : ''}`, 'data-map-brush': ch, onclick: () => ((state.brush = ch), redraw()) },
-        h('span', { class: 'map-swatch', style: `background:${c ?? '#120d1b'}` }, ch === '.' ? '' : ch), label, key ? h('small', { class: 'muted' }, ` (${key})`) : null))),
+      h('div', { class: 'brushes' }, ...brushes.map(([ch, label, c, key]) => {
+        const b = h('button', { type: 'button', class: `brush${state.brush === ch ? ' active' : ''}`, 'data-map-brush': ch, draggable: 'true', title: 'Bấm để chọn cọ, hoặc kéo thả vào bản đồ', onclick: () => ((state.brush = ch), state.tool === 'move' && (state.tool = 'pen'), redraw()) },
+          h('span', { class: 'map-swatch', style: `background:${c ?? '#120d1b'}` }, ch === '.' ? '' : ch), label, key ? h('small', { class: 'muted' }, ` (${key})`) : null);
+        b.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData(BRUSH_DND, ch);
+          e.dataTransfer.effectAllowed = 'copy';
+        });
+        return b;
+      })),
       h('h3', {}, 'Công cụ'),
       h('div', { class: 'brushes' }, ...TOOLS.map(([id, label]) => h('button', { type: 'button', class: `brush${state.tool === id ? ' active' : ''}`, onclick: () => ((state.tool = id), redraw()) }, label))),
-      h('p', { class: 'muted small' }, 'Chuột trái: vẽ · Chuột phải: xoá · Ctrl+Z: hoàn tác'),
+      h('p', { class: 'muted small' }, 'Chuột trái: vẽ · Chuột phải: xoá · Kéo cọ thả vào bản đồ · ✋ Di chuyển: nắm vật thể kéo sang chỗ khác · Ctrl+Z: hoàn tác'),
     ),
     h('section', { class: 'room-main map-main' },
       h('div', { class: 'toolbar' },
@@ -328,8 +417,8 @@ export function mapPanel(host, project, changed, { onPlay } = {}) {
           h('button', { type: 'button', class: 'btn', id: 'map-new-blank', onclick: () => start(blankMap(project.genre, size.w, size.h)) }, '▭ Khung trống'),
         ),
       ),
-      grid ? h('div', { class: 'room-warn' }, h('h4', {}, 'Kiểm tra bản đồ'), checks) : null,
     ),
+    props,
   );
   if (grid) {
     paintAll();

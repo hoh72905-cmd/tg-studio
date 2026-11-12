@@ -35,8 +35,10 @@ export async function callGemini({ key, model, system, prompt, schema, temperatu
     current = 'gemini-3.5-flash-lite';
     res = await send();
   }
-  if (res.status === 503) {
-    await new Promise((r) => setTimeout(r, 1500));
+  // máy chủ Google quá tải tạm thời: thử lại sau 1,5 giây rồi 3 giây
+  for (const wait of [1500, 3000]) {
+    if (res.status !== 503 && res.status !== 500) break;
+    await new Promise((r) => setTimeout(r, wait));
     res = await send();
   }
   const data = await res.json().catch(() => ({}));

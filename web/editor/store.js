@@ -172,6 +172,19 @@ export const store = {
   get canRedo() {
     return history.future.length > 0;
   },
+  /** Thay toàn bộ dự án đang mở (ví dụ đổi góc nhìn), giữ mã dự án, hoàn tác được. */
+  replace(data) {
+    clearTimeout(saveTimer);
+    history.past.push(JSON.stringify(current));
+    history.future = [];
+    const id = current.id;
+    current = normalizeProject(data);
+    current.id = id;
+    history.lastPush = 0;
+    this.saveNow();
+    this.emit('history');
+  },
+
   /** Hoàn tác / làm lại thay đổi gần nhất của dự án (mọi tab). */
   undo(redo = false) {
     const from = redo ? history.future : history.past;

@@ -229,3 +229,38 @@ export async function aiChat(question, project, guideText) {
     temperature: 0.4,
   });
 }
+
+// ---------------------------------------------------------------- 8. thiết kế thể loại game
+export async function aiGenre(desc, project) {
+  const schema = obj({
+    genreName: str('Tên thể loại ngắn gọn, ví dụ "Sinh tồn bóng đêm"'), pitch: str('Mô tả cách chơi 1-2 câu cho người chơi'),
+    view: str('Góc nhìn hợp nhất', { enum: Object.keys(GENRES) }),
+    goal: str('Kiểu chơi mỗi vùng', { enum: Object.keys(GOALS).filter((k) => k !== 'boss') }), goalValue: int('Con số của kiểu chơi (giây / số quái / vàng)', 5, 300),
+    gravity: num('Trọng lực (chỉ màn hình ngang)', 0.3, 2), heroSpeed: num('Tốc độ nhân vật', 0.5, 2), enemySpeed: num('Tốc độ kẻ địch', 0.3, 2.5), enemyHp: num('Máu kẻ địch', 0.3, 4), enemyDamage: num('Sát thương kẻ địch', 0.2, 4),
+    goldMul: num('Vàng rơi', 0, 5), lifesteal: int('Hồi máu khi hạ quái', 0, 30), regen: num('Tự hồi máu mỗi giây', 0, 10),
+    hardcore: { type: 'boolean' }, explode: { type: 'boolean' }, darkness: { type: 'boolean' },
+    triggers: arr(obj({ when: str('Sự kiện', { enum: Object.keys(TRIGGER_EVENTS) }), every: int('Cứ N lần (hoặc mỗi N giây nếu timer)', 1, 120), do: str('Hành động', { enum: Object.keys(TRIGGER_ACTIONS) }), value: int('Giá trị', 0, 200), text: str('Nội dung thông báo (chỉ khi do=toast)') }), 0, 5),
+    hero: obj({ hp: int('Máu nhân vật', 20, 400), speed: int('Tốc độ chạy', 80, 260), jump: int('Lực nhảy (màn hình ngang)', 260, 560), doubleJump: { type: 'boolean' } }),
+    tips: arr(str('Gợi ý thiết kế ngắn cho người làm game'), 1, 3),
+  });
+  return askAI({
+    system: SYSTEM, schema,
+    prompt: `Người làm game muốn tạo thể loại game sau: "${desc}".\nGame hiện tại: "${project.name}" (${GENRES[project.genre]}).\n`
+      + `Thiết kế thể loại phù hợp với engine: góc nhìn (${Object.entries(GENRES).map(([k, v]) => `${k} = ${v}`).join('; ')}), kiểu chơi (${Object.entries(GOALS).map(([k, g]) => `${k} = ${g.name}: ${g.desc}`).join('; ')}).\n`
+      + `Sự kiện: ${Object.entries(TRIGGER_EVENTS).map(([k, v]) => `${k}=${v}`).join(', ')}. Hành động: ${Object.entries(TRIGGER_ACTIONS).map(([k, v]) => `${k}=${v.name}`).join(', ')}.\n`
+      + 'Giữ hệ số gần 1 nếu không cần đổi; game phải công bằng, chơi được. Không dùng hành động "win" với sự kiện area / timer.',
+  });
+}
+
+// ---------------------------------------------------------------- 9. thông số bản đồ từ mô tả
+export async function aiMap(desc, project, biome) {
+  const td = project.genre === 'topdown';
+  const schema = td
+    ? obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), width: int('Rộng (ô)', 30, 120), height: int('Cao (ô)', 20, 80), style: str('Kiểu', { enum: ['rooms', 'maze', 'arena', 'cave'] }), roomSize: str('Cỡ phòng', { enum: ['small', 'medium', 'large'] }), enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40) })
+    : obj({ name: str('Tên khu vực'), notes: str('Mô tả ngắn bản đồ'), length: int('Dài (ô)', 40, 200), height: int('Cao (ô)', 14, 42), hills: num('Độ gồ ghề địa hình 0-1', 0, 1), platforms: num('Mật độ bục gỗ 0-1', 0, 1), spikes: num('Mật độ hố gai 0-1', 0, 1), ceiling: { type: 'boolean' }, enemies: int('Số quái', 0, 40), chests: int('Số rương', 0, 10), coins: int('Số xu', 0, 40) });
+  return askAI({
+    system: SYSTEM, schema, temperature: 0.7,
+    prompt: `Thiết kế thông số bản đồ ${td ? 'nhìn từ trên (hầm ngục)' : 'màn hình ngang (đi cảnh)'} cho vùng "${biome.name}" của game "${project.name}" theo mô tả: "${desc}".\n`
+      + (td ? 'Kiểu: rooms = nhiều phòng nối hành lang, maze = mê cung, arena = một sảnh lớn có cột, cave = hang động tự nhiên.' : 'Chiều cao lớn (30-42) = leo tháp nhiều tầng; ceiling = có trần (hang). Cân bằng: không quá nhiều gai, đủ chỗ nghỉ.'),
+  });
+}

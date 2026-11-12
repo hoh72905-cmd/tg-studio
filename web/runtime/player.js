@@ -3,6 +3,7 @@
 import { sfx } from './audio.js';
 import { input } from './input.js';
 import { project } from './project.js';
+import { faceTo, userSprite } from './custom.js';
 
 const ACCEL_GROUND = 1600;
 const ACCEL_AIR = 1000;
@@ -22,8 +23,15 @@ export class Player {
     this.body = scene.physics.add.image(x, y - 9, 'px').setVisible(false);
     this.body.body.setSize(10, 18);
     this.body.body.setMaxVelocityY(MAX_FALL);
-    this.sprite = scene.add.sprite(x, y, 'k-idle').setOrigin(0.5, 1).setDepth(30);
-    this.sprite.play('k-idle');
+    // nhân vật chính: hiệp sĩ có sẵn (11 động tác) hoặc hình bất kỳ (thư viện / tự vẽ / AI) - "chế độ hình tuỳ chọn"
+    const custom = project().hero.asset ? userSprite(scene, project().hero.asset, x, y, 24, { min: 16, max: 44 }) : null;
+    this.custom = Boolean(custom);
+    this.sprite = (custom ?? scene.add.sprite(x, y, 'k-idle')).setOrigin(0.5, 1).setDepth(30);
+    if (this.custom) {
+      this.loopKey = this.sprite.anims.currentAnim?.key ?? null;
+      this.pose = 'k-idle';
+      this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.15, 0.85).setDepth(31);
+    } else this.sprite.play('k-idle');
     this.facing = 1;
     this.state = 'normal';
     this.coyote = 0;
@@ -74,6 +82,10 @@ export class Player {
   }
 
   play(key, ignoreIfPlaying = true) {
+    if (this.custom) {
+      this.pose = key; // hình tuỳ chọn: tư thế được thể hiện trong syncSprite
+      return;
+    }
     if (this.sprite.anims.currentAnim?.key !== key || !ignoreIfPlaying) this.sprite.play(key, ignoreIfPlaying);
   }
 
@@ -181,8 +193,27 @@ export class Player {
 
   syncSprite() {
     this.sprite.setPosition(Math.round(this.x), Math.round(this.feet));
-    this.sprite.setFlipX(this.facing < 0);
     this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+    if (!this.custom) return this.sprite.setFlipX(this.facing < 0);
+    // hình tuỳ chọn: chạy = hoạt ảnh, đứng = thở chậm, trên không = đứng yên, lăn = lộn vòng
+    faceTo(this.sprite, this.facing);
+    const anims = this.sprite.anims;
+    const airborne = this.pose === 'k-jump' || this.pose === 'k-fall';
+    if (this.loopKey) {
+      if (airborne || this.state === 'dead') anims.isPlaying && anims.pause();
+      else {
+        if (!anims.isPlaying) anims.isPaused ? anims.resume() : this.sprite.play(this.loopKey);
+        anims.timeScale = this.pose === 'k-idle' || this.state === 'heal' ? 0.35 : 1;
+      }
+    }
+    this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1500 * this.facing : 0);
+    // vũ khí trên tay, vung theo đòn chém
+    const w = this.weapon();
+    const hgt = this.sprite.displayHeight;
+    this.weaponSprite.setTexture(`icon-${w?.icon ?? 'sword'}`).setVisible(this.state !== 'roll' && this.state !== 'dead');
+    let angle = 25;
+    if (this.state === 'attack') angle = -110 + 160 * Math.min(1, this.stateTime / (this.attackDur * 0.6));
+    this.weaponSprite.setPosition(Math.round(this.x + this.facing * 4), Math.round(this.feet - hgt * 0.42)).setFlipX(this.facing < 0).setAngle(this.facing < 0 ? -angle : angle);
   }
 
   // ---------------------------------------------------------------- chém
@@ -199,16 +230,22 @@ export class Player {
     this.step = step;
     this.hitDone = false;
     this.queued = false;
-    this.sprite.play(step.anim);
-    this.sprite.anims.timeScale = step.speed;
+    if (this.custom) this.attackDur = 0.34 / Math.max(0.3, step.speed); // hình tuỳ chọn: đòn chém tính theo thời gian
+    else {
+      this.sprite.play(step.anim);
+      this.sprite.anims.timeScale = step.speed;
+    }
     sfx(step.damage >= 25 ? 'heavy' : 'swing');
   }
 
   updateAttack(dt, dir) {
     const body = this.body.body;
     const frame = (this.sprite.anims.currentFrame?.index ?? 1) - 1;
-    if (!this.hitDone && frame >= this.step.hitFrame) {
+    const hitNow = this.custom ? this.stateTime >= this.attackDur * 0.45 : frame >= this.step.hitFrame;
+    if (this.custom && this.hitDone && this.stateTime >= this.attackDur) return this.onAnimComplete('k-attack-custom');
+    if (!this.hitDone && hitNow) {
       this.hitDone = true;
+      if (this.custom) this.slash();
       this.scene.playerHit(this, this.step);
       body.setVelocityX(this.facing * 60);
     } else if (!this.hitDone) {
@@ -221,6 +258,25 @@ export class Player {
       this.sprite.anims.timeScale = 1;
       this.jump(project().hero.jump);
     }
+  }
+
+  /** Vệt chém (hình tuỳ chọn không có khung chém riêng). */
+  slash() {
+    const r = Math.max(14, this.step.range * 0.75);
+    const cx = this.x + this.facing * 4;
+    const cy = this.feet - this.sprite.displayHeight * 0.45;
+    const g = this.scene.add.graphics().setDepth(32);
+    g.lineStyle(3, 0xffffff, 0.95);
+    g.beginPath();
+    if (this.facing > 0) g.arc(cx, cy, r, -1.3, 0.9);
+    else g.arc(cx, cy, r, Math.PI - 0.9, Math.PI + 1.3);
+    g.strokePath();
+    g.lineStyle(1, 0xffe08a, 0.8);
+    g.beginPath();
+    if (this.facing > 0) g.arc(cx, cy, r - 4, -1.1, 0.7);
+    else g.arc(cx, cy, r - 4, Math.PI - 0.7, Math.PI + 1.1);
+    g.strokePath();
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
   }
 
   onAnimComplete(key) {
@@ -316,5 +372,6 @@ export class Player {
   destroy() {
     this.body.destroy();
     this.sprite.destroy();
+    this.weaponSprite?.destroy();
   }
 }

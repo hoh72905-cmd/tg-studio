@@ -113,6 +113,12 @@ export async function askAI({ system, prompt, schema, temperature = 0.9, signal 
     if (err.name === 'AbortError') throw err;
     throw new AiError('network', 'Không kết nối được tới Gemini. Kiểm tra mạng Internet.');
   }
+  for (const wait of [1500, 3000]) {
+    // khoá riêng: Google quá tải tạm thời thì thử lại
+    if (res.status !== 503 && res.status !== 500) break;
+    await new Promise((r) => setTimeout(r, wait));
+    res = await send();
+  }
   if (!res.ok) throw explain(res.status, await res.json().catch(() => ({})));
   const data = await res.json();
   const cand = data.candidates?.[0];

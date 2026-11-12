@@ -265,6 +265,21 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     return [Math.floor(((e.clientX - r.left) / r.width) * doc.w), Math.floor(((e.clientY - r.top) / r.height) * doc.h)];
   };
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // kéo phụ kiện thả vào khung vẽ để mặc lên nhân vật
+  canvas.addEventListener('dragover', (e) => e.dataTransfer.types.includes('text/x-tg-part') && (e.preventDefault(), canvas.classList.add('drop-over')));
+  canvas.addEventListener('dragleave', () => canvas.classList.remove('drop-over'));
+  canvas.addEventListener('drop', (e) => {
+    const raw = e.dataTransfer.getData('text/x-tg-part');
+    canvas.classList.remove('drop-over');
+    if (!raw) return;
+    e.preventDefault();
+    const { key, cell } = JSON.parse(raw);
+    doc.recipe ??= {};
+    doc.recipe.body ??= PARTS.body.items[0];
+    doc.recipe[key] = cell;
+    applyRecipe();
+    renderParts();
+  });
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     const [x, y] = cellAt(e);
@@ -575,7 +590,10 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       if (partsImage.complete) draw();
       else partsImage.addEventListener('load', draw, { once: true });
       const active = doc.recipe[partTab]?.join() === cell.join();
-      return h('button', { type: 'button', class: `part${active ? ' active' : ''}`, onclick: () => setPart(cell) }, c);
+      const b = h('button', { type: 'button', class: `part${active ? ' active' : ''}`, draggable: 'true', title: 'Bấm hoặc kéo thả vào khung vẽ', onclick: () => setPart(cell) }, c);
+      const key = partTab;
+      b.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/x-tg-part', JSON.stringify({ key, cell })));
+      return b;
     }));
   }
   function setPart(cell) {

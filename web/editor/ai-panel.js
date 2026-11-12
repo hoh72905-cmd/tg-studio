@@ -15,7 +15,7 @@ const prompts = {};
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /** Dải khung -> tài nguyên hình của dự án. */
-function assetFromFrames(frames, name, extra = {}) {
+export function assetFromFrames(frames, name, extra = {}) {
   const w = frames[0].width;
   const hh = frames[0].height;
   const c = document.createElement('canvas');
@@ -26,7 +26,7 @@ function assetFromFrames(frames, name, extra = {}) {
   return { kind: 'image', name, src: c.toDataURL('image/png'), w: c.width, h: hh, frameW: w, frameH: hh, frames: frames.length, start: 0, fps: 6, size: 0, facesLeft: false, drawn: true, ...extra };
 }
 /** Hai khung đi bộ (khung 2 nhún lên 1 px). */
-function walkFrames(base) {
+export function walkFrames(base) {
   const up = new ImageData(base.width, base.height);
   for (let y = 1; y < base.height; y++) up.data.set(base.data.subarray(y * base.width * 4, (y + 1) * base.width * 4), (y - 1) * base.width * 4);
   return [base, up];

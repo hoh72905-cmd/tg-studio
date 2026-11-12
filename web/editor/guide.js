@@ -32,6 +32,15 @@ export const SECTIONS = [
         [b('Kiểm tra và chơi thử: '), 'nút ✅ trên thanh trên cùng liệt kê lỗi logic, bấm vào lỗi để tới đúng chỗ sửa. Tab ▶ Chơi thử để chơi ngay.'],
         [b('Xuất bản: '), 'tab ⬇ Xuất game tải về file .zip, đưa lên itch.io hoặc GitHub Pages là ai cũng chơi được.'],
       ),
+      h('h4', {}, 'Làm game từng bước'),
+      p('Thanh bước ① → ⑥ luôn ở trên cùng: ① Thể loại & luật → ② Nhân vật → ③ Bản đồ → ④ Kẻ địch → ⑤ Nội dung → ⑥ Chơi thử & xuất bản. Bước nào cũng có nút ▶ Thử ngay để chơi thử đúng phần vừa làm (sân tập nhân vật, thử một kẻ địch, thử bản đồ…) và nút "Bước tiếp →". Game trống bắt đầu từ bước ①.'),
+      h('h4', {}, 'Kéo thả'),
+      ul(
+        'Kéo một hình trong kho (hoặc file ảnh từ máy tính) thả vào sân khấu ở bước ② để thay nhân vật chính.',
+        'Kéo hình thư viện / file ảnh thả vào ô hình của kẻ địch.',
+        'Bản đồ: kéo cọ (quái, rương, trùm…) thả vào ô bất kỳ; công cụ ✋ Di chuyển để nắm vật thể kéo sang chỗ khác.',
+        'Xưởng nhân vật: kéo phụ kiện thả vào khung vẽ để mặc lên nhân vật.',
+      ),
       tip('Mọi thay đổi được tự lưu. Lỡ tay? Bấm ↶ Hoàn tác (Ctrl+Z) trên thanh trên cùng - hoàn tác được ở mọi tab. Nút 🧭 Đơn giản / 🛠 Nâng cao ẩn / hiện các tab nâng cao.'),
     ],
   },
@@ -47,11 +56,12 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'project', title: '3. Game & nhân vật chính', tab: 'project',
+    id: 'project', title: '3. Bước ② - Nhân vật chính (đổi hình, kéo thả, thông số)', tab: 'project',
     body: () => [
       ul(
         [b('Tên game, mô tả: '), 'hiện ở màn hình chính của game và tên file khi xuất.'],
-        [b('Hình nhân vật: '), 'thể loại màn hình ngang dùng hiệp sĩ có đủ 11 động tác. Thể loại nhìn từ trên chọn một trong 12 nhân vật Kenney, hoặc hình bạn nhập ở tab 🖼 Tài nguyên.'],
+        [b('Hình nhân vật: '), 'đổi được ở mọi game, mọi mẫu: bấm hoặc kéo thả một hình trong kho (⭐ mặc định / 📚 thư viện 31 nhân vật / 🎨 hình của bạn), kéo file ảnh từ máy tính vào, hoặc nhờ 🤖 AI tạo. Màn hình ngang: hiệp sĩ có sẵn 11 động tác; hình khác tự có vệt chém, vũ khí trên tay và lộn khi lăn né.'],
+        [b('Bố cục hai bên: '), 'trái là sân khấu xem nhân vật chuyển động + kho hình + ▶ Thử nhân vật này; phải là thông số (máu, bình máu, tốc độ, nhảy, lăn, trang bị) có thanh kéo và giải thích.'],
         [b('Máu: '), 'mặc định 100. Kẻ địch thường gây 8-20 sát thương, nên 100 máu chịu được khoảng 6-10 đòn.'],
         [b('Số bình máu: '), 'mỗi bình hồi phần lớn máu (phím Q). Nạp lại ở trạm nghỉ giữa các vùng.'],
         [b('Tốc độ chạy / lực nhảy / tốc độ lăn: '), 'tăng tốc độ làm game nhanh và dễ né hơn. Lực nhảy 360 ≈ nhảy cao 4 ô.'],
@@ -121,9 +131,14 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'rules', title: '5c. Luật chơi sáng tạo (nâng cao)', tab: 'rules',
+    id: 'rules', title: '1b. Bước ① - Thể loại & luật chơi (tự tạo thể loại, có AI)', tab: 'rules',
     body: () => [
-      p('Tự tạo cách chơi riêng cho game (bật chế độ 🛠 Nâng cao để thấy tab này).'),
+      p('Bước đầu tiên khi làm game: game của bạn chơi như thế nào?'),
+      ul(
+        [b('Góc nhìn: '), 'màn hình ngang (nhảy, trọng lực) hoặc nhìn từ trên (đi 8 hướng). Đổi được bất cứ lúc nào - kẻ địch tự đổi hành vi theo vai trò; hoàn tác được.'],
+        [b('🤖 AI thiết kế thể loại: '), 'mô tả cách chơi bằng lời, AI chọn góc nhìn, kiểu chơi, luật, quy tắc và chỉ số nhân vật - xem trước rồi áp dụng.'],
+        [b('Thể loại mẫu: '), 'Hành động đi cảnh, Đua tốc độ, Săn kho báu, Phiêu lưu mặt trăng, Đấu trường sinh tồn, Hầm ngục kinh dị, Săn quái dây chuyền, Thử thách một mạng.'],
+      ),
       ul(
         [b('Bộ luật dựng sẵn: '), 'Sinh tồn, Đua tốc độ, Săn vàng, Bóng đêm, Mặt trăng, Một mạng, Phản ứng dây chuyền, Ma cà rồng - bấm là áp dụng.'],
         [b('Kiểu chơi mỗi vùng: '), 'Tìm cổng ra / Săn quái / Sinh tồn (trụ qua các đợt quái) / Thu thập vàng / Đua thời gian. Màn chiến dịch chọn kiểu chơi riêng ở tab 🗺 Chiến dịch.'],

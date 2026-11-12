@@ -149,7 +149,7 @@ export function homePanel(host, { list, currentId, actions }) {
         h('p', {}, 'Chọn một mẫu hoặc bắt đầu từ game trống. Vẽ nhân vật, ghép phụ kiện, vẽ bản đồ, chỉnh kẻ địch bằng chuột, chơi thử ngay trên trình duyệt rồi xuất bản thành website game.'),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn primary big', onclick: () => actions.go('wizard') }, '✨ Trợ lý tạo game'),
-          h('button', { type: 'button', class: 'btn big', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '＋ Game trống'),
+          h('button', { type: 'button', class: 'btn big', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '＋ Game trống (làm từng bước)'),
           h('button', { type: 'button', class: 'btn big', onclick: () => actions.go('guide') }, '📖 Hướng dẫn'),
           h('button', { type: 'button', class: 'btn big ghost', onclick: () => actions.importFile() }, '⤓ Mở file .json'),
         ),
