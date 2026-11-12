@@ -1,0 +1,464 @@
+{
+  "format": 1,
+  "type": "3d",
+  "settings": {
+    "title": "{{GAME_NAME}}",
+    "startScene": "scene-1",
+    "lives": 3,
+    "showScore": true,
+    "showLives": true
+  },
+  "scenes": [
+    {
+      "id": "scene-1",
+      "name": "Màn 1",
+      "background": "#0b1020",
+      "fog": true,
+      "gravity": 20,
+      "cameraFollow": "auto",
+      "entities": [
+        {
+          "id": "e-ground",
+          "name": "Nền",
+          "x": 0,
+          "y": -0.5,
+          "z": 0,
+          "width": 24,
+          "height": 1,
+          "depth": 24,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "box",
+            "color": "#3a506b"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat1",
+          "name": "Bục 1",
+          "x": 0,
+          "y": 0.5,
+          "z": -9,
+          "width": 4,
+          "height": 1,
+          "depth": 4,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "box",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat2",
+          "name": "Bục 2",
+          "x": 5,
+          "y": 1.25,
+          "z": -15,
+          "width": 4,
+          "height": 0.5,
+          "depth": 4,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "box",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat3",
+          "name": "Bục 3",
+          "x": 0,
+          "y": 2.25,
+          "z": -21,
+          "width": 4,
+          "height": 0.5,
+          "depth": 4,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "box",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-pillar",
+          "name": "Cột",
+          "x": -7,
+          "y": 2,
+          "z": -4,
+          "width": 1,
+          "height": 4,
+          "depth": 1,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "cylinder",
+            "color": "#adb5bd"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-gem1",
+          "name": "Ngọc 1",
+          "x": -4,
+          "y": 0.8,
+          "z": 2,
+          "width": 0.8,
+          "height": 0.8,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "gem",
+            "color": "#72efdd"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 90
+            },
+            {
+              "type": "float",
+              "distance": 0.3,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-gem2",
+          "name": "Ngọc 2",
+          "x": -2,
+          "y": 0.8,
+          "z": -2,
+          "width": 0.8,
+          "height": 0.8,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "gem",
+            "color": "#72efdd"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 90
+            },
+            {
+              "type": "float",
+              "distance": 0.3,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-gem3",
+          "name": "Ngọc 3",
+          "x": 2,
+          "y": 0.8,
+          "z": -2,
+          "width": 0.8,
+          "height": 0.8,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "gem",
+            "color": "#72efdd"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 90
+            },
+            {
+              "type": "float",
+              "distance": 0.3,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-gem4",
+          "name": "Ngọc 4",
+          "x": 4,
+          "y": 0.8,
+          "z": 2,
+          "width": 0.8,
+          "height": 0.8,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "gem",
+            "color": "#72efdd"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 90
+            },
+            {
+              "type": "float",
+              "distance": 0.3,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-gem5",
+          "name": "Ngọc 5",
+          "x": 6,
+          "y": 0.8,
+          "z": -6,
+          "width": 0.8,
+          "height": 0.8,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "gem",
+            "color": "#72efdd"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 90
+            },
+            {
+              "type": "float",
+              "distance": 0.3,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-enemy",
+          "name": "Kẻ địch",
+          "x": 0,
+          "y": 0.5,
+          "z": -4,
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "box",
+            "color": "#ef476f"
+          },
+          "body": "dynamic",
+          "tags": [
+            "enemy"
+          ],
+          "behaviors": [
+            {
+              "type": "patrol",
+              "speed": 2,
+              "distance": 8,
+              "axis": "x"
+            },
+            {
+              "type": "hazard",
+              "by": "player",
+              "stompable": false,
+              "stompScore": 50
+            }
+          ]
+        },
+        {
+          "id": "e-spikes",
+          "name": "Bẫy gai",
+          "x": -5,
+          "y": 0.5,
+          "z": -8,
+          "width": 1,
+          "height": 1,
+          "depth": 1,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "cone",
+            "color": "#e63946"
+          },
+          "body": "sensor",
+          "tags": [
+            "trap"
+          ],
+          "behaviors": [
+            {
+              "type": "hazard",
+              "by": "player",
+              "stompable": false,
+              "stompScore": 50
+            }
+          ]
+        },
+        {
+          "id": "e-goal",
+          "name": "Cổng đích",
+          "x": 0,
+          "y": 3.5,
+          "z": -21,
+          "width": 2,
+          "height": 2,
+          "depth": 0.5,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "torus",
+            "color": "#06d6a0"
+          },
+          "body": "sensor",
+          "tags": [
+            "goal"
+          ],
+          "behaviors": [
+            {
+              "type": "goal",
+              "by": "player",
+              "action": "win",
+              "scene": ""
+            },
+            {
+              "type": "rotate",
+              "speed": 45
+            }
+          ]
+        },
+        {
+          "id": "e-player",
+          "name": "Người chơi",
+          "x": 0,
+          "y": 0.8,
+          "z": 8,
+          "width": 0.8,
+          "height": 1.6,
+          "depth": 0.8,
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "capsule",
+            "color": "#4cc9f0"
+          },
+          "body": "dynamic",
+          "tags": [
+            "player"
+          ],
+          "behaviors": [
+            {
+              "type": "player3d",
+              "speed": 6,
+              "jump": 8,
+              "cameraDistance": 9,
+              "cameraHeight": 5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

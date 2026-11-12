@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; frame-src http://127.0.0.1:*; connect-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <title>TG Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ============ MÀN HÌNH CHÍNH ============ -->
+  <section id="home" class="view">
+    <div class="home-inner">
+      <header class="home-top">
+        <div class="brand">
+          <span class="logo">TG</span>
+          <div>
+            <h1>TG Studio</h1>
+            <p>Làm game 2D và 3D bằng cách trò chuyện với AI</p>
+          </div>
+        </div>
+        <button id="home-settings" class="btn" type="button">⚙ Cài đặt AI</button>
+      </header>
+
+      <div id="home-ai-status" class="banner" hidden></div>
+
+      <form id="new-form" class="card new-card">
+        <h2>Tạo game mới</h2>
+        <div class="row">
+          <input id="new-name" type="text" maxlength="60" placeholder="Tên game, ví dụ: Phi thuyền bảo vệ Trái Đất" autocomplete="off">
+          <div class="segmented" id="new-type" role="group" aria-label="Loại game">
+            <button type="button" data-type="2d" class="active">2D</button>
+            <button type="button" data-type="3d">3D</button>
+          </div>
+        </div>
+        <p class="hint">Game mới có sẵn một màn mẫu. Bạn kéo thả nhân vật, kẻ địch, vật phẩm để thiết kế; Trợ lý AI giúp khi cần.</p>
+        <div class="row end">
+          <span class="hint" id="new-type-hint"></span>
+          <button class="btn primary" type="submit" id="new-submit">Tạo game</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">Game của bạn</h2>
+      <div id="project-grid" class="grid"></div>
+      <footer class="home-foot" id="home-foot"></footer>
+    </div>
+  </section>
+
+  <!-- ============ MÀN HÌNH LÀM GAME ============ -->
+  <section id="editor" class="view" hidden>
+    <header class="topbar">
+      <button id="back" class="btn ghost" type="button">← Dự án</button>
+      <div class="title">
+        <strong id="proj-name"></strong>
+        <span id="proj-type" class="badge"></span>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="design" role="tab">🎨 Thiết kế</button>
+        <button type="button" class="tab" data-tab="play" role="tab">▶ Chơi thử</button>
+        <button type="button" class="tab" data-tab="code" role="tab">{ } Code</button>
+      </nav>
+      <div class="spacer"></div>
+      <button id="btn-undo" class="icon-btn big" type="button" title="Hoàn tác (Ctrl+Z)" disabled>↶</button>
+      <button id="btn-redo" class="icon-btn big" type="button" title="Làm lại (Ctrl+Y)" disabled>↷</button>
+      <button id="btn-export" class="btn" type="button">⬇ Xuất game</button>
+      <button id="btn-ai" class="btn" type="button" title="Mở / ẩn Trợ lý AI">🤖 Trợ lý AI</button>
+      <button id="btn-settings" class="icon-btn big" type="button" title="Cài đặt AI">⚙</button>
+    </header>
+
+    <div class="workspace" id="workspace">
+      <div class="main-area">
+        <!-- Tab Thiết kế -->
+        <div id="tab-design" class="tab-pane design">
+          <aside class="palette" id="design-palette"></aside>
+          <div class="viewport-wrap">
+            <div class="viewport-bar">
+              <button id="design-zoom-out" class="icon-btn" type="button" title="Thu nhỏ">−</button>
+              <span id="design-zoom" class="hint zoom-label">100%</span>
+              <button id="design-zoom-in" class="icon-btn" type="button" title="Phóng to">+</button>
+              <button id="design-fit" class="btn small ghost" type="button" title="Thấy toàn bộ màn chơi (F)">Vừa khung</button>
+              <span id="design-mode-3d" class="segmented small" hidden>
+                <button type="button" data-mode="translate" class="active" title="Di chuyển (W)">✥ Di chuyển</button>
+                <button type="button" data-mode="rotate" title="Xoay (E)">⟳ Xoay</button>
+                <button type="button" data-mode="scale" title="Co giãn (R)">⤢ Co giãn</button>
+              </span>
+              <div class="spacer"></div>
+              <label class="check"><input type="checkbox" id="design-grid-toggle"> Lưới</label>
+              <label class="check" title="Giữ Alt khi kéo để tạm tắt"><input type="checkbox" id="design-snap-toggle"> Hít lưới</label>
+              <select id="design-grid-size" title="Cỡ ô lưới"></select>
+            </div>
+            <div class="viewport" id="design-viewport">
+              <div id="design-lock" class="lock-overlay" hidden><span class="spin">◌</span> Trợ lý AI đang chỉnh sửa game…</div>
+            </div>
+            <div id="design-empty" class="design-empty" hidden>
+              <p><strong>Dự án này được tạo bằng chế độ chỉ code</strong> nên không có màn chơi kéo thả.</p>
+              <p>Bấm nút dưới để chuyển sang trình thiết kế. Code cũ được cất vào thư mục <code>old-code/</code>, không mất gì.</p>
+              <button id="design-upgrade" class="btn primary" type="button">Chuyển sang trình thiết kế kéo thả</button>
+            </div>
+            <div class="viewport-help hint">Kéo vật thể từ kho bên trái vào đây · Kéo nền để cuộn · Lăn chuột để phóng to · Del xoá · Ctrl+D nhân bản · Ctrl+Z hoàn tác</div>
+          </div>
+          <aside class="inspector" id="design-inspector"></aside>
+        </div>
+
+        <!-- Tab Chơi thử -->
+        <div id="tab-play" class="tab-pane stage" hidden>
+          <div class="frame-wrap">
+            <iframe id="game-frame" title="Chơi thử game"
+              sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms"
+              allow="fullscreen; gamepad; autoplay"></iframe>
+          </div>
+          <div class="console" id="console">
+            <div class="console-bar">
+              <button id="btn-reload" class="btn small" type="button" title="Chơi lại từ đầu">⟲ Chơi lại</button>
+              <button id="console-toggle" class="btn ghost small" type="button">Console <span id="console-count" class="count" hidden></span></button>
+              <span id="gpu-label" class="hint" title="Card đồ hoạ đang dùng để chạy game"></span>
+              <div class="spacer"></div>
+              <button id="console-fix" class="btn small" type="button" hidden>Nhờ AI sửa lỗi</button>
+              <button id="console-clear" class="btn ghost small" type="button">Xoá</button>
+              <button id="btn-fullscreen" class="btn ghost small" type="button" title="Chơi toàn màn hình">⛶</button>
+            </div>
+            <div id="console-log" class="console-log" hidden></div>
+          </div>
+        </div>
+
+        <!-- Tab Code -->
+        <div id="tab-code" class="tab-pane code" hidden>
+          <div class="files">
+            <div class="files-bar">
+              <span>File của game</span>
+              <div class="spacer"></div>
+              <button id="file-new" class="icon-btn" type="button" title="Tạo file mới">＋</button>
+              <button id="file-import" class="icon-btn" type="button" title="Đưa ảnh / âm thanh / model vào game">⤓</button>
+              <button id="file-reveal" class="icon-btn" type="button" title="Mở thư mục dự án">🗀</button>
+            </div>
+            <input id="file-new-input" type="text" placeholder="vd: src/enemy.js rồi Enter" hidden>
+            <ul id="file-list" class="file-list"></ul>
+          </div>
+          <div class="editor-pane">
+            <div class="editor-bar">
+              <span id="editor-path" class="path">Chọn một file để xem</span>
+              <div class="spacer"></div>
+              <button id="editor-delete" class="btn ghost small" type="button" hidden>Xoá file</button>
+              <button id="editor-save" class="btn small primary" type="button" hidden>Lưu (Ctrl+S)</button>
+            </div>
+            <div id="editor-stale" class="banner warn" hidden>File này vừa bị thay đổi trên đĩa. <button id="editor-reload" class="btn small" type="button">Tải lại</button></div>
+            <div id="editor-host" class="editor-host"></div>
+            <div id="editor-preview" class="editor-preview" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trợ lý AI -->
+      <aside class="chat" id="chat-panel" hidden>
+        <div class="chat-head">
+          <strong>🤖 Trợ lý AI</strong>
+          <div class="spacer"></div>
+          <button id="chat-new" class="btn ghost small" type="button" title="Xoá lịch sử trò chuyện (file game vẫn giữ nguyên)">Trò chuyện mới</button>
+          <button id="chat-close" class="icon-btn" type="button" title="Ẩn Trợ lý AI">✕</button>
+        </div>
+        <div class="ai-picker">
+          <select id="ai-provider" title="Nhà cung cấp AI"></select>
+          <div class="model-wrap">
+            <select id="ai-model" title="Model"></select>
+            <input id="ai-model-custom" type="text" placeholder="Nhập tên model rồi Enter" hidden>
+          </div>
+          <button id="ai-refresh" class="icon-btn" type="button" title="Tải danh sách model">↻</button>
+        </div>
+        <div id="ai-warning" class="ai-warning" hidden></div>
+        <div id="chat-log" class="chat-log"></div>
+        <div class="composer">
+          <textarea id="chat-input" rows="3" placeholder="Nhờ AI: thêm màn mới, đổi luật chơi, viết hành vi riêng, sửa lỗi..."></textarea>
+          <div class="composer-row">
+            <span id="chat-usage" class="hint"></span>
+            <button id="chat-send" class="btn primary" type="button">Gửi</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ CÀI ĐẶT AI ============ -->
+  <dialog id="settings-dialog" class="modal wide">
+    <header class="modal-head">
+      <h2>Cài đặt AI</h2>
+      <button class="icon-btn" type="button" data-close>✕</button>
+    </header>
+    <div class="modal-body" id="settings-body"></div>
+  </dialog>
+
+  <!-- ============ XUẤT GAME ============ -->
+  <dialog id="export-dialog" class="modal">
+    <header class="modal-head">
+      <h2>Xuất game</h2>
+      <button class="icon-btn" type="button" data-close>✕</button>
+    </header>
+    <div class="modal-body">
+      <p class="hint">Game được đóng gói ngay trên máy bạn, không cần mạng.</p>
+      <div class="export-options">
+        <button class="export-option" type="button" data-kind="html5-zip">
+          <strong>Web (HTML5) - file .zip</strong>
+          <span>Để đăng lên itch.io, Newgrounds hoặc website của bạn.</span>
+        </button>
+        <button class="export-option" type="button" data-kind="html5-folder">
+          <strong>Web (HTML5) - thư mục</strong>
+          <span>Chép lên bất kỳ máy chủ web tĩnh nào.</span>
+        </button>
+        <button class="export-option" type="button" data-kind="desktop">
+          <strong id="export-desktop-title">Ứng dụng máy tính</strong>
+          <span>Chạy trực tiếp không cần trình duyệt. Dung lượng khoảng 250-300 MB.</span>
+        </button>
+      </div>
+      <div id="export-status" class="export-status" hidden></div>
+    </div>
+  </dialog>
+
+  <div id="toasts"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

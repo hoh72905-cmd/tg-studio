@@ -1,0 +1,316 @@
+// Nhân vật chính: di chuyển mượt (thời gian thỏ, nhớ nút nhảy, nhảy thấp/cao), nhảy hai lần, lăn né (bất tử),
+// chuỗi chém, kỹ năng phụ, bình máu, và "hồi máu phản đòn": máu vừa mất hồi lại được nếu đánh trả ngay.
+import { sfx } from './audio.js';
+import { input } from './input.js';
+import { project } from './project.js';
+
+const ACCEL_GROUND = 1600;
+const ACCEL_AIR = 1000;
+const COYOTE = 0.1;
+const BUFFER = 0.13;
+const ROLL_TIME = 0.36;
+const ROLL_IFRAMES = 0.3;
+const ROLL_COOLDOWN = 0.18;
+const HURT_IFRAMES = 0.9;
+const MAX_FALL = 520;
+const RALLY_TIME = 2.5;
+
+export class Player {
+  constructor(scene, x, y) {
+    this.scene = scene;
+    this.run = scene.run;
+    this.body = scene.physics.add.image(x, y - 9, 'px').setVisible(false);
+    this.body.body.setSize(10, 18);
+    this.body.body.setMaxVelocityY(MAX_FALL);
+    this.sprite = scene.add.sprite(x, y, 'k-idle').setOrigin(0.5, 1).setDepth(30);
+    this.sprite.play('k-idle');
+    this.facing = 1;
+    this.state = 'normal';
+    this.coyote = 0;
+    this.buffer = 0;
+    this.jumps = 0;
+    this.iframes = 0;
+    this.rollCd = 0;
+    this.stateTime = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.queued = false;
+    this.skillCd = 0;
+    this.rally = 0;
+    this.rallyTimer = 0;
+    this.dropUntil = 0;
+    this.wasGrounded = true;
+    this.sprite.on('animationcomplete', (anim) => this.onAnimComplete(anim.key));
+  }
+
+  get x() {
+    return this.body.body.center.x;
+  }
+  get y() {
+    return this.body.body.center.y;
+  }
+  get feet() {
+    return this.body.body.bottom;
+  }
+  get grounded() {
+    return this.body.body.blocked.down || this.body.body.touching.down;
+  }
+  get rolling() {
+    return this.state === 'roll';
+  }
+  get dropping() {
+    return this.scene.time.now < this.dropUntil;
+  }
+  get speed() {
+    return project().hero.speed * (this.run.boons.swift ? 1.12 : 1);
+  }
+  rect() {
+    const b = this.body.body;
+    return new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height);
+  }
+
+  play(key, ignoreIfPlaying = true) {
+    if (this.sprite.anims.currentAnim?.key !== key || !ignoreIfPlaying) this.sprite.play(key, ignoreIfPlaying);
+  }
+
+  update(dt) {
+    const body = this.body.body;
+    const hero = project().hero;
+    this.iframes = Math.max(0, this.iframes - dt);
+    this.rollCd = Math.max(0, this.rollCd - dt);
+    this.skillCd = Math.max(0, this.skillCd - dt);
+    this.comboTimer = Math.max(0, this.comboTimer - dt);
+    if (this.comboTimer === 0 && this.state !== 'attack') this.combo = 0;
+    this.stateTime += dt;
+    if (this.rallyTimer > 0) {
+      this.rallyTimer -= dt;
+      if (this.rallyTimer <= 0) this.rally = 0;
+    }
+
+    const grounded = this.grounded;
+    if (grounded) {
+      this.coyote = COYOTE;
+      this.jumps = 0;
+      if (!this.wasGrounded && body.velocity.y >= 0) this.scene.fx.burst('dust', this.x, this.feet, 4);
+    } else this.coyote = Math.max(0, this.coyote - dt);
+    this.wasGrounded = grounded;
+    if (input.pressed('jump')) this.buffer = BUFFER;
+    else this.buffer = Math.max(0, this.buffer - dt);
+
+    if (this.state === 'dead') {
+      body.setVelocityX(body.velocity.x * 0.9);
+      return this.syncSprite();
+    }
+
+    const dir = Number(input.down('right')) - Number(input.down('left'));
+
+    // ---- lăn né: huỷ được đòn chém sau khi đòn đã ra
+    const canRoll = this.state === 'normal' || this.state === 'heal' || (this.state === 'attack' && this.hitDone) || (this.state === 'hurt' && this.stateTime > 0.15);
+    if (input.pressed('roll') && this.rollCd === 0 && canRoll) {
+      if (dir) this.facing = dir;
+      this.state = 'roll';
+      this.stateTime = 0;
+      this.iframes = Math.max(this.iframes, ROLL_IFRAMES);
+      this.play('k-roll', false);
+      sfx('roll');
+      this.scene.fx.burst('dust', this.x, this.feet, 6);
+    }
+
+    if (this.state === 'roll') {
+      body.setVelocityX(this.facing * hero.rollSpeed * (this.run.boons.swift ? 1.15 : 1));
+      if (this.stateTime >= ROLL_TIME) {
+        this.state = 'normal';
+        this.rollCd = ROLL_COOLDOWN;
+      }
+    } else if (this.state === 'hurt') {
+      if (this.stateTime > 0.28) this.state = 'normal';
+    } else if (this.state === 'heal') {
+      body.setVelocityX(0);
+      if (this.stateTime >= 0.55) this.finishHeal();
+    } else if (this.state === 'attack') {
+      this.updateAttack(dt, dir);
+    } else {
+      // ---- di chuyển bình thường
+      const target = dir * this.speed;
+      const accel = grounded ? ACCEL_GROUND : ACCEL_AIR;
+      const vx = body.velocity.x;
+      body.setVelocityX(Math.abs(target - vx) <= accel * dt ? target : vx + Math.sign(target - vx) * accel * dt);
+      if (dir) this.facing = dir;
+
+      if (this.buffer > 0) {
+        if (input.down('down') && grounded && this.scene.standingOnOneWay(this)) {
+          this.dropUntil = this.scene.time.now + 250;
+          this.buffer = 0;
+        } else if (this.coyote > 0) {
+          this.jump(hero.jump);
+        } else if (hero.doubleJump && this.jumps < 2) {
+          this.jumps = 2;
+          this.jump(hero.jump * 0.88);
+          this.scene.fx.burst('magic', this.x, this.feet, 6);
+        }
+      }
+      // thả nút nhảy sớm = nhảy thấp
+      if (!input.down('jump') && body.velocity.y < -120) body.setVelocityY(body.velocity.y * 0.82);
+
+      if (input.pressed('attack')) this.startAttack();
+      else if (input.pressed('skill')) this.useSkill();
+      else if (input.pressed('heal')) this.startHeal();
+
+      // chỉ chọn hoạt ảnh di chuyển nếu vẫn ở trạng thái thường (không vừa bắt đầu chém / uống máu)
+      if (this.state === 'normal') {
+        if (grounded) this.play(Math.abs(body.velocity.x) > 10 ? 'k-run' : 'k-idle');
+        else this.play(body.velocity.y < 0 ? 'k-jump' : 'k-fall');
+      }
+    }
+    // kỹ năng dùng được cả khi đang chém (sau khi đòn đã ra)
+    if (this.state === 'attack' && this.hitDone && input.pressed('skill')) this.useSkill();
+    this.syncSprite();
+  }
+
+  jump(velocity) {
+    this.body.body.setVelocityY(-velocity);
+    this.coyote = 0;
+    this.buffer = 0;
+    if (this.jumps === 0) this.jumps = 1;
+    sfx('jump');
+  }
+
+  syncSprite() {
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.feet));
+    this.sprite.setFlipX(this.facing < 0);
+    this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+  }
+
+  // ---------------------------------------------------------------- chém
+  weapon() {
+    return project().weapons[this.run.weapon];
+  }
+
+  startAttack() {
+    const weapon = this.weapon();
+    if (!weapon) return;
+    const step = weapon.combo[this.combo % weapon.combo.length];
+    this.state = 'attack';
+    this.stateTime = 0;
+    this.step = step;
+    this.hitDone = false;
+    this.queued = false;
+    this.sprite.play(step.anim);
+    this.sprite.anims.timeScale = step.speed;
+    sfx(step.damage >= 25 ? 'heavy' : 'swing');
+  }
+
+  updateAttack(dt, dir) {
+    const body = this.body.body;
+    const frame = (this.sprite.anims.currentFrame?.index ?? 1) - 1;
+    if (!this.hitDone && frame >= this.step.hitFrame) {
+      this.hitDone = true;
+      this.scene.playerHit(this, this.step);
+      body.setVelocityX(this.facing * 60);
+    } else if (!this.hitDone) {
+      if (dir) this.facing = dir; // đổi hướng trước khi đòn ra
+      body.setVelocityX(body.velocity.x * 0.8);
+    } else body.setVelocityX(body.velocity.x * 0.85);
+    if (input.pressed('attack')) this.queued = true;
+    if (input.pressed('jump') && this.hitDone && this.coyote > 0) {
+      this.state = 'normal';
+      this.sprite.anims.timeScale = 1;
+      this.jump(project().hero.jump);
+    }
+  }
+
+  onAnimComplete(key) {
+    if (this.state === 'attack' && key.startsWith('k-attack')) {
+      this.sprite.anims.timeScale = 1;
+      this.combo++;
+      this.comboTimer = 0.4;
+      if (this.queued) this.startAttack();
+      else {
+        this.state = 'normal';
+        if (this.combo >= this.weapon().combo.length) this.combo = 0;
+      }
+    } else if (this.state === 'roll' && key === 'k-roll') {
+      // hoạt ảnh xong trước thời gian lăn: giữ khung cuối
+    }
+  }
+
+  // ---------------------------------------------------------------- kỹ năng & bình máu
+  useSkill() {
+    const skill = project().skills[this.run.skill];
+    if (!skill || this.skillCd > 0) return;
+    const cdMul = this.run.boons.tactics ? 0.85 : 1;
+    this.skillCd = skill.cooldown * cdMul;
+    this.scene.useSkill(this, skill);
+  }
+
+  startHeal() {
+    if (this.run.flasks <= 0 || this.run.hp >= this.run.maxHp || !this.grounded) {
+      if (this.run.flasks <= 0) this.scene.toast('Hết bình máu');
+      return;
+    }
+    this.state = 'heal';
+    this.stateTime = 0;
+    this.play('k-channel', false);
+  }
+
+  finishHeal() {
+    this.state = 'normal';
+    this.run.flasks--;
+    const amount = Math.round(this.run.maxHp * 0.45);
+    this.run.hp = Math.min(this.run.maxHp, this.run.hp + amount);
+    this.rally = 0;
+    this.scene.fx.number(this.x, this.y - 14, amount, 'green');
+    this.scene.fx.burst('magic', this.x, this.y, 16);
+    sfx('heal');
+  }
+
+  /** Gọi khi gây sát thương: hồi lại một phần máu vừa mất. */
+  onDealDamage(amount) {
+    if (this.rally <= 0) return;
+    const heal = Math.min(this.rally, Math.max(1, Math.round(amount * 0.4)));
+    this.rally -= heal;
+    this.run.hp = Math.min(this.run.maxHp, this.run.hp + heal);
+  }
+
+  hurt(amount, fromX, { trap = false } = {}) {
+    if (this.state === 'dead' || this.iframes > 0) return false;
+    if (this.state === 'roll' && !trap) return false;
+    const dmg = Math.round(amount);
+    this.run.hp -= dmg;
+    this.rally = Math.min(this.rally + Math.round(dmg * 0.75), this.run.maxHp);
+    this.rallyTimer = RALLY_TIME;
+    this.iframes = HURT_IFRAMES;
+    const dir = Math.sign(this.x - fromX) || -this.facing;
+    this.body.body.setVelocity(dir * 170, -170);
+    this.scene.fx.number(this.x, this.y - 14, dmg, 'red');
+    this.scene.fx.burst('blood', this.x, this.y, 10);
+    this.scene.fx.shake(0.012, 180);
+    this.scene.fx.hitstop(70);
+    this.sprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(80, () => this.sprite.clearTint());
+    sfx('hurt');
+    if (this.run.hp <= 0) {
+      this.run.hp = 0;
+      this.die();
+      return true;
+    }
+    this.state = 'hurt';
+    this.stateTime = 0;
+    this.sprite.anims.timeScale = 1;
+    this.play('k-hurt', false);
+    return true;
+  }
+
+  die() {
+    this.state = 'dead';
+    this.sprite.anims.timeScale = 1;
+    this.play('k-hurt', false);
+    this.scene.tweens.add({ targets: this.sprite, alpha: 0.2, duration: 900, delay: 300 });
+    this.scene.time.delayedCall(1200, () => this.scene.onPlayerDead());
+  }
+
+  destroy() {
+    this.body.destroy();
+    this.sprite.destroy();
+  }
+}

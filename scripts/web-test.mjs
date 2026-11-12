@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Kiểm thử website làm game: `npm run web:test`
+// Chạy máy chủ web tĩnh, mở trang trong Electron chạy ẩn (Chromium thật), điều khiển như người dùng.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const webRoot = path.join(root, process.env.TG_WEB_ROOT ?? 'web');
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', md: 'text/plain; charset=utf-8' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  const file = path.join(webRoot, p);
+  fs.readFile(file, (err, data) => {
+    if (err || !file.startsWith(webRoot)) return res.writeHead(404).end();
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).slice(1)] ?? 'application/octet-stream' }).end(data);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const url = `http://127.0.0.1:${server.address().port}/`;
+const outDir = process.env.TG_SELFTEST_DIR ? path.join(process.env.TG_SELFTEST_DIR, `web-${Date.now()}`) : fs.mkdtempSync(path.join(os.tmpdir(), 'tg-web-'));
+fs.mkdirSync(outDir, { recursive: true });
+
+const env = { ...process.env, TG_WEB_URL: url, TG_WEB_OUT: outDir };
+delete env.ELECTRON_RUN_AS_NODE;
+const electron = createRequire(import.meta.url)('electron');
+const child = spawn(electron, [path.join(root, 'scripts', 'web-test-runner.cjs')], { env, stdio: ['ignore', 'inherit', 'pipe'] });
+child.stderr.on('data', (d) => {
+  const text = String(d).split('\n').filter((l) => l.trim() && !/vaapi|libva|dbus|Fontconfig|gpu_init|ozone|GLib|sandbox|bus\.cc/i.test(l)).join('\n');
+  if (text) process.stderr.write(text + '\n');
+});
+const timer = setTimeout(() => child.kill('SIGKILL'), 300_000);
+child.on('exit', (code) => {
+  clearTimeout(timer);
+  server.close();
+  console.log(`[web-test] Ảnh chụp: ${outDir}`);
+  process.exit(code ?? 1);
+});

@@ -1,0 +1,864 @@
+// Thể loại "nhập vai hầm ngục nhìn từ trên xuống". Hầm ngục tạo bằng rot.js (mã nguồn mở, BSD-3),
+// hình từ bộ Kenney Tiny Dungeon (CC0). Dùng lại phần lượt chơi / vật phẩm / đạn / giao diện của GameScene.
+import { playMusic, sfx } from './audio.js';
+import { GameScene } from './game.js';
+import { input } from './input.js';
+import { makeRng } from './levelgen.js';
+import { project } from './project.js';
+
+const ROT = window.ROT;
+const FLOORS = [48, 48, 48, 48, 48, 49, 50, 51];
+const WALL_FACE = [40, 40, 57, 58, 59];
+const WALL_TOP = 0;
+const DECOR = [63, 72, 73, 64, 65, 41];
+const DOOR_TILE = 46;
+const CHEST_CLOSED = 89;
+const CHEST_OPEN = 91;
+const BARREL = 82;
+const FOUNTAIN = 32;
+const TAU = Math.PI * 2;
+const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+// ---------------------------------------------------------------- tạo hầm ngục
+function generateDungeon(biomeIndex, seed) {
+  const biome = project().biomes[biomeIndex];
+  const W = 34 + biome.cols * 6;
+  const H = 24 + biome.cols * 3;
+  ROT.RNG.setSeed(seed);
+  const digger = new ROT.Map.Digger(W, H, { roomWidth: [5, 11], roomHeight: [4, 8], corridorLength: [2, 7], dugPercentage: Math.min(0.55, 0.3 + biome.cols * 0.025) });
+  const grid = Array.from({ length: H }, () => Array(W).fill('#'));
+  digger.create((x, y, wall) => {
+    if (!wall) grid[y][x] = '.';
+  });
+  const rooms = digger.getRooms().map((r) => ({
+    x1: r.getLeft(), x2: r.getRight(), y1: r.getTop(), y2: r.getBottom(),
+    cx: Math.floor((r.getLeft() + r.getRight()) / 2), cy: Math.floor((r.getTop() + r.getBottom()) / 2),
+  }));
+  const start = rooms[0];
+  let exit = rooms[rooms.length - 1];
+  let best = -1;
+  for (const r of rooms) {
+    const d = Math.hypot(r.cx - start.cx, r.cy - start.cy);
+    if (d > best) {
+      best = d;
+      exit = r;
+    }
+  }
+  return { grid, width: W, height: H, rooms, start, exit, biome };
+}
+
+// ---------------------------------------------------------------- nhân vật chính
+class TdPlayer {
+  constructor(scene, x, y) {
+    const hero = project().hero;
+    this.scene = scene;
+    this.run = scene.run;
+    this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
+    this.body.body.setSize(10, 8).setAllowGravity(false);
+    this.shadow = scene.add.ellipse(x, y + 4, 12, 5, 0x000000, 0.35).setDepth(18);
+    this.sprite = scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite).setOrigin(0.5, 0.92);
+    this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.2, 0.8);
+    this.facing = 1;
+    this.aim = 0;
+    this.state = 'normal';
+    this.stateTime = 0;
+    this.iframes = 0;
+    this.rollCd = 0;
+    this.skillCd = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.rally = 0;
+    this.rallyTimer = 0;
+    this.moveDir = { x: 1, y: 0 };
+    this.lastMouse = -Infinity;
+    this.walk = 0;
+    scene.input.on('pointermove', () => (this.lastMouse = scene.time.now));
+  }
+  get x() {
+    return this.body.body.center.x;
+  }
+  get y() {
+    return this.body.body.center.y;
+  }
+  get feet() {
+    return this.body.body.bottom;
+  }
+  get rolling() {
+    return this.state === 'roll';
+  }
+  rect() {
+    const b = this.body.body;
+    return new Phaser.Geom.Rectangle(b.x - 1, b.y - 8, b.width + 2, b.height + 8);
+  }
+  weapon() {
+    return project().weapons[this.run.weapon];
+  }
+
+  update(dt) {
+    const body = this.body.body;
+    const hero = project().hero;
+    this.iframes = Math.max(0, this.iframes - dt);
+    this.rollCd = Math.max(0, this.rollCd - dt);
+    this.skillCd = Math.max(0, this.skillCd - dt);
+    this.comboTimer = Math.max(0, this.comboTimer - dt);
+    if (this.comboTimer === 0 && this.state !== 'attack') this.combo = 0;
+    this.stateTime += dt;
+    if (this.rallyTimer > 0 && (this.rallyTimer -= dt) <= 0) this.rally = 0;
+
+    let dx = Number(input.down('right')) - Number(input.down('left'));
+    let dy = Number(input.down('down')) - Number(input.down('up'));
+    if (dx && dy) {
+      dx *= Math.SQRT1_2;
+      dy *= Math.SQRT1_2;
+    }
+    if (dx || dy) this.moveDir = { x: dx, y: dy };
+    // ngắm: theo chuột nếu vừa dùng chuột, không thì theo hướng đi
+    const pointer = this.scene.input.activePointer;
+    if (this.scene.time.now - this.lastMouse < 2500 && input.lastDevice === 'keyboard') {
+      pointer.updateWorldPoint(this.scene.cameras.main);
+      this.aim = Math.atan2(pointer.worldY - this.y, pointer.worldX - this.x);
+    } else if (dx || dy) this.aim = Math.atan2(dy, dx);
+    if (Math.cos(this.aim) !== 0 && this.state !== 'roll') this.facing = Math.cos(this.aim) < 0 ? -1 : 1;
+
+    if (this.state === 'dead') {
+      body.setVelocity(0, 0);
+      return this.sync(dt);
+    }
+    const dodge = input.pressed('roll') || (input.pressed('jump') && !input.down('up'));
+    if (dodge && this.rollCd === 0 && (this.state === 'normal' || (this.state === 'attack' && this.hitDone) || (this.state === 'hurt' && this.stateTime > 0.12))) {
+      this.state = 'roll';
+      this.stateTime = 0;
+      this.iframes = Math.max(this.iframes, 0.28);
+      this.rollAngle = dx || dy ? Math.atan2(this.moveDir.y, this.moveDir.x) : this.aim;
+      sfx('swing');
+    }
+
+    if (this.state === 'roll') {
+      const speed = hero.rollSpeed * (this.run.boons.swift ? 1.15 : 1);
+      body.setVelocity(Math.cos(this.rollAngle) * speed, Math.sin(this.rollAngle) * speed);
+      if (Math.floor(this.stateTime / 0.04) !== Math.floor((this.stateTime - dt) / 0.04)) this.afterimage();
+      if (this.stateTime > 0.22) {
+        this.state = 'normal';
+        this.rollCd = 0.3;
+      }
+    } else if (this.state === 'hurt') {
+      body.setVelocity(body.velocity.x * 0.85, body.velocity.y * 0.85);
+      if (this.stateTime > 0.25) this.state = 'normal';
+    } else if (this.state === 'heal') {
+      body.setVelocity(0, 0);
+      if (this.stateTime > 0.5) this.finishHeal();
+    } else if (this.state === 'attack') {
+      body.setVelocity(body.velocity.x * 0.8, body.velocity.y * 0.8);
+      if (input.pressed('attack')) this.queued = true;
+      const dur = 0.3 / this.step.speed;
+      if (!this.hitDone && this.stateTime >= dur * 0.45) {
+        this.hitDone = true;
+        this.scene.playerHit(this, this.step);
+        body.setVelocity(Math.cos(this.aim) * 70, Math.sin(this.aim) * 70);
+      }
+      if (this.stateTime >= dur) {
+        this.combo++;
+        this.comboTimer = 0.45;
+        if (this.queued) this.startAttack();
+        else {
+          this.state = 'normal';
+          if (this.combo >= this.weapon().combo.length) this.combo = 0;
+        }
+      }
+    } else {
+      const speed = hero.speed * (this.run.boons.swift ? 1.12 : 1);
+      body.setVelocity(Phaser.Math.Linear(body.velocity.x, dx * speed, 0.35), Phaser.Math.Linear(body.velocity.y, dy * speed, 0.35));
+      if (input.pressed('attack')) this.startAttack();
+      else if (input.pressed('skill')) this.useSkill();
+      else if (input.pressed('heal')) this.startHeal();
+    }
+    if (this.state === 'attack' && this.hitDone && input.pressed('skill')) this.useSkill();
+    this.sync(dt);
+  }
+
+  afterimage() {
+    const ghost = this.scene.add.image(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame.name).setOrigin(0.5, 0.92).setFlipX(this.sprite.flipX).setTint(0x9fdcff).setAlpha(0.5).setDepth(this.sprite.depth - 0.01);
+    this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
+  }
+
+  sync(dt) {
+    const moving = Math.hypot(this.body.body.velocity.x, this.body.body.velocity.y) > 15;
+    this.walk += moving ? dt * 14 : 0;
+    const bob = moving && this.state === 'normal' ? Math.abs(Math.sin(this.walk)) * 1.5 : 0;
+    const x = Math.round(this.x);
+    const y = Math.round(this.feet);
+    this.sprite.setPosition(x, y - bob).setFlipX(this.facing < 0).setDepth(20 + y * 0.001);
+    this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1600 * (this.facing || 1) : 0);
+    this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+    this.shadow.setPosition(x, y);
+    // vũ khí quay quanh người theo hướng ngắm / đường chém
+    const w = this.weapon();
+    this.weaponSprite.setTexture(`icon-${w?.icon ?? 'sword'}`);
+    let angle = this.aim;
+    if (this.state === 'attack') {
+      const t = Math.min(1, this.stateTime / (0.3 / this.step.speed));
+      const dir = this.combo % 2 ? -1 : 1;
+      angle = this.aim + dir * (-1.3 + 2.6 * Phaser.Math.Easing.Cubic.Out(t));
+    }
+    this.weaponSprite.setPosition(x + Math.cos(angle) * 5, y - 6 + Math.sin(angle) * 5).setRotation(angle + Math.PI / 4).setDepth(20 + y * 0.001 + (Math.sin(angle) > 0 ? 0.0005 : -0.0005));
+    this.weaponSprite.setVisible(this.state !== 'roll' && this.state !== 'dead');
+  }
+
+  startAttack() {
+    const weapon = this.weapon();
+    if (!weapon) return;
+    this.step = weapon.combo[this.combo % weapon.combo.length];
+    this.state = 'attack';
+    this.stateTime = 0;
+    this.hitDone = false;
+    this.queued = false;
+    sfx(this.step.damage >= 25 ? 'heavy' : 'swing');
+  }
+  useSkill() {
+    const skill = project().skills[this.run.skill];
+    if (!skill || this.skillCd > 0) return;
+    this.skillCd = skill.cooldown * (this.run.boons.tactics ? 0.85 : 1);
+    this.scene.useSkill(this, skill);
+  }
+  startHeal() {
+    if (this.run.flasks <= 0 || this.run.hp >= this.run.maxHp) {
+      if (this.run.flasks <= 0) this.scene.toast('Hết bình máu');
+      return;
+    }
+    this.state = 'heal';
+    this.stateTime = 0;
+  }
+  finishHeal() {
+    this.state = 'normal';
+    this.run.flasks--;
+    const amount = Math.round(this.run.maxHp * 0.45);
+    this.run.hp = Math.min(this.run.maxHp, this.run.hp + amount);
+    this.rally = 0;
+    this.scene.fx.number(this.x, this.y - 16, amount, 'green');
+    this.scene.fx.burst('magic', this.x, this.y - 6, 16);
+    sfx('heal');
+  }
+  onDealDamage(amount) {
+    if (this.rally <= 0) return;
+    const heal = Math.min(this.rally, Math.max(1, Math.round(amount * 0.4)));
+    this.rally -= heal;
+    this.run.hp = Math.min(this.run.maxHp, this.run.hp + heal);
+  }
+  hurt(amount, fromX, { trap = false, fromY } = {}) {
+    if (this.state === 'dead' || this.iframes > 0 || (this.state === 'roll' && !trap)) return false;
+    const dmg = Math.round(amount);
+    this.run.hp -= dmg;
+    this.rally = Math.min(this.rally + Math.round(dmg * 0.75), this.run.maxHp);
+    this.rallyTimer = 2.5;
+    this.iframes = 0.85;
+    const a = Math.atan2(this.y - (fromY ?? this.y), this.x - fromX);
+    this.body.body.setVelocity(Math.cos(a) * 180, Math.sin(a) * 180);
+    this.scene.fx.number(this.x, this.y - 16, dmg, 'red');
+    this.scene.fx.burst('blood', this.x, this.y - 6, 10);
+    this.scene.fx.shake(0.01, 160);
+    this.scene.fx.hitstop(60);
+    this.sprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(80, () => this.sprite.clearTint());
+    sfx('hurt');
+    if (this.run.hp <= 0) {
+      this.run.hp = 0;
+      this.state = 'dead';
+      this.scene.tweens.add({ targets: this.sprite, alpha: 0.2, angle: 90, duration: 700 });
+      this.scene.time.delayedCall(1100, () => this.scene.onPlayerDead());
+      return true;
+    }
+    this.state = 'hurt';
+    this.stateTime = 0;
+    return true;
+  }
+  destroy() {
+    this.body.destroy();
+    this.sprite.destroy();
+    this.shadow.destroy();
+    this.weaponSprite.destroy();
+  }
+}
+
+// ---------------------------------------------------------------- quái vật
+class TdEnemy {
+  constructor(scene, id, x, y, scale = 1) {
+    const def = project().enemies[id];
+    this.scene = scene;
+    this.id = id;
+    this.def = def;
+    this.arch = def.archetype;
+    this.boss = this.arch === 'td-boss';
+    this.big = this.boss || this.arch === 'td-tank';
+    this.maxHp = Math.round(def.hp * scale);
+    this.hp = this.maxHp;
+    this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6));
+    this.speed = def.speed;
+    this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
+    this.body.body.setSize(this.boss ? 22 : this.big ? 14 : 10, this.boss ? 14 : 8).setAllowGravity(false);
+    this.shadow = scene.add.ellipse(x, y, this.boss ? 28 : this.big ? 18 : 12, this.boss ? 9 : 5, 0x000000, 0.35).setDepth(18);
+    this.sprite = scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setOrigin(0.5, 0.92).setScale(this.boss ? 2.2 : this.big ? 1.4 : 1);
+    this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;
+    this.restoreTint();
+    this.state = 'idle';
+    this.timer = Math.random();
+    this.cooldown = 0.5 + Math.random();
+    this.facing = 1;
+    this.dead = false;
+    this.stun = 0;
+    this.active = !this.boss;
+    this.cycle = 0;
+    this.wander = { x: 0, y: 0 };
+    this.t = Math.random() * 10;
+  }
+  get x() {
+    return this.body.body.center.x;
+  }
+  get y() {
+    return this.body.body.center.y;
+  }
+  get feet() {
+    return this.body.body.bottom;
+  }
+  rect() {
+    const b = this.body.body;
+    const h = this.boss ? 30 : this.big ? 18 : 12;
+    return new Phaser.Geom.Rectangle(b.x - 1, b.bottom - h, b.width + 2, h);
+  }
+  restoreTint() {
+    if (this.baseTint !== null) this.sprite.setTint(this.baseTint);
+    else this.sprite.clearTint();
+  }
+  flashWarn() {
+    if (Math.floor(this.scene.time.now / 70) % 2 === 0) this.sprite.setTint(0xff5a5a);
+    else this.restoreTint();
+  }
+  telegraph() {
+    this.scene.fx.warn({ x: this.x, y: this.feet }, this.boss ? 42 : this.big ? 26 : 20);
+    sfx('warn');
+  }
+  idleOffscreen() {
+    this.body.body.setVelocity(0, 0);
+  }
+  toward(p, speed) {
+    const a = Math.atan2(p.y - this.y, p.x - this.x);
+    this.body.body.setVelocity(Math.cos(a) * speed, Math.sin(a) * speed);
+    this.facing = Math.cos(a) < 0 ? -1 : 1;
+    return a;
+  }
+  touch() {
+    if (this.hitThisAttack) return;
+    const p = this.scene.player;
+    if (p && Phaser.Geom.Rectangle.Overlaps(this.rect(), p.rect()) && p.hurt(this.damage, this.x, { fromY: this.y })) this.hitThisAttack = true;
+  }
+  shoot(angle, speed = 140, damage = this.damage) {
+    this.scene.spawnProjectile({ key: 'fireball', anim: 'fireball-spin', x: this.x + Math.cos(angle) * 8, y: this.y - 6 + Math.sin(angle) * 8, angle, speed, owner: 'enemy', damage: Math.round(damage) });
+  }
+  set(state, time) {
+    this.state = state;
+    this.timer = time;
+    this.hitThisAttack = false;
+  }
+
+  update(dt, p) {
+    if (this.dead) return;
+    this.t += dt;
+    const body = this.body.body;
+    if (this.stun > 0) {
+      this.stun -= dt;
+      body.setVelocity(body.velocity.x * 0.85, body.velocity.y * 0.85);
+    } else if (this.active && p.state !== 'dead') {
+      this.cooldown -= dt;
+      this.timer -= dt;
+      const dist = Math.hypot(p.x - this.x, p.y - this.y);
+      const sees = dist < this.def.aggro && this.scene.lineClear(this.x, this.y - 4, p.x, p.y - 4);
+      BEHAVIOR[this.arch](this, dt, p, dist, sees);
+    }
+    const x = Math.round(this.x);
+    const y = Math.round(this.feet);
+    const hop = Math.hypot(body.velocity.x, body.velocity.y) > 10 ? Math.abs(Math.sin(this.t * 12)) * 1.5 : 0;
+    this.sprite.setPosition(x, y - hop).setFlipX(this.facing < 0).setDepth(20 + y * 0.001);
+    this.shadow.setPosition(x, y);
+  }
+
+  takeHit(amount, { fromX, fromY, knock = 100, stun = 0 } = {}) {
+    if (this.dead) return 0;
+    this.hp -= amount;
+    const a = Math.atan2(this.y - (fromY ?? this.scene.player?.y ?? this.y), this.x - fromX);
+    const weight = this.boss ? 0.08 : this.big ? 0.35 : 1;
+    this.body.body.setVelocity(Math.cos(a) * knock * weight, Math.sin(a) * knock * weight);
+    if (stun && !this.boss) this.stun = Math.max(this.stun, stun);
+    else if (!this.boss && this.state !== 'lunge' && this.state !== 'charge') this.stun = Math.max(this.stun, 0.12);
+    this.active = true;
+    this.sprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(70, () => !this.dead && this.restoreTint());
+    if (this.hp <= 0) this.die();
+    return amount;
+  }
+
+  die() {
+    this.dead = true;
+    this.body.destroy();
+    this.shadow.destroy();
+    this.scene.fx.burst('blood', this.x, this.y - 6, this.boss ? 40 : 12);
+    this.scene.fx.burst('embers', this.x, this.y - 6, this.boss ? 60 : 8);
+    sfx(this.boss ? 'roar' : 'die');
+    this.scene.tweens.add({ targets: this.sprite, alpha: 0, scale: this.sprite.scale * 1.5, duration: 240, onComplete: () => this.sprite.destroy() });
+    this.scene.onEnemyKilled(this);
+  }
+  destroy() {
+    if (!this.dead) {
+      this.body.destroy();
+      this.shadow.destroy();
+    }
+    this.sprite.destroy();
+  }
+}
+
+function wanderAround(e, dt) {
+  if (e.timer <= 0) {
+    const a = Math.random() * TAU;
+    e.wander = Math.random() < 0.4 ? { x: 0, y: 0 } : { x: Math.cos(a), y: Math.sin(a) };
+    e.timer = 0.8 + Math.random() * 1.5;
+  }
+  e.body.body.setVelocity(e.wander.x * e.speed * 0.4, e.wander.y * e.speed * 0.4);
+  if (e.wander.x) e.facing = e.wander.x < 0 ? -1 : 1;
+}
+
+const BEHAVIOR = {
+  'td-chaser'(e, dt, p, dist, sees) {
+    const body = e.body.body;
+    if (e.state === 'windup') {
+      body.setVelocity(0, 0);
+      e.flashWarn();
+      if (e.timer <= 0) {
+        e.restoreTint();
+        e.set('lunge', 0.24);
+        e.lungeAngle = Math.atan2(p.y - e.y, p.x - e.x);
+        sfx('swing');
+      }
+      return;
+    }
+    if (e.state === 'lunge') {
+      const s = Math.max(210, e.speed * 2.8);
+      body.setVelocity(Math.cos(e.lungeAngle) * s, Math.sin(e.lungeAngle) * s);
+      e.touch();
+      if (e.timer <= 0) {
+        e.set('recover', 0.5);
+        e.cooldown = 0.6 + Math.random() * 0.6;
+      }
+      return;
+    }
+    if (e.state === 'recover') {
+      body.setVelocity(body.velocity.x * 0.85, body.velocity.y * 0.85);
+      if (e.timer <= 0) e.set('idle', 0);
+      return;
+    }
+    if (sees) {
+      if (dist < 34 && e.cooldown <= 0) {
+        e.set('windup', 0.35);
+        e.telegraph();
+      } else e.toward(p, e.speed);
+    } else wanderAround(e, dt);
+  },
+  'td-shooter'(e, dt, p, dist, sees) {
+    const body = e.body.body;
+    if (e.state === 'windup') {
+      body.setVelocity(0, 0);
+      e.flashWarn();
+      if (e.timer <= 0) {
+        e.restoreTint();
+        const a = Math.atan2(p.y - e.y, p.x - e.x);
+        for (const spread of [-0.18, 0, 0.18]) e.shoot(a + spread, 135);
+        sfx('magic');
+        e.set('idle', 0.3);
+        e.cooldown = 1.5 + Math.random() * 0.8;
+      }
+      return;
+    }
+    if (!sees) return wanderAround(e, dt);
+    const a = Math.atan2(p.y - e.y, p.x - e.x);
+    e.facing = Math.cos(a) < 0 ? -1 : 1;
+    const strafe = Math.sin(e.t * 1.3) > 0 ? 1 : -1;
+    if (dist < 80) body.setVelocity(-Math.cos(a) * e.speed, -Math.sin(a) * e.speed);
+    else if (dist > 150) body.setVelocity(Math.cos(a) * e.speed, Math.sin(a) * e.speed);
+    else body.setVelocity(-Math.sin(a) * e.speed * 0.6 * strafe, Math.cos(a) * e.speed * 0.6 * strafe);
+    if (e.cooldown <= 0) {
+      e.set('windup', 0.5);
+      e.telegraph();
+    }
+  },
+  'td-tank'(e, dt, p, dist, sees) {
+    const body = e.body.body;
+    if (e.state === 'windup') {
+      body.setVelocity(0, 0);
+      e.flashWarn();
+      e.sprite.setScale(1.4 + (0.6 - e.timer) * 0.3);
+      if (e.timer <= 0) {
+        e.restoreTint();
+        e.sprite.setScale(1.4);
+        e.scene.fx.shake(0.012, 200);
+        e.scene.fx.burst('dust', e.x, e.feet, 20);
+        sfx('heavy');
+        if (dist < 36) p.hurt(e.damage, e.x, { fromY: e.y });
+        for (let i = 0; i < 8; i++) e.shoot((i / 8) * TAU + e.t, 105, e.damage * 0.6);
+        e.set('recover', 0.9);
+        e.cooldown = 1.6 + Math.random();
+      }
+      return;
+    }
+    if (e.state === 'recover') {
+      body.setVelocity(0, 0);
+      if (e.timer <= 0) e.set('idle', 0);
+      return;
+    }
+    if (sees) {
+      if (dist < 44 && e.cooldown <= 0) {
+        e.set('windup', 0.6);
+        e.telegraph();
+      } else e.toward(p, e.speed);
+    } else wanderAround(e, dt);
+  },
+  'td-boss'(e, dt, p, dist) {
+    const body = e.body.body;
+    const phase2 = e.hp < e.maxHp * 0.5;
+    const quick = phase2 ? 0.7 : 1;
+    switch (e.state) {
+      case 'idle':
+        e.toward(p, e.speed * 0.6);
+        if (e.timer <= 0) {
+          e.cycle++;
+          const roll = Math.random();
+          e.next = e.cycle % 4 === 0 ? 'summon' : dist > 120 && roll < 0.5 ? 'charge' : roll < 0.6 ? 'spiral' : 'charge';
+          e.set('windup', 0.6 * quick);
+          e.telegraph();
+        }
+        return;
+      case 'windup':
+        body.setVelocity(0, 0);
+        e.flashWarn();
+        if (e.timer <= 0) {
+          e.restoreTint();
+          if (e.next === 'charge') {
+            e.chargeAngle = Math.atan2(p.y - e.y, p.x - e.x);
+            e.set('charge', 0.6);
+            sfx('heavy');
+          } else if (e.next === 'summon') {
+            e.scene.summonMinions(e, phase2 ? 3 : 2);
+            e.set('recover', 0.8);
+          } else {
+            e.set('spiral', phase2 ? 1.8 : 1.3);
+            e.spin = 0;
+            e.shotTimer = 0;
+          }
+        }
+        return;
+      case 'spiral':
+        body.setVelocity(0, 0);
+        e.shotTimer -= dt;
+        if (e.shotTimer <= 0) {
+          e.shotTimer = 0.16;
+          const arms = phase2 ? 6 : 4;
+          for (let i = 0; i < arms; i++) e.shoot(e.spin + (i / arms) * TAU, 115, e.damage * 0.7);
+          e.spin += 0.28;
+          sfx('shoot');
+        }
+        if (e.timer <= 0) e.set('recover', 0.7 * quick);
+        return;
+      case 'charge':
+        body.setVelocity(Math.cos(e.chargeAngle) * 300, Math.sin(e.chargeAngle) * 300);
+        e.touch();
+        e.scene.fx.burst('embers', e.x, e.y - 8, 2);
+        if (e.timer <= 0 || body.blocked.left || body.blocked.right || body.blocked.up || body.blocked.down) {
+          if (body.blocked.left || body.blocked.right || body.blocked.up || body.blocked.down) e.scene.fx.shake(0.012, 180);
+          e.set('recover', 0.7 * quick);
+        }
+        return;
+      case 'recover':
+        body.setVelocity(body.velocity.x * 0.85, body.velocity.y * 0.85);
+        if (e.timer <= 0) e.set('idle', (0.6 + Math.random() * 0.6) * quick);
+        return;
+      default:
+        e.set('idle', 1);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- màn chơi
+export class TopdownScene extends GameScene {
+  create() {
+    this.physics.world.gravity.y = 0;
+    this.topdown = true;
+    super.create();
+  }
+
+  addPickup(type, x, y, options = {}) {
+    super.addPickup(type, x, y, { ...options, floating: true, vx: (options.vx ?? 0) * 0.8, vy: (options.vy ?? 0) * 0.5 });
+  }
+
+  buildLevel(index, { attract = false } = {}) {
+    this.clearLevel();
+    const biome = project().biomes[index];
+    const seed = attract ? Math.floor(Math.random() * 1e9) : this.run.seed + index * 1013;
+    const level = generateDungeon(index, seed);
+    this.level = level;
+    this.levelRng = makeRng(seed + 7);
+    const rng = this.levelRng;
+    const { grid, width: W, height: H } = level;
+    const floorAt = (x, y) => grid[y]?.[x] === '.';
+    const floor = [];
+    const walls = [];
+    const decor = [];
+    for (let y = 0; y < H; y++) {
+      const f = [];
+      const w = [];
+      const d = [];
+      for (let x = 0; x < W; x++) {
+        if (grid[y][x] === '.') {
+          f.push(rng.pick(FLOORS));
+          w.push(-1);
+          d.push(floorAt(x, y - 1) || !rng.chance(0.05) ? -1 : rng.pick(DECOR));
+        } else {
+          f.push(-1);
+          w.push(floorAt(x, y + 1) ? rng.pick(WALL_FACE) : WALL_TOP);
+          d.push(floorAt(x, y + 1) && rng.chance(0.06) ? 29 : -1);
+        }
+      }
+      floor.push(f);
+      walls.push(w);
+      decor.push(d);
+    }
+    const map = this.make.tilemap({ width: W, height: H, tileWidth: 16, tileHeight: 16 });
+    const tileset = map.addTilesetImage('td', `tdtiles-${index}`, 16, 16, 0, 0);
+    map.createBlankLayer('floor', tileset).setDepth(0).putTilesAt(floor, 0, 0);
+    const wallLayer = map.createBlankLayer('walls', tileset).setDepth(5);
+    wallLayer.putTilesAt(walls, 0, 0);
+    wallLayer.forEachTile((t) => {
+      if (t.index === WALL_TOP) t.tint = 0x2a2236;
+    });
+    wallLayer.setCollisionByExclusion([-1]);
+    map.createBlankLayer('decor', tileset).setDepth(6).putTilesAt(decor, 0, 0);
+    this.map = map;
+    this.ground = wallLayer;
+    this.physics.world.setBounds(0, 0, W * 16, H * 16);
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, W * 16, H * 16);
+    cam.setBackgroundColor(biome.sky ?? '#000000');
+    this.crates = this.physics.add.staticGroup();
+    this.seen = new Set();
+    this.lastCell = null;
+
+    const tilesKey = `tdtiles-${index}`;
+    const px = (c) => c * 16 + 8;
+    const freeCell = (room) => {
+      for (let tries = 0; tries < 20; tries++) {
+        const x = rng.int(room.x1, room.x2);
+        const y = rng.int(room.y1 + 1, room.y2);
+        if (floorAt(x, y)) return { x, y };
+      }
+      return { x: room.cx, y: room.cy };
+    };
+    const { start, exit } = level;
+
+    // lối ra / trùm
+    const bossId = biome.boss && project().enemies[biome.boss] ? biome.boss : null;
+    const door = this.add.image(px(exit.cx), px(exit.cy), tilesKey, DOOR_TILE).setDepth(7);
+    const glow = this.add.image(door.x, door.y, 'glow').setScale(3).setAlpha(0.3).setTint(0xffbf5a).setBlendMode('ADD').setDepth(6);
+    this.objects.push(door, glow);
+    this.door = { sprite: door, locked: Boolean(bossId) };
+    const doorRef = this.door;
+    this.interactables.push({
+      x: door.x,
+      y: door.y,
+      get label() {
+        return doorRef.locked ? 'Cửa bị khoá - hạ trùm trước' : 'Xuống tầng tiếp theo';
+      },
+      use: () => (doorRef.locked ? this.toast('Cửa bị khoá. Hạ trùm để mở.') : this.completeBiome()),
+    });
+    if (!doorRef.locked) door.setTint(0xffe0a0);
+
+    // đài phun nước ở phòng đầu: lời dặn
+    const fountain = this.add.image(px(start.cx), px(start.y1) - 2, tilesKey, FOUNTAIN).setDepth(7);
+    this.objects.push(fountain);
+    this.interactables.push({ x: fountain.x, y: fountain.y + 8, label: 'Đọc lời dặn', use: () => this.toast('Chuột để ngắm, J/chuột trái chém, K/chuột phải bắn, Space/L lướt né. Tro chỉ giữ lại khi xuống tầng.') });
+
+    if (!attract) this.player = new TdPlayer(this, px(start.cx), px(start.cy));
+
+    // quái vật theo trọng số của vùng đất
+    const weights = Object.fromEntries(Object.entries(biome.enemies).filter(([id, w]) => w > 0 && project().enemies[id] && project().enemies[id].archetype !== 'td-boss'));
+    let altarRoom = null;
+    level.rooms.forEach((room, i) => {
+      if (room === start) return;
+      const area = (room.x2 - room.x1 + 1) * (room.y2 - room.y1 + 1);
+      if (room === exit && bossId) {
+        const boss = new TdEnemy(this, bossId, px(room.cx), px(room.cy) - 16, biome.scale);
+        boss.room = room;
+        this.boss = boss;
+        this.enemies.push(boss);
+        return;
+      }
+      const count = Object.keys(weights).length ? Math.max(1, Math.round(area * biome.density * 0.07)) : 0;
+      for (let n = 0; n < count; n++) {
+        const c = freeCell(room);
+        this.enemies.push(new TdEnemy(this, rng.weighted(weights), px(c.x), px(c.y), biome.scale));
+      }
+      if (rng.chance(0.3) && room !== exit) {
+        const c = freeCell(room);
+        this.addChest(px(c.x), px(c.y), tilesKey);
+      }
+      for (let n = rng.int(0, 2); n > 0; n--) {
+        const c = freeCell(room);
+        const barrel = this.crates.create(px(c.x), px(c.y), tilesKey, BARREL).setDepth(8);
+        barrel.refreshBody();
+      }
+      if (!altarRoom && room !== exit && i > 1) altarRoom = room;
+    });
+    if (altarRoom) this.spawnItem(px(altarRoom.cx), px(altarRoom.cy));
+
+    if (attract) {
+      cam.centerOn(px(start.cx), px(start.cy));
+      this.tweens.add({ targets: cam, scrollX: Math.max(0, W * 16 - 480), scrollY: Math.max(0, H * 16 - 270), duration: 60000, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      for (const e of this.enemies) e.active = false;
+      return;
+    }
+    this.colliders.push(this.physics.add.collider(this.player.body, wallLayer));
+    this.colliders.push(this.physics.add.collider(this.player.body, this.crates));
+    for (const e of this.enemies) {
+      this.colliders.push(this.physics.add.collider(e.body, wallLayer));
+      this.colliders.push(this.physics.add.collider(e.body, this.crates));
+    }
+    cam.startFollow(this.player.body, true, 0.15, 0.15);
+    cam.setDeadzone(24, 18);
+    cam.setFollowOffset(0, 0);
+    playMusic(biome.music);
+    this.emit('biome', { index, name: biome.name, total: project().biomes.length });
+    this.updateRoom(true);
+  }
+
+  addChest(x, y, tilesKey) {
+    const sprite = this.add.image(x, y, tilesKey, CHEST_CLOSED).setDepth(7);
+    this.objects.push(sprite);
+    const item = { x, y, label: 'Mở rương', opened: false };
+    item.use = () => {
+      if (item.opened) return;
+      item.opened = true;
+      sprite.setFrame(CHEST_OPEN);
+      sfx('chest');
+      this.fx.burst('sparks', x, y - 6, 16);
+      this.dropGold(x, y - 4, this.levelRng.int(12, 30));
+      this.dropAsh(x, y - 4, this.levelRng.int(1, 3));
+      if (this.levelRng.chance(0.35)) this.spawnItem(x + 18, y + 4);
+      this.interactables = this.interactables.filter((i) => i !== item);
+    };
+    this.interactables.push(item);
+  }
+
+  /** Chém theo hình quạt trước hướng ngắm. */
+  playerHit(player, step) {
+    const reach = step.range + 8;
+    const mul = this.damageMul();
+    const arc = this.add.graphics().setDepth(40);
+    arc.lineStyle(2, 0xffffff, 0.9);
+    arc.beginPath();
+    arc.arc(player.x, player.y - 6, reach * 0.8, player.aim - 1.1, player.aim + 1.1);
+    arc.strokePath();
+    this.tweens.add({ targets: arc, alpha: 0, duration: 160, onComplete: () => arc.destroy() });
+    let hits = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      const size = enemy.boss ? 14 : enemy.big ? 8 : 4;
+      if (dist > reach + size || (dist > 10 && angleDiff(Math.atan2(dy, dx), player.aim) > 1.15)) continue;
+      const crit = Boolean(step.backstab) && Math.sign(player.x - enemy.x) !== enemy.facing;
+      const dmg = Math.round(step.damage * mul * (crit ? step.backstab : 1) * (0.92 + Math.random() * 0.16));
+      const applied = enemy.takeHit(dmg, { fromX: player.x, fromY: player.y, knock: step.knock * 1.2, stun: step.stun ?? 0 });
+      this.fx.number(enemy.x, enemy.y - 14, applied, crit ? 'gold' : 'white');
+      this.fx.burst('sparks', enemy.x, enemy.y - 6, crit ? 14 : 7);
+      player.onDealDamage(applied);
+      hits++;
+    }
+    for (const crate of [...this.crates.getChildren()]) {
+      if (Math.hypot(crate.x - player.x, crate.y - player.y) < reach + 6) this.breakCrate(crate);
+    }
+    if (hits) {
+      sfx(step.damage >= 25 ? 'crit' : 'hit');
+      this.fx.hitstop(step.damage >= 25 ? 80 : 45);
+      this.fx.shake(step.shake ?? 0.004, step.shake ? 200 : 90);
+    }
+  }
+
+  useSkill(player, skill) {
+    const dmg = Math.round(skill.damage * this.skillMul());
+    const a = player.aim;
+    const x = player.x + Math.cos(a) * 8;
+    const y = player.y - 6 + Math.sin(a) * 8;
+    if (skill.kind === 'knives') {
+      for (const spread of [-0.16, 0, 0.16]) this.spawnProjectile({ key: 'knife', x, y, angle: a + spread, speed: 330, owner: 'player', damage: dmg });
+      sfx('arrow');
+    } else if (skill.kind === 'bomb') {
+      this.spawnProjectile({ key: 'bomb', x, y, angle: a, speed: 190, owner: 'player', damage: dmg, bomb: true, life: 0.9 });
+      sfx('swing');
+    } else {
+      this.spawnProjectile({ key: 'arrow', x, y, angle: a, speed: 360, owner: 'player', damage: dmg });
+      sfx('arrow');
+    }
+  }
+
+  summonMinions(boss, count) {
+    const id = Object.keys(project().enemies).find((k) => project().enemies[k].archetype === 'td-chaser');
+    if (!id) return;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU;
+      const m = new TdEnemy(this, id, boss.x + Math.cos(a) * 30, boss.y + Math.sin(a) * 30, 1);
+      m.active = true;
+      this.colliders.push(this.physics.add.collider(m.body, this.ground));
+      this.enemies.push(m);
+      this.fx.burst('embers', m.x, m.y, 10);
+    }
+  }
+
+  /** Bản đồ nhỏ: lưới thô 6×6 ô, hiện phần đã khám phá. */
+  updateRoom(force = false) {
+    const p = this.player;
+    const S = 6;
+    const cx = Math.floor(p.x / 16 / S);
+    const cy = Math.floor(p.y / 16 / S);
+    const key = `${cx},${cy}`;
+    if (key === this.lastCell && !force) return;
+    this.lastCell = key;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.seen.add(`${cx + dx},${cy + dy}`);
+    const { grid, width: W, height: H, start, exit } = this.level;
+    const cols = Math.ceil(W / S);
+    const rows = Math.ceil(H / S);
+    const rooms = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!this.seen.has(`${c},${r}`)) continue;
+        let hasFloor = false;
+        for (let y = r * S; y < Math.min(H, r * S + S) && !hasFloor; y++) for (let x = c * S; x < Math.min(W, c * S + S); x++) if (grid[y][x] === '.') hasFloor = true;
+        if (!hasFloor) continue;
+        const kind = Math.floor(exit.cx / S) === c && Math.floor(exit.cy / S) === r ? (this.boss ? 'boss' : 'exit') : Math.floor(start.cx / S) === c && Math.floor(start.cy / S) === r ? 'start' : 'combat';
+        rooms.push({ c, r, kind, conn: {}, seen: true, here: c === cx && r === cy });
+      }
+    }
+    this.emit('minimap', { cols, rows, rooms });
+    const room = exit;
+    if (this.boss && !this.boss.active && !this.boss.dead && p.x / 16 >= room.x1 - 1 && p.x / 16 <= room.x2 + 1 && p.y / 16 >= room.y1 - 1 && p.y / 16 <= room.y2 + 1) {
+      this.boss.active = true;
+      sfx('roar');
+      this.fx.shake(0.01, 500);
+      this.toast(`${this.boss.def.name} thức giấc!`);
+    }
+  }
+
+  update(time, delta) {
+    super.update(time, delta);
+    // khi trùm chết thì cửa sáng lên
+    if (this.door && !this.door.locked && !this.door.lit) {
+      this.door.lit = true;
+      this.door.sprite.setTint(0xffe0a0);
+    }
+    if (this.player && this.mode === 'playing') this.updateRoom();
+  }
+}

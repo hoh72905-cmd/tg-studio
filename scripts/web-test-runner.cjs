@@ -1,0 +1,299 @@
+// Chạy trong Electron (xem web-test.mjs): mở website, chơi thử, kiểm tra, chụp màn hình.
+const { app, BrowserWindow } = require('electron');
+const http = require('node:http');
+const { unzipSync } = require('fflate');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const BASE = process.env.TG_WEB_URL;
+const OUT = process.env.TG_WEB_OUT;
+const results = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function check(name, ok, detail = '') {
+  results.push(Boolean(ok));
+  console.log(`${ok ? '  ✓' : '  ✕'} ${name}${detail && !ok ? ` - ${detail}` : ''}`);
+}
+async function waitFor(fn, ms, label) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (err) {
+      last = err;
+    }
+    await sleep(120);
+  }
+  throw new Error(`Hết thời gian chờ ${label} (${last})`);
+}
+
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({ width: 1280, height: 760, show: false, webPreferences: { offscreen: true } });
+  const errors = [];
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'error') errors.push(e.message);
+  });
+  const js = async (code) => {
+    const out = await win.webContents.executeJavaScript(`(async () => { try { return { v: await (${code}) }; } catch (e) { return { e: String(e && e.stack || e) }; } })()`, true);
+    if ('e' in out) throw new Error(out.e);
+    return out.v;
+  };
+  const shot = async (name) => fs.writeFileSync(path.join(OUT, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+  const key = (code, type) => js(`window.dispatchEvent(new KeyboardEvent('${type}', { code: '${code}', bubbles: true })), true`);
+  const hold = async (code, ms) => {
+    await key(code, 'keydown');
+    await sleep(ms);
+    await key(code, 'keyup');
+  };
+  const tap = (code) => hold(code, 60);
+  const scene = `TG_GAME.scene.getScene('game')`;
+  const mouse = (type, x, y, button = 'left') => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button, clickCount: 1 });
+  const rectOf = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  const clickCell = async (cx, cy, button = 'left') => {
+    const r = await rectOf('.room-canvas');
+    const x = r.x + ((cx + 0.5) / 24) * r.w;
+    const y = r.y + ((cy + 0.5) / 14) * r.h;
+    mouse('mouseMove', x, y, button);
+    mouse('mouseDown', x, y, button);
+    await sleep(30);
+    mouse('mouseUp', x, y, button);
+    await sleep(80);
+  };
+  const frameOf = (part) => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes(part));
+  const downloads = [];
+  win.webContents.session.on('will-download', (_e, item) => {
+    const target = path.join(OUT, item.getFilename());
+    item.setSavePath(target);
+    item.once('done', (_ev, state) => downloads.push({ target, state }));
+  });
+  let code = 1;
+  try {
+    // ================= Trình biên tập (index.html) =================
+    await win.loadURL(BASE);
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 8 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
+    await shot('00-editor-project');
+    await js(`TG_EDITOR.show('rooms'), true`);
+    await waitFor(() => js(`!!document.querySelector('.room-canvas')`), 5000, 'trình vẽ phòng');
+    await sleep(500);
+    await js(`document.querySelector('[data-brush="#"]').click(), true`);
+    await clickCell(5, 5);
+    check('Vẽ tường bằng chuột', await js(`TG_EDITOR.store.project.rooms[0].grid[5][5] === '#'`));
+    await clickCell(5, 5, 'right');
+    check('Chuột phải: xoá ô', await js(`TG_EDITOR.store.project.rooms[0].grid[5][5] === '.'`));
+    await js(`document.querySelector('[data-brush="e"]').click(), true`);
+    await clickCell(3, 11);
+    check('Đặt chỗ kẻ địch', await js(`TG_EDITOR.store.project.rooms[0].grid[11][3] === 'e'`));
+    await sleep(700);
+    check('Tự lưu dự án vào trình duyệt', await js(`(() => { const id = TG_EDITOR.store.project.id; const saved = JSON.parse(localStorage.getItem('tg-web.project.' + id)); return saved.rooms[0].grid[11][3] === 'e'; })()`));
+    await shot('00b-editor-rooms');
+    await js(`TG_EDITOR.show('biomes'), true`);
+    await sleep(300);
+    await js(`(() => { const i = document.querySelector('.pane-biomes .card input[type=text]'); i.value = 'Hầm Thử Nghiệm'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    check('Đổi tên vùng đất', await js(`TG_EDITOR.store.project.biomes[0].name === 'Hầm Thử Nghiệm'`));
+    await shot('00c-editor-biomes');
+    await js(`TG_EDITOR.show('enemies'), true`);
+    await sleep(300);
+    const nEnemies = await js(`Object.keys(TG_EDITOR.store.project.enemies).length`);
+    await js(`document.querySelector('.pane-enemies .btn.add').click(), true`);
+    check('Thêm kẻ địch mới', await js(`Object.keys(TG_EDITOR.store.project.enemies).length === ${nEnemies + 1}`));
+    await shot('00d-editor-enemies');
+    await js(`TG_EDITOR.show('weapons'), true`);
+    await sleep(300);
+    await shot('00e-editor-weapons');
+    // chơi thử trong trình biên tập
+    await js(`TG_EDITOR.show('play'), true`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game') && TG_GAME.scene.getScene('game').mode === 'playing')`), 20000, 'chơi thử trong trình biên tập');
+    check('Chơi thử: game chạy với dữ liệu của dự án', (await frameOf('play.html?embed').executeJavaScript(`document.title`)) === (await js(`TG_EDITOR.store.project.name`)));
+    check('Chơi thử: vùng 1 mang tên vừa đổi', (await frameOf('play.html?embed').executeJavaScript(`document.querySelector('.tt-biome').textContent`)).includes('Hầm Thử Nghiệm'));
+    await sleep(800);
+    await shot('00f-editor-play');
+    // chơi thử một phòng
+    await js(`TG_EDITOR.show('rooms'), true`);
+    await sleep(200);
+    await js(`[...document.querySelectorAll('.pane-rooms .btn')].find((b) => b.textContent.includes('Chơi thử phòng')).click(), true`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game').mode === 'playing')`), 20000, 'chơi thử phòng');
+    check('Chơi thử riêng một phòng (màn rút gọn)', (await frameOf('play.html?embed').executeJavaScript(`TG_GAME.scene.getScene('game').level.cols`)) === 3 && (await js(`!!document.querySelector('.pane-play .banner')`)));
+    // ================= Thể loại nhìn từ trên (hầm ngục rot.js) =================
+    const platformerId = await js(`TG_EDITOR.store.project.id`);
+    await js(`(() => { window.prompt = () => 'Hầm Ngục Thử'; const s = document.querySelector('#project-select'); s.value = '__new:topdown'; s.dispatchEvent(new Event('change')); })()`);
+    await waitFor(() => js(`TG_EDITOR.store.project.genre === 'topdown' && TG_EDITOR.store.project.name === 'Hầm Ngục Thử'`), 5000, 'dự án nhìn từ trên');
+    check('Tạo dự án thể loại nhìn từ trên', true);
+    await js(`TG_EDITOR.show('project'), true`);
+    await sleep(300);
+    await js(`[...document.querySelectorAll('.tile-picker .pick')].find((b) => b.title === 'Pháp sư').click(), true`);
+    check('Chọn hình nhân vật từ bộ Kenney', await js(`TG_EDITOR.store.project.hero.sprite === 84`));
+    await shot('00h-td-hero');
+    await js(`TG_EDITOR.show('enemies'), true`);
+    await sleep(300);
+    await shot('00i-td-enemies');
+    await js(`TG_EDITOR.show('play'), true`);
+    const td = () => frameOf('play.html?embed');
+    const tds = `TG_GAME.scene.getScene('game')`;
+    await waitFor(() => td() && td().executeJavaScript(`!!(window.TG_GAME && ${tds} && ${tds}.mode === 'playing' && ${tds}.player)`), 20000, 'game nhìn từ trên chạy');
+    const tdj = (code) => td().executeJavaScript(code);
+    check('Hầm ngục tạo bằng rot.js, có quái và cửa ra', await tdj(`${tds}.topdown && ${tds}.level.rooms.length >= 4 && ${tds}.enemies.length > 2 && !!${tds}.door`));
+    await tdj(`${tds}.enemies.forEach((e) => (e.active = false)), true`);
+    const tkey = (code, type) => tdj(`window.dispatchEvent(new KeyboardEvent('${type}', { code: '${code}', bubbles: true })), true`);
+    const p0 = await tdj(`({ x: ${tds}.player.x, y: ${tds}.player.y })`);
+    await tkey('KeyS', 'keydown');
+    await tkey('KeyD', 'keydown');
+    await sleep(450);
+    await tkey('KeyS', 'keyup');
+    await tkey('KeyD', 'keyup');
+    const p1 = await tdj(`({ x: ${tds}.player.x, y: ${tds}.player.y })`);
+    check('Đi chéo 8 hướng (S + D)', (p1.x - p0.x > 8 || p1.y - p0.y > 8), JSON.stringify([p0, p1]));
+    const tdBefore = await tdj(`(() => { const s = ${tds}; const e = s.enemies.find((x) => !x.dead && !x.boss); e.body.body.reset(s.player.x + 14, s.player.y); s.player.aim = 0; s.player.lastMouse = -Infinity; window.__t = e; return e.hp; })()`);
+    await tkey('KeyJ', 'keydown');
+    await sleep(60);
+    await tkey('KeyJ', 'keyup');
+    await sleep(500);
+    const tdDiag = await tdj(`(() => { const s = ${tds}, e = window.__t, p = s.player; return { hp: e.hp, dx: Math.round(e.x - p.x), dy: Math.round(e.y - p.y), aim: p.aim, state: p.state, dead: e.dead, mode: s.mode, lastDev: s.player.lastMouse }; })()`);
+    check('Chém trúng quái theo hướng ngắm', tdDiag.hp < tdBefore, JSON.stringify(tdDiag));
+    await tkey('Space', 'keydown');
+    await sleep(40);
+    const rolled = await tdj(`${tds}.player.state === 'roll'`);
+    await tkey('Space', 'keyup');
+    check('Space: lướt né', rolled);
+    await sleep(400);
+    await tdj(`(() => { const s = ${tds}; const orig = s.spawnProjectile; s.__shots = 0; s.spawnProjectile = function (o) { if (o.owner === 'player') this.__shots++; return orig.call(this, o); }; return true; })()`);
+    await tkey('KeyK', 'keydown');
+    await sleep(40);
+    await tkey('KeyK', 'keyup');
+    await sleep(40);
+    check('K: bắn tên', await tdj(`${tds}.__shots > 0`));
+    await sleep(300);
+    await shot('00j-td-play');
+    await tdj(`(() => { const s = ${tds}; s.run.biome = 1; s.continueRun(null); })()`);
+    await sleep(1200);
+    check('Tầng cuối có trùm Quỷ Đỏ', await tdj(`!!${tds}.boss && ${tds}.boss.def.name === 'Quỷ Đỏ'`));
+    await tdj(`(() => { const s = ${tds}; const r = s.level.exit; s.player.body.body.reset(r.cx * 16 + 8, r.cy * 16 + 24); })()`);
+    await sleep(1500);
+    check('Trùm thức dậy khi vào phòng', await tdj(`${tds}.boss.active`));
+    await shot('00k-td-boss');
+    await js(`TG_EDITOR.store.open(${JSON.stringify(platformerId)}), true`);
+    await sleep(300);
+
+    // xuất game
+    await js(`TG_EDITOR.show('export'), true`);
+    await sleep(200);
+    await js(`document.querySelector('#export-zip').click(), true`);
+    const dl = await waitFor(() => downloads.find((d) => d.target.endsWith('.zip')), 20000, 'tải file zip');
+    check('Xuất game: tải về file .zip', dl.state === 'completed');
+    const zip = unzipSync(fs.readFileSync(dl.target));
+    const names = Object.keys(zip);
+    check('File zip có đủ trang, engine, hình, dữ liệu', ['index.html', 'game.json', 'runtime/main.js', 'runtime/game.js', 'vendor/phaser.min.js', 'assets/knight/run.png', 'assets/tiles/dungeon.png', 'README.txt'].every((n) => names.includes(n)), names.join(','));
+    const exportedProject = JSON.parse(Buffer.from(zip['game.json']).toString());
+    check('game.json chứa thay đổi của dự án', exportedProject.biomes[0].name === 'Hầm Thử Nghiệm' && exportedProject.rooms[0].grid[11][3] === 'e');
+    // chạy thử chính bản xuất trên một máy chủ web riêng
+    const exportDir = path.join(OUT, 'exported');
+    for (const [name, data] of Object.entries(zip)) {
+      fs.mkdirSync(path.dirname(path.join(exportDir, name)), { recursive: true });
+      fs.writeFileSync(path.join(exportDir, name), Buffer.from(data));
+    }
+    const exportServer = http.createServer((req, res) => {
+      let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (p.endsWith('/')) p += 'index.html';
+      fs.readFile(path.join(exportDir, p), (err, data) => {
+        if (err) return res.writeHead(404).end();
+        res.writeHead(200, { 'Content-Type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : p.endsWith('.html') ? 'text/html; charset=utf-8' : p.endsWith('.json') ? 'application/json' : 'image/png' }).end(data);
+      });
+    });
+    await new Promise((r) => exportServer.listen(0, '127.0.0.1', r));
+    await win.loadURL(`http://127.0.0.1:${exportServer.address().port}/`);
+    await waitFor(() => js(`!!document.querySelector('.tt-title h1')`), 20000, 'bản xuất chạy');
+    check('Bản xuất chạy độc lập, đúng tên game', (await js(`document.querySelector('.tt-title h1').textContent`)) === exportedProject.name);
+    await shot('00g-exported');
+    exportServer.close();
+
+    // ================= Game (play.html) =================
+    await win.loadURL(`${BASE}play.html`);
+    await waitFor(() => js(`!!document.querySelector('.tt-title')`), 20000, 'menu chính');
+    check('Game tải xong, hiện menu chính', true);
+    await sleep(800);
+    await shot('01-game-title');
+    await js(`[...document.querySelectorAll('.tt-btn')].find((b) => b.textContent.includes('Bắt đầu')).click()`);
+    await waitFor(() => js(`${scene}.mode === 'playing' && !!${scene}.player`), 10000, 'vào game');
+    await sleep(1200);
+    check('Bắt đầu lượt chơi', true);
+    const enemies = await js(`${scene}.enemies.length`);
+    check('Màn chơi có kẻ địch', enemies > 3, String(enemies));
+    // kiểm tra phím: tạm cho kẻ địch đứng yên để không bị đánh giữa chừng
+    await js(`${scene}.enemies.forEach((e) => { e.active = false; e.body.body && e.body.body.setVelocity(0, 0); }), true`);
+    const x0 = await js(`${scene}.player.x`);
+    await hold('KeyD', 600);
+    const x1 = await js(`${scene}.player.x`);
+    check('Bấm D: nhân vật chạy sang phải', x1 > x0 + 40, `${x0} -> ${x1}`);
+    const y0 = await js(`${scene}.player.y`);
+    await key('Space', 'keydown');
+    await sleep(180);
+    const y1 = await js(`${scene}.player.y`);
+    await key('Space', 'keyup');
+    check('Bấm Space: nhân vật nhảy', y1 < y0 - 15, `${y0} -> ${y1}`);
+    await sleep(700);
+    await tap('KeyJ');
+    await sleep(80);
+    check('Bấm J: nhân vật chém', await js(`${scene}.player.state === 'attack'`));
+    await sleep(600);
+    await tap('KeyL');
+    await sleep(60);
+    check('Bấm L: nhân vật lăn né', await js(`${scene}.player.state === 'roll'`));
+    await sleep(500);
+    await tap('KeyK');
+    await sleep(50);
+    check('Bấm K: bắn tên', await js(`${scene}.projectiles.some((p) => p.owner === 'player')`));
+    // Đặt một kẻ địch cạnh người chơi rồi chém để kiểm tra sát thương
+    const before = await js(`(() => { const s = ${scene}; const e = s.enemies.find((x) => !x.dead && x.arch === 'shambler') || s.enemies.find((x) => !x.dead && !x.boss); e.body.body.reset(s.player.x + s.player.facing * 18, s.player.y); window.__target = e; return e.hp; })()`);
+    await sleep(100);
+    await tap('KeyJ');
+    await sleep(700);
+    const after = await js(`window.__target.hp`);
+    check('Chém trúng kẻ địch làm mất máu', after < before, `${before} -> ${after}`);
+    await js(`${scene}.enemies.forEach((e) => (e.active = !e.boss)), true`);
+    await sleep(400);
+    await shot('02-game-play');
+    check('HUD hiện thanh máu', await js(`document.querySelector('.tt-hp-text').textContent.includes('/')`));
+    // Tạm dừng
+    await tap('Escape');
+    await waitFor(() => js(`!!document.querySelector('.tt-small') && ${scene}.scene.isPaused()`), 3000, 'tạm dừng');
+    check('Esc: tạm dừng game', true);
+    await js(`[...document.querySelectorAll('.tt-btn')].find((b) => b.textContent.includes('Chơi tiếp')).click()`);
+    await sleep(300);
+    check('Chơi tiếp sau khi tạm dừng', await js(`!${scene}.scene.isPaused()`));
+    // Đi tới cổng ra và qua vùng (dịch chuyển người chơi tới cổng)
+    await js(`(() => { const s = ${scene}; const d = s.interactables.find((i) => i.door); s.player.body.body.reset(d.x, d.y); })()`);
+    await sleep(400);
+    await tap('KeyE');
+    await waitFor(() => js(`!!document.querySelector('.tt-card')`), 4000, 'trạm nghỉ');
+    check('Qua cổng: tới trạm nghỉ, chọn phúc lành', true);
+    await shot('03-game-rest');
+    await js(`document.querySelector('.tt-card').click()`);
+    await waitFor(() => js(`${scene}.run.biome === 1 && ${scene}.mode === 'playing'`), 5000, 'vùng 2');
+    check('Sang vùng 2 với bộ màu khác', true);
+    await sleep(1500);
+    await shot('04-game-biome2');
+    // Thử vùng trùm
+    await js(`(() => { const s = ${scene}; s.run.biome = 1; s.continueRun(null); })()`);
+    await sleep(1500);
+    const hasBoss = await js(`!!${scene}.boss`);
+    check('Vùng 3 có trùm', hasBoss);
+    await js(`(() => { const s = ${scene}; s.player.body.body.reset(s.boss.x - 80, s.boss.y); })()`);
+    await sleep(1800);
+    check('Trùm thức dậy khi vào phòng', await js(`${scene}.boss.active`));
+    await shot('05-game-boss');
+    // Thua: để máu về 0
+    await js(`(() => { const s = ${scene}; s.player.iframes = 0; s.player.state = 'normal'; s.player.hurt(9999, s.player.x + 10); })()`);
+    await waitFor(() => js(`!!document.querySelector('.tt-stats')`), 5000, 'màn kết quả');
+    check('Gục ngã: hiện kết quả lượt chơi', true);
+    await shot('06-game-results');
+    check('Game không có lỗi JavaScript', errors.length === 0, errors.slice(0, 5).join(' | '));
+    code = results.every(Boolean) ? 0 : 1;
+  } catch (err) {
+    check('Kiểm thử chạy hết', false, err.stack || String(err));
+    if (errors.length) console.log('[web-test] Lỗi trang:', errors.slice(0, 8).join('\n'));
+    await shot('zz-failure').catch(() => {});
+  }
+  console.log(`[web-test] ${results.filter(Boolean).length}/${results.length} đạt`);
+  app.exit(code);
+});

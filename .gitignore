@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# Sinh tự động bởi `npm run setup`
+resources/engines/
+src/renderer/vendor/
+# web/vendor/ được đưa lên git để Vercel phục vụ trực tiếp (phaser, fflate, rot.js)
+dist-web/
+.vercel

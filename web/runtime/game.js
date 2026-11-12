@@ -1,0 +1,778 @@
+// Màn chơi chính: dựng bản đồ, sinh vật thể, xử lý chiến đấu, đạn, vật phẩm, lượt chơi (chết là chơi lại).
+// Giao diện (HUD, menu) là HTML, nói chuyện với scene qua this.game.events.
+import { playMusic, sfx } from './audio.js';
+import { BOONS, upgradeCost } from './defaults.js';
+import { Enemy } from './enemies.js';
+import { Fx } from './fx.js';
+import { input } from './input.js';
+import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
+import { Player } from './player.js';
+import { project } from './project.js';
+import { persist, save, unlockedPool, upgradeLevel } from './save.js';
+
+const ONE_WAY_SET = new Set(ONE_WAY);
+const COIN_FRAME = 15;
+const CRATE_FRAME = 41;
+const SPIKE_UP = 38;
+const SPIKE_DOWN = 51;
+
+export class GameScene extends Phaser.Scene {
+  constructor() {
+    super('game');
+  }
+
+  create() {
+    this.fx = new Fx(this);
+    this.mode = 'menu';
+    this.objects = [];
+    this.colliders = [];
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.interactables = [];
+    this.hazards = [];
+    this.crates = null;
+    this.player = null;
+    this.run = null;
+    // viền tối quanh màn hình cho không khí hầm ngục
+    const v = document.createElement('canvas');
+    v.width = 480;
+    v.height = 270;
+    const g = v.getContext('2d');
+    const grad = g.createRadialGradient(240, 135, 90, 240, 135, 300);
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.75)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 480, 270);
+    if (!this.textures.exists('vignette')) this.textures.addCanvas('vignette', v);
+    this.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDepth(90);
+    this.attract();
+    this.game.events.emit('scene-ready', this);
+  }
+
+  emit(name, data) {
+    this.game.events.emit(name, data);
+  }
+  toast(text) {
+    this.emit('toast', text);
+  }
+
+  // ================================================================ lượt chơi
+  newRun() {
+    const hero = project().hero;
+    const maxHp = hero.hp + 20 * upgradeLevel('vigor');
+    return {
+      biome: 0,
+      hp: maxHp,
+      maxHp,
+      flasks: hero.flasks + upgradeLevel('flask'),
+      maxFlasks: hero.flasks + upgradeLevel('flask'),
+      gold: 0,
+      ash: 0,
+      banked: 0,
+      kills: 0,
+      weapon: hero.startWeapon,
+      skill: hero.startSkill,
+      boons: {},
+      started: performance.now(),
+      seed: Math.floor(Math.random() * 1e9),
+    };
+  }
+
+  startRun() {
+    this.run = this.newRun();
+    this.mode = 'playing';
+    save.best.runs++;
+    persist();
+    this.buildLevel(0);
+    this.emit('run-start', this.run);
+  }
+
+  attract() {
+    this.mode = 'menu';
+    this.run = this.newRun();
+    this.buildLevel(0, { attract: true });
+  }
+
+  damageMul() {
+    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.15 * (this.run.boons.brutality ?? 0));
+  }
+  skillMul() {
+    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.2 * (this.run.boons.tactics ?? 0));
+  }
+
+  completeBiome() {
+    const biomes = project().biomes;
+    this.run.banked += this.run.ash;
+    save.ash += this.run.ash;
+    this.run.ash = 0;
+    save.best.biome = Math.max(save.best.biome, this.run.biome + 1);
+    persist();
+    sfx('door');
+    if (this.run.biome + 1 >= biomes.length) return this.finish(true);
+    this.mode = 'rest';
+    this.scene.pause();
+    const rng = makeRng(this.run.seed + this.run.biome * 97);
+    const offers = [...BOONS].sort(() => rng.float() - 0.5).slice(0, 3);
+    this.emit('rest', { run: this.run, offers, next: biomes[this.run.biome + 1] });
+  }
+
+  /** Gọi từ trạm nghỉ: áp dụng phúc lành rồi sang vùng tiếp theo. */
+  continueRun(boonId) {
+    const run = this.run;
+    if (boonId) {
+      run.boons[boonId] = (run.boons[boonId] ?? 0) + 1;
+      if (boonId === 'survival') {
+        run.maxHp += 30;
+      }
+      if (boonId === 'flaskplus') run.maxFlasks += 1;
+    }
+    run.hp = run.maxHp;
+    run.flasks = run.maxFlasks;
+    run.biome++;
+    this.mode = 'playing';
+    this.scene.resume();
+    input.flush();
+    this.buildLevel(run.biome);
+  }
+
+  buyAtRest(item) {
+    const run = this.run;
+    const prices = { reroll: 120, flask: 200, heal: 60 };
+    if (run.gold < prices[item]) return false;
+    if (item === 'reroll') {
+      const pool = unlockedPool().weapons.filter((w) => w !== run.weapon);
+      if (!pool.length) return false;
+      run.weapon = pool[Math.floor(Math.random() * pool.length)];
+    } else if (item === 'flask') {
+      run.maxFlasks += 1;
+      run.flasks += 1;
+    } else if (item === 'heal') {
+      run.hp = run.maxHp;
+    }
+    run.gold -= prices[item];
+    sfx('pickup');
+    return true;
+  }
+
+  finish(victory) {
+    this.mode = victory ? 'victory' : 'dead';
+    const run = this.run;
+    if (victory) save.best.wins++;
+    save.best.kills = Math.max(save.best.kills, run.kills);
+    persist();
+    this.emit('results', {
+      victory,
+      kills: run.kills,
+      gold: run.gold,
+      banked: run.banked,
+      lost: victory ? 0 : run.ash,
+      biome: run.biome,
+      biomeName: project().biomes[run.biome]?.name,
+      time: Math.round((performance.now() - run.started) / 1000),
+    });
+  }
+
+  onPlayerDead() {
+    if (this.mode === 'playing') this.finish(false);
+  }
+
+  pauseGame() {
+    if (this.mode !== 'playing' || this.scene.isPaused()) return false;
+    this.scene.pause();
+    return true;
+  }
+  resumeGame() {
+    if (this.mode !== 'playing') return;
+    input.flush();
+    this.scene.resume();
+  }
+  quitToMenu() {
+    if (this.scene.isPaused()) this.scene.resume();
+    this.attract();
+  }
+
+  // ================================================================ dựng màn chơi
+  clearLevel() {
+    this.tweens.killAll();
+    this.time.removeAllEvents();
+    for (const c of this.colliders) c.destroy();
+    this.colliders = [];
+    this.player?.destroy();
+    this.player = null;
+    for (const e of this.enemies) e.destroy();
+    for (const p of this.projectiles) p.sprite.destroy();
+    for (const p of this.pickups) p.sprite.destroy();
+    for (const o of this.objects) o.destroy();
+    this.crates?.destroy(true);
+    this.map?.destroy();
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.interactables = [];
+    this.hazards = [];
+    this.objects = [];
+    this.crates = null;
+    this.boss = null;
+    this.cameras.main.stopFollow();
+  }
+
+  buildLevel(index, { attract = false } = {}) {
+    this.clearLevel();
+    const biome = project().biomes[index];
+    const seed = attract ? Math.floor(Math.random() * 1e9) : this.run.seed + index * 1013;
+    const level = generateLevel(index, seed);
+    const tiles = toTiles(level);
+    this.level = level;
+    this.levelRng = makeRng(seed + 7);
+    const map = this.make.tilemap({ width: level.width, height: level.height, tileWidth: 16, tileHeight: 16 });
+    const tileset = map.addTilesetImage('tiles', `tiles-${index}`, 16, 16, 0, 0);
+    const bg = map.createBlankLayer('bg', tileset).setDepth(0);
+    bg.putTilesAt(tiles.bg, 0, 0);
+    bg.setAlpha(0.85);
+    const ground = map.createBlankLayer('ground', tileset).setDepth(10);
+    ground.putTilesAt(tiles.ground, 0, 0);
+    ground.setCollision([...SOLID, ...ONE_WAY]);
+    ground.forEachTile((t) => {
+      if (ONE_WAY_SET.has(t.index)) t.setCollision(false, false, true, false, false);
+    });
+    this.map = map;
+    this.ground = ground;
+    const W = level.width * 16;
+    const H = level.height * 16;
+    this.physics.world.setBounds(0, 0, W, H);
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, W, H);
+    cam.setBackgroundColor(biome.sky ?? '#000000');
+    this.crates = this.physics.add.staticGroup();
+    this.visited = new Set();
+    this.currentRoom = null;
+
+    for (const e of level.entities) this.spawnEntity(e, index, attract);
+
+    if (attract) {
+      cam.setScroll(0, Math.max(0, (level.entities.find((e) => e.type === 'player')?.y ?? 100) - 170));
+      this.tweens.add({ targets: cam, scrollX: W - 480, duration: 60000, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      for (const e of this.enemies) e.active = false;
+      return;
+    }
+
+    const player = this.player;
+    const oneWayProcess = (body, tile) => !(ONE_WAY_SET.has(tile.index) && (player.dropping || body.body.velocity.y < 0));
+    this.colliders.push(this.physics.add.collider(player.body, ground, null, oneWayProcess));
+    this.colliders.push(this.physics.add.collider(player.body, this.crates));
+    for (const enemy of this.enemies) {
+      this.colliders.push(this.physics.add.collider(enemy.body, ground));
+      this.colliders.push(this.physics.add.collider(enemy.body, this.crates));
+    }
+    cam.startFollow(player.body, true, 0.14, 0.14);
+    cam.setDeadzone(30, 36);
+    cam.setFollowOffset(0, 18);
+    playMusic(biome.music);
+    this.emit('biome', { index, name: biome.name, total: project().biomes.length });
+    this.updateRoom(true);
+  }
+
+  spawnEntity(e, biomeIndex, attract) {
+    const biome = project().biomes[biomeIndex];
+    const tilesKey = `tiles-${biomeIndex}`;
+    switch (e.type) {
+      case 'player':
+        if (!attract) this.player = new Player(this, e.x, e.y);
+        break;
+      case 'enemy': {
+        if (!project().enemies[e.kind]) break;
+        const enemy = new Enemy(this, e.kind, e.x, e.y, biome.scale);
+        if (enemy.boss) {
+          this.boss = enemy;
+          enemy.room = e.room;
+        }
+        this.enemies.push(enemy);
+        break;
+      }
+      case 'door': {
+        const sprite = this.add.sprite(e.x, e.y, 'door', e.boss && biome.boss ? 0 : 1).setOrigin(0.5, 1).setDepth(5);
+        this.objects.push(sprite);
+        const glow = this.add.image(e.x, e.y - 18, 'glow').setScale(3).setAlpha(0.25).setTint(0xffbf5a).setDepth(4).setBlendMode('ADD');
+        this.objects.push(glow);
+        this.door = { sprite, locked: Boolean(e.boss && biome.boss) };
+        this.interactables.push({
+          x: e.x,
+          y: e.y - 16,
+          get label() {
+            return this.door.locked ? 'Cổng bị khoá - hạ trùm trước' : 'Đi tiếp';
+          },
+          door: this.door,
+          use: () => {
+            if (this.door.locked) {
+              this.toast('Cổng bị khoá. Hạ trùm để mở.');
+              return;
+            }
+            this.completeBiome();
+          },
+        });
+        break;
+      }
+      case 'shrine': {
+        const sprite = this.add.sprite(e.x, e.y, 'shrine', 1).setOrigin(0.5, 1).setDepth(5);
+        this.objects.push(sprite);
+        const glow = this.add.image(e.x, e.y - 20, 'glow').setScale(2).setAlpha(0.35).setTint(0x7ae0ff).setDepth(4).setBlendMode('ADD');
+        this.objects.push(glow);
+        this.tweens.add({ targets: glow, alpha: 0.15, duration: 900, yoyo: true, repeat: -1 });
+        this.interactables.push({ x: e.x, y: e.y - 12, label: 'Đọc lời dặn', use: () => this.toast('Chết là bắt đầu lại. Tro chỉ được giữ khi tới cổng ra - hãy tới cổng!') });
+        break;
+      }
+      case 'chest': {
+        const sprite = this.add.sprite(e.x, e.y, 'chest', 0).setOrigin(0.5, 1).setDepth(6);
+        this.objects.push(sprite);
+        const item = { x: e.x, y: e.y - 8, label: 'Mở rương', opened: false };
+        item.use = () => {
+          if (item.opened) return;
+          item.opened = true;
+          sprite.setFrame(1);
+          sfx('chest');
+          this.fx.burst('sparks', e.x, e.y - 10, 16);
+          this.dropGold(e.x, e.y - 12, this.levelRng.int(12, 30));
+          this.dropAsh(e.x, e.y - 12, this.levelRng.int(1, 3));
+          if (this.levelRng.chance(0.35)) this.spawnItem(e.x + 18, e.y);
+          this.interactables = this.interactables.filter((i) => i !== item);
+        };
+        this.interactables.push(item);
+        break;
+      }
+      case 'altar': {
+        const sprite = this.add.image(e.x, e.y, 'altar').setOrigin(0.5, 1).setDepth(5);
+        this.objects.push(sprite);
+        this.spawnItem(e.x, e.y - 12);
+        break;
+      }
+      case 'crate': {
+        const crate = this.crates.create(e.x, e.y - 8, tilesKey, CRATE_FRAME);
+        crate.setDepth(8);
+        crate.refreshBody();
+        break;
+      }
+      case 'coin':
+        this.addPickup('gold', e.x, e.y, { value: 3, floating: true });
+        break;
+      case 'spike': {
+        const up = e.dir === 'up';
+        const sprite = this.add.image(e.x, up ? e.y - 8 : e.y + 8, tilesKey, up ? SPIKE_UP : SPIKE_DOWN).setDepth(9);
+        this.objects.push(sprite);
+        this.hazards.push(new Phaser.Geom.Rectangle(e.x - 6, up ? e.y - 7 : e.y, 12, 7));
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /** Vũ khí hoặc kỹ năng ngẫu nhiên (chưa có) nằm trên bệ / rơi từ rương. */
+  spawnItem(x, y, forced) {
+    const pool = unlockedPool();
+    const rng = this.levelRng;
+    let kind = forced?.kind ?? (rng.chance(0.55) ? 'weapon' : 'skill');
+    let options = (kind === 'weapon' ? pool.weapons : pool.skills).filter((id) => id !== (kind === 'weapon' ? this.run.weapon : this.run.skill));
+    if (!options.length && !forced) {
+      kind = kind === 'weapon' ? 'skill' : 'weapon';
+      options = (kind === 'weapon' ? pool.weapons : pool.skills).filter((id) => id !== (kind === 'weapon' ? this.run.weapon : this.run.skill));
+    }
+    const id = forced?.id ?? rng.pick(options);
+    if (!id) {
+      this.dropGold(x, y, 25);
+      return;
+    }
+    const def = kind === 'weapon' ? project().weapons[id] : project().skills[id];
+    const icon = this.add.image(x, y - 4, `icon-${def.icon ?? id}`).setDepth(12);
+    const glow = this.add.image(x, y - 4, 'glow').setScale(1.6).setAlpha(0.5).setTint(0xffe08a).setDepth(11).setBlendMode('ADD');
+    this.tweens.add({ targets: [icon, glow], y: y - 8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    this.objects.push(icon, glow);
+    const item = {
+      x,
+      y: y - 4,
+      label: `Lấy ${def.name}${kind === 'weapon' ? ' (vũ khí)' : ' (kỹ năng)'}`,
+      use: () => {
+        const previous = kind === 'weapon' ? this.run.weapon : this.run.skill;
+        if (kind === 'weapon') this.run.weapon = id;
+        else this.run.skill = id;
+        icon.destroy();
+        glow.destroy();
+        this.interactables = this.interactables.filter((i) => i !== item);
+        sfx('pickup');
+        this.toast(`Đã lấy ${def.name}: ${def.desc}`);
+        // đặt lại món cũ chỗ đó để có thể đổi ý
+        if (previous) this.spawnItem(x, y + 4, { kind, id: previous });
+      },
+    };
+    this.interactables.push(item);
+  }
+
+  // ================================================================ vật phẩm rơi
+  addPickup(type, x, y, { value = 1, floating = false, vx = 0, vy = 0 } = {}) {
+    const key = type === 'gold' ? `tiles-${this.run.biome}` : type === 'ash' ? 'ash' : 'icon-flask';
+    const sprite = this.add.sprite(x, y, key, type === 'gold' ? COIN_FRAME : 0).setDepth(20);
+    if (type === 'gold') sprite.setScale(0.6);
+    if (type === 'ash') sprite.play('ash-glow');
+    this.pickups.push({ type, sprite, value, vx, vy, floating, age: 0 });
+  }
+
+  dropGold(x, y, amount) {
+    const coins = Math.min(8, Math.max(1, Math.ceil(amount / 5)));
+    for (let i = 0; i < coins; i++) {
+      this.addPickup('gold', x, y, { value: Math.ceil(amount / coins), vx: (Math.random() - 0.5) * 160, vy: -120 - Math.random() * 120 });
+    }
+  }
+
+  dropAsh(x, y, count) {
+    for (let i = 0; i < count; i++) this.addPickup('ash', x, y, { floating: true, vx: (Math.random() - 0.5) * 80, vy: -60 - Math.random() * 60 });
+  }
+
+  updatePickups(dt) {
+    const p = this.player;
+    for (const item of this.pickups) {
+      item.age += dt;
+      const s = item.sprite;
+      const dx = p.x - s.x;
+      const dy = p.y - s.y;
+      const dist = Math.hypot(dx, dy);
+      const magnet = item.type === 'ash' ? 80 : 40;
+      if (item.age > 0.35 && dist < magnet) {
+        const pull = 260 + (magnet - dist) * 6;
+        item.vx = (dx / dist) * pull;
+        item.vy = (dy / dist) * pull;
+      } else if (item.floating) {
+        item.vx *= 0.9;
+        item.vy *= 0.9;
+        s.y += Math.sin(item.age * 4) * 0.1;
+      } else {
+        item.vy = Math.min(item.vy + 700 * dt, 400);
+        if (this.solidAt(s.x, s.y + 4 + item.vy * dt) && item.vy > 0) {
+          item.vy *= -0.35;
+          item.vx *= 0.6;
+          if (Math.abs(item.vy) < 30) item.vy = 0;
+        }
+        if (this.solidAt(s.x + item.vx * dt, s.y)) item.vx *= -0.5;
+      }
+      s.x += item.vx * dt;
+      s.y += item.vy * dt;
+      if (dist < 9 && item.age > 0.2) {
+        item.collected = true;
+        if (item.type === 'gold') {
+          this.run.gold += item.value;
+          sfx('coin');
+        } else if (item.type === 'ash') {
+          this.run.ash += 1;
+          sfx('ash');
+          this.fx.burst('magic', s.x, s.y, 4);
+        } else if (item.type === 'food') {
+          const heal = Math.round(this.run.maxHp * 0.15);
+          this.run.hp = Math.min(this.run.maxHp, this.run.hp + heal);
+          this.fx.number(p.x, p.y - 14, heal, 'green');
+          sfx('heal');
+        }
+        s.destroy();
+      }
+    }
+    this.pickups = this.pickups.filter((i) => !i.collected);
+  }
+
+  // ================================================================ chiến đấu
+  playerHit(player, step) {
+    const reach = step.range;
+    const left = player.facing > 0 ? player.x - 4 : player.x - reach + 4;
+    const zone = new Phaser.Geom.Rectangle(left, player.feet - step.height - 2, reach, step.height + 2);
+    const mul = this.damageMul();
+    let hits = 0;
+    for (const enemy of this.enemies) {
+      if (enemy.dead || !Phaser.Geom.Rectangle.Overlaps(zone, enemy.rect())) continue;
+      const behind = Math.sign(player.x - enemy.x) !== enemy.facing;
+      const crit = Boolean(step.backstab && behind);
+      const base = step.damage * mul * (crit ? step.backstab : 1) * (0.92 + Math.random() * 0.16);
+      const applied = enemy.takeHit(Math.round(base), { fromX: player.x, knock: step.knock, stun: step.stun ?? 0, crit });
+      this.fx.number(enemy.x, enemy.y - enemy.body.body.height / 2 - 2, applied, crit ? 'gold' : 'white');
+      this.fx.burst('sparks', enemy.x - player.facing * 2, enemy.y - 2, crit ? 14 : 7);
+      player.onDealDamage(applied);
+      hits++;
+    }
+    for (const crate of [...this.crates.getChildren()]) {
+      if (Phaser.Geom.Rectangle.Overlaps(zone, crate.getBounds())) this.breakCrate(crate);
+    }
+    if (hits) {
+      sfx(step.damage >= 25 ? 'crit' : 'hit');
+      this.fx.hitstop(step.damage >= 25 ? 85 : 50);
+      this.fx.shake(step.shake ?? 0.004, step.shake ? 200 : 90);
+    }
+  }
+
+  breakCrate(crate) {
+    this.fx.burst('dust', crate.x, crate.y, 12);
+    this.fx.burst('sparks', crate.x, crate.y, 6);
+    sfx('crate');
+    if (Math.random() < 0.6) this.dropGold(crate.x, crate.y, 5 + Math.floor(Math.random() * 8));
+    if (Math.random() < 0.12) this.addPickup('food', crate.x, crate.y, { vy: -150 });
+    crate.destroy();
+  }
+
+  useSkill(player, skill) {
+    const dmg = Math.round(skill.damage * this.skillMul());
+    const dir = player.facing;
+    const angle = dir > 0 ? 0 : Math.PI;
+    if (skill.kind === 'knives') {
+      for (const spread of [-0.13, 0, 0.13]) this.spawnProjectile({ key: 'knife', x: player.x + dir * 8, y: player.y - 2, angle: angle + spread * dir, speed: 330, owner: 'player', damage: dmg });
+      sfx('arrow');
+    } else if (skill.kind === 'bomb') {
+      this.spawnProjectile({ key: 'bomb', x: player.x + dir * 6, y: player.y - 6, vx: dir * 170 + player.body.body.velocity.x * 0.3, vy: -230, gravity: 650, owner: 'player', damage: dmg, bomb: true, life: 1.4 });
+      sfx('swing');
+    } else {
+      this.spawnProjectile({ key: 'arrow', x: player.x + dir * 8, y: player.y - 2, angle, speed: 360, owner: 'player', damage: dmg });
+      sfx('arrow');
+    }
+  }
+
+  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false }) {
+    const sprite = this.add.sprite(x, y, key, 0).setDepth(35);
+    if (anim) sprite.play(anim);
+    if (key === 'fireball') {
+      const glow = this.add.image(x, y, 'glow').setTint(0xff7a3d).setAlpha(0.6).setBlendMode('ADD').setDepth(34);
+      sprite.glow = glow;
+    }
+    this.projectiles.push({ sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set() });
+  }
+
+  updateProjectiles(dt) {
+    for (const p of this.projectiles) {
+      const s = p.sprite;
+      p.life -= dt;
+      p.vy += p.gravity * dt;
+      s.x += p.vx * dt;
+      s.y += p.vy * dt;
+      if (p.key !== 'fireball' && p.key !== 'bomb') s.setRotation(Math.atan2(p.vy, p.vx));
+      else if (p.key === 'bomb') s.rotation += p.vx * dt * 0.08;
+      if (s.glow) s.glow.setPosition(s.x, s.y);
+      let done = p.life <= 0;
+      if (!done && this.solidAt(s.x, s.y)) {
+        done = true;
+        this.fx.burst(p.key === 'fireball' ? 'embers' : 'sparks', s.x, s.y, 6);
+      }
+      if (!done && p.owner === 'player') {
+        const box = new Phaser.Geom.Rectangle(s.x - 4, s.y - 3, 8, 6);
+        for (const enemy of this.enemies) {
+          if (enemy.dead || p.hit.has(enemy) || !Phaser.Geom.Rectangle.Overlaps(box, enemy.rect())) continue;
+          if (p.bomb) {
+            done = true;
+            break;
+          }
+          p.hit.add(enemy);
+          const applied = enemy.takeHit(p.damage, { fromX: s.x - Math.sign(p.vx) * 10, knock: 60 });
+          this.fx.number(enemy.x, enemy.y - enemy.body.body.height / 2 - 2, applied, 'white');
+          this.fx.burst('sparks', s.x, s.y, 5);
+          this.player.onDealDamage(applied);
+          sfx('hit');
+          done = true;
+          break;
+        }
+      } else if (!done && p.owner === 'enemy' && this.player) {
+        const box = new Phaser.Geom.Rectangle(s.x - 3, s.y - 3, 6, 6);
+        if (Phaser.Geom.Rectangle.Overlaps(box, this.player.rect()) && this.player.hurt(p.damage, s.x - p.vx * 0.1)) done = true;
+      }
+      if (done) {
+        if (p.bomb) this.explode(s.x, s.y, p.damage);
+        s.glow?.destroy();
+        s.destroy();
+        p.dead = true;
+      }
+    }
+    this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  explode(x, y, damage) {
+    sfx('explode');
+    this.fx.burst('embers', x, y, 40);
+    this.fx.burst('dust', x, y, 16);
+    this.fx.shake(0.012, 220);
+    const flash = this.add.image(x, y, 'glow').setScale(6).setTint(0xff9a3d).setBlendMode('ADD').setDepth(36);
+    this.tweens.add({ targets: flash, alpha: 0, scale: 8, duration: 260, onComplete: () => flash.destroy() });
+    for (const enemy of this.enemies) {
+      if (enemy.dead || Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) > 46) continue;
+      const applied = enemy.takeHit(damage, { fromX: x, knock: 220 });
+      this.fx.number(enemy.x, enemy.y - 14, applied, 'gold');
+      this.player.onDealDamage(applied);
+    }
+    for (const crate of [...this.crates.getChildren()]) if (Phaser.Math.Distance.Between(x, y, crate.x, crate.y) < 46) this.breakCrate(crate);
+  }
+
+  onEnemyKilled(enemy) {
+    const run = this.run;
+    run.kills++;
+    const [gMin, gMax] = enemy.def.gold ?? [1, 3];
+    this.dropGold(enemy.x, enemy.y, Math.round(gMin + Math.random() * (gMax - gMin)));
+    this.dropAsh(enemy.x, enemy.y, enemy.def.ash ?? 1);
+    if (run.boons.vampire) {
+      run.hp = Math.min(run.maxHp, run.hp + 4 * run.boons.vampire);
+    }
+    if (enemy.boss) {
+      this.fx.shake(0.02, 600);
+      this.fx.hitstop(220);
+      if (this.door) {
+        this.door.locked = false;
+        if (!this.topdown) this.door.sprite.setFrame(1);
+      }
+      this.toast(`Đã hạ ${enemy.def.name}! Cổng đã mở.`);
+      this.emit('boss', null);
+    }
+  }
+
+  summonMinions(boss, count) {
+    const id = Object.keys(project().enemies).find((k) => project().enemies[k].archetype === 'bat');
+    if (!id) return;
+    for (let i = 0; i < count; i++) {
+      const minion = new Enemy(this, id, boss.x + (i ? 40 : -40), boss.y - 30, 1);
+      minion.active = true;
+      this.colliders.push(this.physics.add.collider(minion.body, this.ground));
+      this.enemies.push(minion);
+      this.fx.burst('embers', minion.x, minion.y, 10);
+    }
+  }
+
+  // ================================================================ tra cứu bản đồ
+  solidAt(x, y) {
+    if (!this.level) return false;
+    const tx = Math.floor(x / 16);
+    const ty = Math.floor(y / 16);
+    if (tx < 0 || ty < 0 || tx >= this.level.width || ty >= this.level.height) return true;
+    const ch = this.level.grid[ty][tx];
+    return ch === '#' || (ch === '=' && y % 16 < 4);
+  }
+
+  /** Không có tường chắn giữa hai điểm (dùng cho tầm nhìn của kẻ địch). */
+  lineClear(x0, y0, x1, y1) {
+    const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8);
+    for (let i = 1; i < steps; i++) {
+      const x = x0 + ((x1 - x0) * i) / steps;
+      const y = y0 + ((y1 - y0) * i) / steps;
+      const ch = this.level.grid[Math.floor(y / 16)]?.[Math.floor(x / 16)];
+      if (ch === '#') return false;
+    }
+    return true;
+  }
+
+  standingOnOneWay(player) {
+    const y = Math.floor((player.feet + 2) / 16);
+    const xs = [player.x - 4, player.x + 4].map((x) => Math.floor(x / 16));
+    return xs.every((x) => this.level.grid[y]?.[x] === '=' || this.level.grid[y]?.[x] === '.') && xs.some((x) => this.level.grid[y]?.[x] === '=');
+  }
+
+  updateRoom(force = false) {
+    const p = this.player;
+    const c = Math.floor(p.x / (CW * 16));
+    const r = Math.floor(p.y / (CH * 16));
+    const key = `${c},${r}`;
+    if (key === this.currentRoom && !force) return;
+    this.currentRoom = key;
+    this.visited.add(key);
+    const room = this.level.rooms.find((rm) => rm.c === c && rm.r === r);
+    if (room?.kind === 'boss' && this.boss && !this.boss.dead && !this.boss.active) {
+      this.boss.active = true;
+      sfx('roar');
+      this.fx.shake(0.01, 500);
+      this.toast(`${this.boss.def.name} thức giấc!`);
+    }
+    this.emit('minimap', {
+      cols: this.level.cols,
+      rows: this.level.rows,
+      rooms: this.level.rooms.map((rm) => ({ c: rm.c, r: rm.r, kind: rm.kind, conn: rm.conn, seen: this.visited.has(`${rm.c},${rm.r}`), here: `${rm.c},${rm.r}` === key })),
+    });
+  }
+
+  // ================================================================ vòng lặp
+  update(time, delta) {
+    if (this.mode !== 'playing' || !this.player) {
+      input.update();
+      return;
+    }
+    // khựng hình khi trúng đòn (không đọc input lúc này để cú bấm không bị mất)
+    if (this.fx.frozen) {
+      if (!this.isFrozen) {
+        this.isFrozen = true;
+        this.physics.world.pause();
+        this.anims.pauseAll();
+      }
+      return;
+    }
+    if (this.isFrozen) {
+      this.isFrozen = false;
+      this.physics.world.resume();
+      this.anims.resumeAll();
+    }
+    input.update();
+    if (input.pressed('pause')) {
+      this.emit('request-pause');
+      return;
+    }
+    const dt = Math.min(delta, 50) / 1000;
+    const player = this.player;
+    player.update(dt);
+    const cam = this.cameras.main;
+    const view = new Phaser.Geom.Rectangle(cam.scrollX - 160, cam.scrollY - 120, 480 + 320, 270 + 240);
+    for (const enemy of this.enemies) {
+      if (enemy.dead) continue;
+      if (!enemy.boss && !view.contains(enemy.x, enemy.y)) {
+        if (enemy.idleOffscreen) enemy.idleOffscreen();
+        else enemy.body.body.setVelocityX(0);
+        continue;
+      }
+      enemy.update(dt, player);
+    }
+    this.enemies = this.enemies.filter((e) => !e.dead || e.sprite.active);
+    this.updateProjectiles(dt);
+    this.updatePickups(dt);
+
+    // gai
+    if (player.state !== 'dead') {
+      const rect = player.rect();
+      for (const spike of this.hazards) {
+        if (Phaser.Geom.Rectangle.Overlaps(spike, rect) && player.hurt(14, spike.centerX, { trap: true })) {
+          player.body.body.setVelocityY(-230);
+          break;
+        }
+      }
+    }
+
+    // tương tác (rương, bệ vũ khí, cổng)
+    let nearest = null;
+    let best = 24;
+    for (const it of this.interactables) {
+      const d = Math.hypot(it.x - player.x, it.y - player.y);
+      if (d < best) {
+        best = d;
+        nearest = it;
+      }
+    }
+    if (nearest !== this.prompted) {
+      this.prompted = nearest;
+      this.emit('prompt', nearest ? nearest.label : null);
+    }
+    if (nearest && input.pressed('interact')) nearest.use();
+
+    // nhìn trước theo hướng chạy
+    if (!this.topdown) cam.followOffset.x = Phaser.Math.Linear(cam.followOffset.x, -player.facing * 34, 0.04);
+    this.updateRoom();
+
+    const skill = project().skills[this.run.skill];
+    this.emit('hud', {
+      hp: this.run.hp,
+      maxHp: this.run.maxHp,
+      rally: player.rally,
+      flasks: this.run.flasks,
+      maxFlasks: this.run.maxFlasks,
+      gold: this.run.gold,
+      ash: this.run.ash,
+      weapon: this.run.weapon,
+      skill: this.run.skill,
+      skillReady: skill ? 1 - player.skillCd / (skill.cooldown * (this.run.boons.tactics ? 0.85 : 1)) : 1,
+      boss: this.boss && this.boss.active && !this.boss.dead ? { name: this.boss.def.name, hp: this.boss.hp, max: this.boss.maxHp } : null,
+    });
+  }
+}
+
+export { upgradeCost };

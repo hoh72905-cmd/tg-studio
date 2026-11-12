@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TG Studio Web - xưởng làm game hành động pixel</title>
+  <meta name="description" content="Làm game nhập vai hành động màn hình ngang phong cách pixel ngay trên trình duyệt: vẽ phòng, chỉnh vùng đất, kẻ địch, vũ khí, chơi thử và xuất thành website.">
+  <link rel="stylesheet" href="editor/editor.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">TG</span>
+      <div>
+        <strong>TG Studio Web</strong>
+        <small>Xưởng làm game pixel trên web: màn hình ngang và nhập vai nhìn từ trên</small>
+      </div>
+    </div>
+    <div class="project">
+      <select id="project-select" title="Dự án"></select>
+      <button id="btn-duplicate" class="btn" type="button" title="Nhân bản dự án">Nhân bản</button>
+      <button id="btn-delete" class="btn danger" type="button" title="Xoá dự án khỏi trình duyệt">Xoá</button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <span id="save-status" class="muted"></span>
+    </div>
+  </header>
+  <nav id="tabs" class="tabs"></nav>
+  <main id="panes"></main>
+  <footer class="foot muted">
+    Dự án lưu trong trình duyệt này · Hình hiệp sĩ: PixiVan (CC0) · Ô nền: RottingPixels, Kenney (CC0) · Âm thanh: SFXMint (CC0) · Phaser 3, rot.js · <a href="assets/CREDITS.md" target="_blank" rel="noopener">Ghi công</a>
+  </footer>
+  <script type="module" src="editor/app.js"></script>
+</body>
+</html>

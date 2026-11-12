@@ -1,0 +1,470 @@
+{
+  "format": 1,
+  "type": "2d",
+  "settings": {
+    "title": "{{GAME_NAME}}",
+    "width": 960,
+    "height": 540,
+    "startScene": "scene-1",
+    "lives": 3,
+    "showScore": true,
+    "showLives": true,
+    "pixelArt": false
+  },
+  "scenes": [
+    {
+      "id": "scene-1",
+      "name": "Màn 1",
+      "width": 2400,
+      "height": 600,
+      "background": "#0b1020",
+      "gravity": 1100,
+      "cameraFollow": "auto",
+      "entities": [
+        {
+          "id": "e-hill1",
+          "name": "Đồi xa",
+          "x": 420,
+          "y": 470,
+          "width": 700,
+          "height": 260,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#16213e"
+          },
+          "body": "none",
+          "tags": [],
+          "behaviors": []
+        },
+        {
+          "id": "e-hill2",
+          "name": "Đồi xa 2",
+          "x": 1500,
+          "y": 480,
+          "width": 900,
+          "height": 240,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#16213e"
+          },
+          "body": "none",
+          "tags": [],
+          "behaviors": []
+        },
+        {
+          "id": "e-ground1",
+          "name": "Nền",
+          "x": 480,
+          "y": 576,
+          "width": 960,
+          "height": 48,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "rect",
+            "color": "#3a506b"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-ground2",
+          "name": "Nền 2",
+          "x": 1680,
+          "y": 576,
+          "width": 960,
+          "height": 48,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "rect",
+            "color": "#3a506b"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat1",
+          "name": "Bục",
+          "x": 640,
+          "y": 430,
+          "width": 160,
+          "height": 24,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "roundrect",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat2",
+          "name": "Bục 2",
+          "x": 900,
+          "y": 330,
+          "width": 160,
+          "height": 24,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "roundrect",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-plat3",
+          "name": "Bục 3",
+          "x": 1180,
+          "y": 430,
+          "width": 160,
+          "height": 24,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "roundrect",
+            "color": "#5c7aa8"
+          },
+          "body": "static",
+          "tags": [
+            "ground"
+          ],
+          "behaviors": []
+        },
+        {
+          "id": "e-coin1",
+          "name": "Xu 1",
+          "x": 640,
+          "y": 390,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-coin2",
+          "name": "Xu 2",
+          "x": 900,
+          "y": 290,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-coin3",
+          "name": "Xu 3",
+          "x": 940,
+          "y": 290,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-coin4",
+          "name": "Xu 4",
+          "x": 1180,
+          "y": 390,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-coin5",
+          "name": "Xu 5",
+          "x": 1400,
+          "y": 520,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-coin6",
+          "name": "Xu 6",
+          "x": 1450,
+          "y": 520,
+          "width": 26,
+          "height": 26,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "ellipse",
+            "color": "#ffd166"
+          },
+          "body": "sensor",
+          "tags": [
+            "coin"
+          ],
+          "behaviors": [
+            {
+              "type": "collectible",
+              "by": "player",
+              "score": 10,
+              "sound": ""
+            },
+            {
+              "type": "float",
+              "distance": 8,
+              "duration": 900
+            }
+          ]
+        },
+        {
+          "id": "e-enemy1",
+          "name": "Kẻ địch",
+          "x": 1650,
+          "y": 534,
+          "width": 44,
+          "height": 36,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "roundrect",
+            "color": "#ef476f"
+          },
+          "body": "dynamic",
+          "tags": [
+            "enemy"
+          ],
+          "behaviors": [
+            {
+              "type": "patrol",
+              "speed": 100,
+              "distance": 240,
+              "axis": "x"
+            },
+            {
+              "type": "hazard",
+              "by": "player",
+              "stompable": true,
+              "stompScore": 50
+            }
+          ]
+        },
+        {
+          "id": "e-spikes",
+          "name": "Bẫy gai",
+          "x": 2000,
+          "y": 536,
+          "width": 48,
+          "height": 32,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "triangle",
+            "color": "#e63946"
+          },
+          "body": "sensor",
+          "tags": [
+            "trap"
+          ],
+          "behaviors": [
+            {
+              "type": "hazard",
+              "by": "player",
+              "stompable": false,
+              "stompScore": 50
+            }
+          ]
+        },
+        {
+          "id": "e-goal",
+          "name": "Đích",
+          "x": 2260,
+          "y": 508,
+          "width": 44,
+          "height": 88,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "rect",
+            "color": "#06d6a0"
+          },
+          "body": "sensor",
+          "tags": [
+            "goal"
+          ],
+          "behaviors": [
+            {
+              "type": "goal",
+              "by": "player",
+              "action": "win",
+              "scene": ""
+            }
+          ]
+        },
+        {
+          "id": "e-player",
+          "name": "Người chơi",
+          "x": 120,
+          "y": 520,
+          "width": 40,
+          "height": 56,
+          "rotation": 0,
+          "look": {
+            "kind": "shape",
+            "shape": "roundrect",
+            "color": "#4cc9f0"
+          },
+          "body": "dynamic",
+          "tags": [
+            "player"
+          ],
+          "behaviors": [
+            {
+              "type": "platformer",
+              "speed": 260,
+              "jump": 620,
+              "doubleJump": false
+            }
+          ]
+        },
+        {
+          "id": "e-hint",
+          "name": "Hướng dẫn",
+          "x": 330,
+          "y": 120,
+          "width": 520,
+          "height": 40,
+          "rotation": 0,
+          "look": {
+            "kind": "text",
+            "text": "← → để đi, Space để nhảy. Tới cờ xanh để thắng!",
+            "fontSize": 22,
+            "color": "#c7d3e3"
+          },
+          "body": "none",
+          "tags": [],
+          "behaviors": []
+        }
+      ]
+    }
+  ]
+}

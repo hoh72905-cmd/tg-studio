@@ -1,0 +1,386 @@
+// Các bảng chỉnh sửa: nhân vật chính, vùng đất, kẻ địch, vũ khí & kỹ năng, nâng cấp.
+import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
+import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
+import { bound, card, field, h, row } from './ui.js';
+
+const MODES = { minor: 'Thứ (u buồn)', dorian: 'Dorian (bí ẩn)', phrygian: 'Phrygian (căng thẳng)' };
+const ICON_NAMES = { sword: 'Kiếm', spear: 'Thương', daggers: 'Đao đôi', hammer: 'Búa' };
+const SKILL_KINDS = { bow: 'Bắn tên thẳng', knives: 'Ném 3 dao hình quạt', bomb: 'Ném bom nổ lan' };
+const ANIMS = { 'k-attack-1': 'Chém ngang', 'k-attack-2': 'Chém vòng', 'k-attack-3': 'Đâm thẳng' };
+const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'muc';
+const uniqueId = (base, taken) => {
+  let id = slug(base);
+  for (let n = 2; taken[id] || (Array.isArray(taken) && taken.some((x) => x.id === id)); n++) id = `${slug(base)}-${n}`;
+  return id;
+};
+const tdImage = new Image();
+tdImage.src = 'assets/tiles/tinydungeon.png';
+/** Ô hình trong bộ Tiny Dungeon, phóng to. */
+function tdTile(index, scale = 3) {
+  const c = h('canvas', { width: 16 * scale, height: 16 * scale, class: 'td-tile' });
+  const paint = () => {
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.drawImage(tdImage, (index % 12) * 16, Math.floor(index / 12) * 16, 16, 16, 0, 0, c.width, c.height);
+  };
+  if (tdImage.complete) paint();
+  else tdImage.addEventListener('load', paint, { once: true });
+  return c;
+}
+/** Lưới chọn hình (nhân vật / quái vật). */
+function tilePicker(options, current, onPick) {
+  return h('div', { class: 'tile-picker' }, ...Object.entries(options).map(([index, label]) =>
+    h('button', { type: 'button', class: `pick${Number(index) === Number(current) ? ' active' : ''}`, title: label, onclick: (e) => {
+      for (const b of e.currentTarget.parentNode.children) b.classList.toggle('active', b === e.currentTarget);
+      onPick(Number(index));
+    } }, tdTile(Number(index), 2), h('small', {}, label))));
+}
+const iconImg = (name) => h('img', { class: 'icon16', src: makeStrip(16, 16, [ICONS[name] ?? ICONS.sword]).toDataURL(), alt: '' });
+
+/** Danh sách bên trái + chi tiết bên phải. */
+function master(host, { title, items, label, render, onAdd, onRemove, extra }) {
+  let selected = 0;
+  const list = h('div', { class: 'list' });
+  const detail = h('div', { class: 'detail' });
+  function draw() {
+    const all = items();
+    selected = Math.min(selected, all.length - 1);
+    list.replaceChildren(
+      ...[
+        ...all.map((item, i) => h('button', { type: 'button', class: `item${i === selected ? ' active' : ''}`, onclick: () => ((selected = i), draw()) }, label(item, i))),
+        onAdd && h('button', { type: 'button', class: 'btn add', onclick: () => ((selected = onAdd()), draw()) }, '＋ Thêm'),
+        extra?.(),
+      ].filter((el) => el instanceof Node),
+    );
+    detail.replaceChildren();
+    if (all[selected]) render(detail, all[selected], selected, () => draw(), onRemove ? () => {
+      if (all.length <= 1) return alert('Cần giữ lại ít nhất một mục.');
+      if (!confirm('Xoá mục này?')) return;
+      onRemove(selected);
+      selected = Math.max(0, selected - 1);
+      draw();
+    } : null);
+  }
+  host.replaceChildren(h('aside', { class: 'side' }, h('h3', {}, title), list), h('section', { class: 'main' }, detail));
+  return draw;
+}
+
+// ---------------------------------------------------------------- nhân vật chính + thông tin game
+export function heroPanel(host, project, changed) {
+  const p = project;
+  const hero = p.hero;
+  host.replaceChildren(
+    h('section', { class: 'main wide' },
+      card('Thông tin game',
+        field('Tên game', bound(p, 'name', () => changed('name'))),
+        field('Mô tả (hiện ở màn hình chính)', bound(p, 'description', changed, { type: 'textarea' })),
+      ),
+      card('Thể loại', h('p', {}, GENRES[p.genre] ?? p.genre), h('p', { class: 'muted' }, 'Thể loại chọn khi tạo dự án (ô chọn dự án ở trên cùng → Dự án mới).')),
+      card('Nhân vật chính',
+        p.genre === 'topdown'
+          ? h('div', {}, h('p', { class: 'muted' }, 'Chọn hình nhân vật (bộ Kenney Tiny Dungeon, CC0):'), tilePicker(TD_CHARACTERS, hero.sprite, (i) => {
+            hero.sprite = i;
+            changed('hero');
+            heroPanel(host, project, changed);
+          }))
+          : h('div', { class: 'hero-preview' }, h('img', { src: 'assets/knight/combat-ready-idle.png', alt: '' }), h('span', { class: 'muted' }, 'Hiệp sĩ (bộ hình CC0 của PixiVan) - có đủ chạy, nhảy, lăn, 3 đòn chém, trúng đòn.')),
+        row(
+          field('Tên nhân vật', bound(hero, 'name', changed)),
+          field('Máu', bound(hero, 'hp', changed, { type: 'number', min: 10, max: 999 })),
+          field('Số bình máu', bound(hero, 'flasks', changed, { type: 'number', min: 0, max: 9 })),
+        ),
+        row(
+          field('Tốc độ chạy', bound(hero, 'speed', changed, { type: 'number', min: 60, max: 300 }), 'Mặc định 150'),
+          p.genre !== 'topdown' && field('Lực nhảy', bound(hero, 'jump', changed, { type: 'number', min: 200, max: 600 }), 'Mặc định 360 (≈ 4 ô)'),
+          field('Tốc độ lăn', bound(hero, 'rollSpeed', changed, { type: 'number', min: 100, max: 500 })),
+        ),
+        row(
+          p.genre !== 'topdown' && field('Nhảy đôi', bound(hero, 'doubleJump', changed, { type: 'checkbox' })),
+          field('Vũ khí ban đầu', bound(hero, 'startWeapon', changed, { options: Object.fromEntries(Object.entries(p.weapons).map(([id, w]) => [id, w.name])) })),
+          field('Kỹ năng ban đầu', bound(hero, 'startSkill', changed, { options: Object.fromEntries(Object.entries(p.skills).map(([id, s]) => [id, s.name])) })),
+        ),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- vùng đất
+export function biomesPanel(host, project, changed) {
+  const tilesImg = new Image();
+  tilesImg.src = project.genre === 'topdown' ? 'assets/tiles/tinydungeon.png' : 'assets/tiles/dungeon.png';
+  const draw = master(host, {
+    title: 'Vùng đất (theo thứ tự chơi)',
+    items: () => project.biomes,
+    label: (b, i) => `${i + 1}. ${b.name}${b.boss ? ' ☠' : ''}`,
+    onAdd: () => {
+      const base = structuredClone(project.biomes.at(-1));
+      base.id = uniqueId(`${base.id}-moi`, project.biomes);
+      base.name = 'Vùng đất mới';
+      base.boss = null;
+      project.biomes.push(base);
+      changed('biomes');
+      return project.biomes.length - 1;
+    },
+    onRemove: (i) => {
+      project.biomes.splice(i, 1);
+      changed('biomes');
+    },
+    render(detail, b, index, redraw, remove) {
+      const preview = h('canvas', { class: 'tiles-preview', width: 96 * 2, height: 64 * 2 });
+      const paint = () => {
+        const ctx = preview.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.filter = `hue-rotate(${b.tint.hue}deg) saturate(${b.tint.sat}) brightness(${b.tint.bright})`;
+        ctx.fillStyle = b.sky;
+        ctx.fillRect(0, 0, preview.width, preview.height);
+        if (tilesImg.complete) {
+          if (project.genre === 'topdown') ctx.drawImage(tilesImg, 0, 48, 192, 64, 0, 0, 192, 64), ctx.drawImage(tilesImg, 0, 0, 192, 64, 0, 64, 192, 64);
+          else ctx.drawImage(tilesImg, 0, 0, 96, 64, 0, 0, 192, 128);
+        }
+      };
+      tilesImg.onload = paint;
+      const tintChanged = () => {
+        paint();
+        changed('biome-tint');
+      };
+      const enemyRows = Object.entries(project.enemies).filter(([, e]) => ARCHETYPES[e.archetype]?.role !== 'boss').map(([id, e]) => {
+        const obj = b.enemies;
+        if (obj[id] === undefined) obj[id] = 0;
+        return field(`${e.name}`, bound(obj, id, changed, { type: 'number', min: 0, max: 20 }));
+      });
+      const bosses = { '': '(không có trùm)' };
+      for (const [id, e] of Object.entries(project.enemies)) if (ARCHETYPES[e.archetype]?.role === 'boss') bosses[id] = e.name;
+      const move = (dir) => {
+        const j = index + dir;
+        if (j < 0 || j >= project.biomes.length) return;
+        [project.biomes[index], project.biomes[j]] = [project.biomes[j], project.biomes[index]];
+        changed('biomes');
+        redraw();
+      };
+      detail.append(
+        card(`Vùng ${index + 1}`,
+          row(field('Tên vùng', bound(b, 'name', () => changed('biomes'))), field('Màu bầu trời', bound(b, 'sky', changed, { type: 'color' }))),
+          h('div', { class: 'tint' },
+            preview,
+            h('div', { class: 'grow' },
+              field('Xoay màu', bound(b.tint, 'hue', tintChanged, { type: 'range', min: -180, max: 180, step: 5 })),
+              field('Độ đậm màu', bound(b.tint, 'sat', tintChanged, { type: 'range', min: 0, max: 2, step: 0.05 })),
+              field('Độ sáng', bound(b.tint, 'bright', tintChanged, { type: 'range', min: 0.4, max: 1.6, step: 0.05 })),
+            ),
+          ),
+          row(
+            field('Độ dài (số phòng)', bound(b, 'cols', changed, { type: 'number', min: 3, max: 12 }), '3-12 phòng theo chiều ngang'),
+            field('Mật độ kẻ địch', bound(b, 'density', changed, { type: 'number', min: 0, max: 1, step: 0.05 }), '0 = không có, 1 = rất đông'),
+            field('Độ khó (nhân máu kẻ địch)', bound(b, 'scale', changed, { type: 'number', min: 0.5, max: 5, step: 0.05 })),
+          ),
+          row(
+            field('Trùm cuối vùng', bound(b, 'boss', changed, { options: bosses, parse: (v) => v || null })),
+            field('Nhạc nền', bound(b.music, 'mode', changed, { options: MODES })),
+            field('Cao độ nhạc', bound(b.music, 'root', changed, { type: 'number', min: 30, max: 60 })),
+          ),
+        ),
+        card('Kẻ địch xuất hiện (tỉ lệ)', h('p', { class: 'muted' }, 'Số càng lớn càng hay gặp. Mỗi chỗ đặt kẻ địch trong phòng chọn loại hợp vai trò: mặt đất, nặng, bắn xa, bay.'), h('div', { class: 'grid3' }, ...enemyRows)),
+        row(
+          h('button', { class: 'btn', type: 'button', onclick: () => move(-1) }, '↑ Lên trước'),
+          h('button', { class: 'btn', type: 'button', onclick: () => move(1) }, '↓ Xuống sau'),
+          remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá vùng'),
+        ),
+      );
+      paint();
+    },
+  });
+  draw();
+}
+
+// ---------------------------------------------------------------- kẻ địch
+export function enemiesPanel(host, project, changed) {
+  const ids = () => Object.keys(project.enemies);
+  const draw = master(host, {
+    title: 'Kẻ địch',
+    items: () => ids().map((id) => ({ id, ...project.enemies[id] })),
+    label: (e) => h('span', {}, e.boss || e.archetype === 'warden' ? '☠ ' : '', e.name),
+    onAdd: () => {
+      const id = uniqueId('ke-dich-moi', project.enemies);
+      const td = project.genre === 'topdown';
+      project.enemies[id] = { archetype: td ? 'td-chaser' : 'shambler', sprite: td ? 124 : undefined, tint: td ? '#ffffff' : '#9fffb0', name: 'Kẻ địch mới', hp: 40, damage: 12, speed: td ? 70 : 40, aggro: 150, ash: 1, gold: [2, 6] };
+      for (const b of project.biomes) b.enemies[id] = 0;
+      changed('enemies');
+      return ids().length - 1;
+    },
+    onRemove: (i) => {
+      const id = ids()[i];
+      delete project.enemies[id];
+      for (const b of project.biomes) {
+        delete b.enemies[id];
+        if (b.boss === id) b.boss = null;
+      }
+      changed('enemies');
+    },
+    render(detail, item, index, redraw, remove) {
+      const e = project.enemies[item.id];
+      const preview = h('canvas', { class: 'enemy-preview' });
+      const paint = () => {
+        if (project.genre === 'topdown') {
+          preview.width = preview.height = 64;
+          const ctx = preview.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, 64, 64);
+          const draw = () => ctx.drawImage(tdImage, ((e.sprite ?? 123) % 12) * 16, Math.floor((e.sprite ?? 123) / 12) * 16, 16, 16, 0, 0, 64, 64);
+          if (tdImage.complete) draw();
+          else tdImage.addEventListener('load', draw, { once: true });
+          return;
+        }
+        const art = enemyPreview(e.archetype);
+        const k = 3;
+        preview.width = art.width * k;
+        preview.height = art.height * k;
+        const ctx = preview.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(art, 0, 0, art.width * k, art.height * k);
+        if (e.tint && e.tint.toLowerCase() !== '#ffffff') {
+          ctx.globalCompositeOperation = 'multiply';
+          ctx.fillStyle = e.tint;
+          ctx.fillRect(0, 0, preview.width, preview.height);
+          ctx.globalCompositeOperation = 'destination-in';
+          ctx.drawImage(art, 0, 0, art.width * k, art.height * k);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+      };
+      const goldMin = { v: e.gold[0] };
+      const goldMax = { v: e.gold[1] };
+      const setGold = () => {
+        e.gold = [goldMin.v, Math.max(goldMin.v, goldMax.v)];
+        changed('enemies');
+      };
+      detail.append(
+        card(e.name,
+          h('div', { class: 'tint' }, preview, h('div', { class: 'grow' },
+            field('Tên', bound(e, 'name', () => (changed('enemies'), redraw()))),
+            field('Kiểu hành vi', bound(e, 'archetype', () => (paint(), changed('enemies'), redraw()), { options: Object.fromEntries(Object.entries(ARCHETYPES).filter(([, v]) => v.genre === project.genre).map(([k, v]) => [k, v.label])) })),
+            project.genre === 'topdown' && h('div', { class: 'field' }, h('span', {}, 'Hình'), tilePicker(TD_CREATURES, e.sprite, (i) => {
+              e.sprite = i;
+              paint();
+              changed('enemies');
+              redraw();
+            })),
+            field('Màu tô (trắng = giữ nguyên)', bound(e, 'tint', () => (paint(), changed('enemies')), { type: 'color' })),
+          )),
+          h('div', { class: 'grid3' },
+            field('Máu', bound(e, 'hp', changed, { type: 'number', min: 1, max: 9999 })),
+            field('Sát thương', bound(e, 'damage', changed, { type: 'number', min: 0, max: 500 })),
+            field('Tốc độ', bound(e, 'speed', changed, { type: 'number', min: 0, max: 400 })),
+            field('Tầm phát hiện', bound(e, 'aggro', changed, { type: 'number', min: 20, max: 800 })),
+            field('Tro rơi ra', bound(e, 'ash', changed, { type: 'number', min: 0, max: 100 })),
+            field('Vàng ít nhất', bound(goldMin, 'v', setGold, { type: 'number', min: 0 })),
+            field('Vàng nhiều nhất', bound(goldMax, 'v', setGold, { type: 'number', min: 0 })),
+          ),
+          h('p', { class: 'muted' }, ARCHETYPES[e.archetype]?.role === 'boss' ? 'Trùm: chọn ở mục Vùng đất → "Trùm cuối vùng", và vẽ ô B trong phòng trùm.' : 'Thêm kẻ địch vào vùng đất ở mục Vùng đất → "Kẻ địch xuất hiện".'),
+          remove && row(h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kẻ địch')),
+        ),
+      );
+      paint();
+    },
+  });
+  draw();
+}
+
+// ---------------------------------------------------------------- vũ khí & kỹ năng
+export function weaponsPanel(host, project, changed) {
+  const list = () => [
+    ...Object.entries(project.weapons).map(([id, w]) => ({ type: 'weapon', id, def: w })),
+    ...Object.entries(project.skills).map(([id, s]) => ({ type: 'skill', id, def: s })),
+  ];
+  const draw = master(host, {
+    title: 'Vũ khí (J) & kỹ năng (K)',
+    items: list,
+    label: (it) => h('span', { class: 'with-icon' }, iconImg(it.def.icon ?? it.def.kind ?? it.id), it.def.name, h('small', { class: 'muted' }, it.type === 'weapon' ? ' vũ khí' : ' kỹ năng')),
+    onAdd: () => {
+      const kind = confirm('Bấm OK để thêm VŨ KHÍ, Huỷ để thêm KỸ NĂNG.') ? 'weapon' : 'skill';
+      if (kind === 'weapon') {
+        const id = uniqueId('vu-khi-moi', project.weapons);
+        project.weapons[id] = structuredClone(project.weapons.sword ?? Object.values(project.weapons)[0]);
+        project.weapons[id].name = 'Vũ khí mới';
+      } else {
+        const id = uniqueId('ky-nang-moi', project.skills);
+        project.skills[id] = structuredClone(project.skills.bow ?? Object.values(project.skills)[0]);
+        project.skills[id].name = 'Kỹ năng mới';
+      }
+      changed('weapons');
+      return list().findIndex((it) => it.def.name === (kind === 'weapon' ? 'Vũ khí mới' : 'Kỹ năng mới'));
+    },
+    onRemove: (i) => {
+      const it = list()[i];
+      if (it.type === 'weapon' && Object.keys(project.weapons).length > 1) delete project.weapons[it.id];
+      else if (it.type === 'skill' && Object.keys(project.skills).length > 1) delete project.skills[it.id];
+      else return alert('Cần ít nhất một vũ khí và một kỹ năng.');
+      changed('weapons');
+    },
+    render(detail, it, index, redraw, remove) {
+      const d = it.def;
+      const relabel = () => (changed('weapons'), redraw());
+      if (it.type === 'weapon') {
+        const steps = d.combo.map((step, i) => h('div', { class: 'combo-step' },
+          h('strong', {}, `Đòn ${i + 1}`),
+          field('Động tác', bound(step, 'anim', changed, { options: ANIMS })),
+          field('Sát thương', bound(step, 'damage', changed, { type: 'number', min: 0, max: 999 })),
+          field('Tốc độ', bound(step, 'speed', changed, { type: 'number', min: 0.3, max: 4, step: 0.05 })),
+          field('Tầm đánh', bound(step, 'range', changed, { type: 'number', min: 10, max: 80 })),
+          field('Đẩy lùi', bound(step, 'knock', changed, { type: 'number', min: 0, max: 600 })),
+          field('Chí mạng sau lưng ×', bound(step, 'backstab', changed, { type: 'number', min: 0, max: 5, step: 0.5 })),
+          d.combo.length > 1 && h('button', { class: 'btn small danger', type: 'button', onclick: () => (d.combo.splice(i, 1), relabel()) }, 'Bỏ đòn này'),
+        ));
+        detail.append(card(d.name,
+          row(field('Tên', bound(d, 'name', relabel)), field('Hình', bound(d, 'icon', relabel, { options: ICON_NAMES }))),
+          field('Mô tả', bound(d, 'desc', changed)),
+          h('h4', {}, 'Chuỗi đòn (bấm J liên tục)'),
+          h('div', { class: 'combo' }, ...steps),
+          row(
+            d.combo.length < 5 && h('button', { class: 'btn', type: 'button', onclick: () => (d.combo.push(structuredClone(d.combo.at(-1))), relabel()) }, '＋ Thêm đòn'),
+            remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá vũ khí'),
+          ),
+        ));
+      } else {
+        detail.append(card(d.name,
+          row(field('Tên', bound(d, 'name', relabel)), field('Kiểu', bound(d, 'kind', (k) => ((d.icon = d.kind), relabel()), { options: SKILL_KINDS }))),
+          field('Mô tả', bound(d, 'desc', changed)),
+          row(
+            field('Sát thương', bound(d, 'damage', changed, { type: 'number', min: 0, max: 999 })),
+            field('Hồi chiêu (giây)', bound(d, 'cooldown', changed, { type: 'number', min: 0.1, max: 30, step: 0.05 })),
+          ),
+          remove && row(h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kỹ năng')),
+        ));
+      }
+    },
+  });
+  draw();
+}
+
+// ---------------------------------------------------------------- nâng cấp ở Lò Rèn
+export function upgradesPanel(host, project, changed) {
+  const targets = { '': '(tăng chỉ số)' };
+  for (const [id, w] of Object.entries(project.weapons)) targets[id] = `Mở khoá vũ khí: ${w.name}`;
+  for (const [id, s] of Object.entries(project.skills)) targets[id] = `Mở khoá kỹ năng: ${s.name}`;
+  const rows = project.upgrades.map((up, i) => h('div', { class: 'upgrade' },
+    field('Tên', bound(up, 'name', changed)),
+    field('Mô tả', bound(up, 'desc', changed)),
+    field('Số cấp', bound(up, 'max', changed, { type: 'number', min: 1, max: 10 })),
+    field('Giá gốc (Tro)', bound(up.cost, 0, changed, { type: 'number', min: 0 })),
+    field('Tăng giá mỗi cấp', bound(up.cost, 1, changed, { type: 'number', min: 0 })),
+    up.unlock !== undefined || !['vigor', 'flask', 'might'].includes(up.id)
+      ? field('Tác dụng', bound(up, 'unlock', changed, { options: targets, parse: (v) => v || undefined }))
+      : h('div', { class: 'muted small' }, { vigor: '+20 máu tối đa mỗi cấp', flask: '+1 bình máu mỗi cấp', might: '+8% sát thương mỗi cấp' }[up.id]),
+    h('button', { class: 'btn small danger', type: 'button', onclick: () => (project.upgrades.splice(i, 1), changed('upgrades'), upgradesPanel(host, project, changed)) }, 'Xoá'),
+  ));
+  host.replaceChildren(h('section', { class: 'main wide' },
+    card('Lò Rèn - nâng cấp vĩnh viễn (mua bằng Tro giữa các lượt chơi)',
+      h('p', { class: 'muted' }, 'Vũ khí / kỹ năng có nâng cấp "mở khoá" sẽ chỉ xuất hiện trong rương và bệ vũ khí sau khi người chơi mua nâng cấp đó.'),
+      ...rows,
+      h('button', { class: 'btn', type: 'button', onclick: () => {
+        project.upgrades.push({ id: `up-${Date.now().toString(36)}`, name: 'Mở khoá mới', desc: '', max: 1, cost: [50, 0], unlock: Object.keys(project.weapons)[0] });
+        changed('upgrades');
+        upgradesPanel(host, project, changed);
+      } }, '＋ Thêm nâng cấp'),
+    ),
+  ));
+}
