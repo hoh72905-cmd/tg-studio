@@ -29,3 +29,12 @@ Tất cả đều phạm vi công cộng / CC0 - dùng tự do, kể cả thươ
 - Bảng màu vẽ pixel: **Endesga 32** (lospec.com).
 
 Script chuẩn bị: `scripts/prepare-themes.py`, `scripts/prepare-parts.py` (ghi rõ link tải).
+
+## Bộ mở rộng (thêm 2026-11) - đều CC0 / phạm vi công cộng của ansimuz
+
+- **Warped City** https://opengameart.org/content/warped-city - chủ đề "Thành phố neon", lính neon, drone, tháp súng.
+- **GothicVania Swamp** https://opengameart.org/content/gotthicvania-swamp - chủ đề "Đầm lầy u ám", thợ săn, nhện, quái bùn, hồn đầm lầy.
+- **Magic Cliffs Environment** https://opengameart.org/content/magic-cliffs-environment - chủ đề "Vách đá phép thuật".
+- **Mountain at Dusk Background** https://opengameart.org/content/mountain-at-dusk-background - chủ đề "Núi hoàng hôn".
+- **SunnyLand Forest of Illusion** https://opengameart.org/content/sunnyland-forest-of-illusion - chủ đề "Rừng ảo ảnh" (ô đất dùng chung cho đầm lầy, núi hoàng hôn).
+- **Tiny RPG - Forest** https://opengameart.org/content/tiny-rpg-forest - hiệp sĩ rừng, chuột chũi, người cây.

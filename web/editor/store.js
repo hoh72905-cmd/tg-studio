@@ -10,6 +10,14 @@ const listeners = new Set();
 const cache = new Map(); // id -> dự án (đã đọc từ IndexedDB khi khởi động)
 let current = null;
 let saveTimer = null;
+// lịch sử hoàn tác: ảnh chụp JSON của dự án trước mỗi nhóm thay đổi
+const history = { past: [], future: [], last: null, lastPush: 0 };
+const HISTORY_MAX = 80;
+function resetHistory() {
+  history.past = [];
+  history.future = [];
+  history.last = current ? JSON.stringify(current) : null;
+}
 
 const uid = () => `p-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -89,6 +97,7 @@ export const store = {
     if (!data) return false;
     current = normalizeProject(data);
     current.id = id;
+    resetHistory();
     localStorage.setItem('tg-web.last', id);
     this.emit('open');
     return true;
@@ -107,6 +116,7 @@ export const store = {
     const project = normalizeProject(data);
     project.id = uid();
     current = project;
+    resetHistory();
     this.saveNow();
     localStorage.setItem('tg-web.last', project.id);
     this.emit('open');
@@ -128,6 +138,14 @@ export const store = {
 
   /** Gọi sau mỗi thay đổi: lưu sau 400ms. */
   changed(reason = 'change') {
+    // gộp các thay đổi liên tiếp (gõ chữ, kéo thanh trượt) thành một bước hoàn tác
+    const now = Date.now();
+    if (history.last && now - history.lastPush > 700) {
+      history.past.push(history.last);
+      if (history.past.length > HISTORY_MAX) history.past.shift();
+      history.future = [];
+    }
+    history.lastPush = now;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => this.saveNow(), 400);
     this.emit(reason);
@@ -137,6 +155,7 @@ export const store = {
     clearTimeout(saveTimer);
     if (!current) return Promise.resolve();
     const snapshot = structuredClone(current);
+    history.last = JSON.stringify(current);
     cache.set(current.id, snapshot);
     const list = readIndex().filter((p) => p.id !== current.id);
     list.unshift({ id: current.id, name: current.name, updated: Date.now() });
@@ -145,6 +164,28 @@ export const store = {
       () => this.emit('saved'),
       (err) => alert(`Không lưu được dự án (bộ nhớ trình duyệt đầy?): ${err?.message ?? err}`),
     );
+  },
+
+  get canUndo() {
+    return history.past.length > 0;
+  },
+  get canRedo() {
+    return history.future.length > 0;
+  },
+  /** Hoàn tác / làm lại thay đổi gần nhất của dự án (mọi tab). */
+  undo(redo = false) {
+    const from = redo ? history.future : history.past;
+    const to = redo ? history.past : history.future;
+    if (!from.length) return false;
+    clearTimeout(saveTimer);
+    to.push(JSON.stringify(current));
+    const id = current.id;
+    current = normalizeProject(JSON.parse(from.pop()));
+    current.id = id;
+    history.lastPush = 0;
+    this.saveNow();
+    this.emit('history');
+    return true;
   },
 
   /** Đọc bản đã lưu trong IndexedDB (để kiểm tra). */

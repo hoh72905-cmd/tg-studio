@@ -66,3 +66,4 @@ window.addEventListener('resize', fitStage);
 fitStage();
 input.bindMouse(document.getElementById('game'));
 window.TG_GAME = game; // để kiểm thử tự động và gỡ lỗi
+window.TG_PROJECT = project;

@@ -23,7 +23,8 @@ export const SECTIONS = [
     body: () => [
       p('TG Studio là xưởng làm game ngay trên trình duyệt: không cần cài đặt, không cần biết lập trình. Bạn chỉnh nội dung bằng chuột, bấm Chơi thử để thử ngay, rồi xuất ra một website game để chia sẻ.'),
       ol(
-        [b('Chọn mẫu: '), 'ở tab 🏠 Bắt đầu, chọn một trong ', String(GAME_TEMPLATES.length), ' mẫu (game hoàn chỉnh để sửa) hoặc "Game trống" để làm từ con số 0.'],
+        [b('Nhanh nhất: '), 'tab ✨ Trợ lý tạo game - chọn thể loại, bối cảnh, bấm 🎲 lấy ý tưởng, chọn số chương / màn → "Tạo game ngay".'],
+        [b('Hoặc chọn mẫu: '), 'ở tab 🏠 Bắt đầu, chọn một trong ', String(GAME_TEMPLATES.length), ' mẫu (game hoàn chỉnh để sửa) hoặc "Game trống" để làm từ con số 0.'],
         [b('Vẽ nhân vật: '), 'tab 🎨 Xưởng nhân vật - vẽ pixel từng khung hoạt ảnh hoặc ghép phụ kiện (thân, áo, tóc, mũ, khiên, vũ khí).'],
         [b('Đặt tên và chọn nhân vật: '), 'tab 🎮 Game & nhân vật - đổi tên game, mô tả, máu, tốc độ, vũ khí ban đầu.'],
         [b('Vẽ bản đồ: '), 'tab 🧱 Bản đồ (vẽ phòng bằng chuột) và 🌋 Vùng đất (bộ chủ đề, độ dài, màu sắc, kẻ địch, trùm).'],
@@ -31,7 +32,7 @@ export const SECTIONS = [
         [b('Kiểm tra và chơi thử: '), 'nút ✅ trên thanh trên cùng liệt kê lỗi logic, bấm vào lỗi để tới đúng chỗ sửa. Tab ▶ Chơi thử để chơi ngay.'],
         [b('Xuất bản: '), 'tab ⬇ Xuất game tải về file .zip, đưa lên itch.io hoặc GitHub Pages là ai cũng chơi được.'],
       ),
-      tip('Mọi thay đổi được tự lưu trong trình duyệt. Thỉnh thoảng bấm "Lưu dự án (.json)" ở tab Xuất game để có bản sao an toàn hoặc chuyển sang máy khác.'),
+      tip('Mọi thay đổi được tự lưu. Lỡ tay? Bấm ↶ Hoàn tác (Ctrl+Z) trên thanh trên cùng - hoàn tác được ở mọi tab. Nút 🧭 Đơn giản / 🛠 Nâng cao ẩn / hiện các tab nâng cao.'),
     ],
   },
   {
@@ -66,22 +67,56 @@ export const SECTIONS = [
       h('h4', {}, 'Vẽ pixel'),
       ul(
         [b('Bắt đầu: '), 'chọn cỡ khung (16×16 đến 64×64) rồi bấm "＋ Trống", hoặc mở lại một hình đã có ở danh sách bên trái.'],
-        [b('Công cụ: '), 'Bút (B), Tẩy (E), Đổ màu (G), Hút màu (I), Đường thẳng (L), Hình chữ nhật (R). Chuột phải = tẩy. ⇋ (M) vẽ đối xứng trái-phải.'],
+        [b('Công cụ: '), 'Bút (B), Tẩy (E), Đổ màu (G), Hút màu (I), Đường thẳng (L), Hình chữ nhật (R), ☀ Tô sáng / tối để đánh bóng (S), 🔁 Thay màu (H). Chuột phải = tẩy (hoặc tô tối với ☀). ⇋ (M) vẽ đối xứng trái-phải. Cỡ bút 1-3, phóng to ×4 tới ×24.'],
+        [b('Tự sửa: '), '◌ Thêm viền (viền tối giúp nhân vật nổi bật), ⤓ Căn đáy (chân chạm đất), ✂ Cắt viền thừa (nhân vật hiện to hơn).'],
         [b('Màu: '), 'bảng 32 màu Endesga hoặc ô chọn màu tuỳ ý.'],
-        [b('Hoàn tác / làm lại: '), kbd('Ctrl'), '+', kbd('Z'), ' / ', kbd('Ctrl'), '+', kbd('Y'), '.'],
+        [b('Hoàn tác / làm lại: '), 'nút ↶ Hoàn tác, ↷ Làm lại hoặc ', kbd('Ctrl'), '+', kbd('Z'), ' / ', kbd('Ctrl'), '+', kbd('Y'), ' - hoàn tác được cả nét vẽ lẫn thêm / xoá / đổi khung.'],
         [b('Khung hoạt ảnh: '), '"＋ Khung trống", "⧉ Nhân đôi" (vẽ khung sau dựa trên khung trước), ◀ ▶ đổi thứ tự. Bật "Bóng khung trước" để thấy mờ khung trước khi vẽ. "🚶 Tự tạo dáng đi" tạo 2 khung nhún lên xuống.'],
         [b('Xem trước: '), 'hoạt ảnh chạy ở góc phải, chỉnh tốc độ khung/giây.'],
       ),
       h('h4', {}, 'Ghép phụ kiện'),
       p('Chọn thân (8 màu da), quần, giày, áo / giáp (120 kiểu), râu, tóc, mũ, khiên, vũ khí (110 kiểu) - 434 mảnh của Kenney (CC0). Bấm 🎲 để ghép ngẫu nhiên. Ghép xong vẫn vẽ sửa tay từng điểm ảnh được.'),
+      h('h4', {}, 'Kiểm tra thiết kế nhân vật'),
+      p('Ô "Kiểm tra thiết kế" tự soát: khung trống, nhân vật lơ lửng (chân không chạm đáy), chân lệch giữa các khung (hoạt ảnh giật), nhân vật quá nhỏ trong khung, thiếu viền tối, quá tối, quá nhiều màu, điểm ảnh lẻ, chưa lưu / chưa gán. Mỗi lỗi có nút sửa nhanh.'),
+      p(b('Bí quyết vẽ đẹp: '), 'chọn 8-16 màu; mỗi màu có 1 sắc sáng + 1 sắc tối (☀) để đánh bóng (ánh sáng chiếu từ trên-trái); viền tối quanh nhân vật; đầu to, thân nhỏ cho dễ nhận ra; khung đi bộ: chân bước - trụ - bước chân kia.'),
       h('h4', {}, 'Lưu và dùng'),
       ul(
-        '"💾 Lưu vào tài nguyên": hình được lưu cùng dự án (xem ở tab 🖼 Tài nguyên).',
+        '"💾 Lưu vào tài nguyên": hình được lưu cùng dự án (xem ở tab 🖼 Tài nguyên). "⧉ Lưu bản sao" giữ hình cũ. "⬇ Tải PNG" tải về máy. "📂 Mở ảnh" mở ảnh trên máy để vẽ sửa.',
         '"Lưu & gán": chọn nhân vật chính (thể loại nhìn từ trên) hoặc một kẻ địch để dùng hình ngay. Bấm ▶ Chơi thử để xem.',
       ),
       h('h4', {}, 'Thư viện nhân vật có sẵn'),
       p(LIBRARY.map((e) => e.name).join(', '), '. Chọn trong ô "Hình chi tiết" ở tab 👹 Kẻ địch hoặc 🎮 Game & nhân vật.'),
       go('sprite'),
+    ],
+  },
+  {
+    id: 'wizard', title: '0. Trợ lý tạo game (nhanh nhất)', tab: 'wizard',
+    body: () => [
+      p('Trả lời 4 câu, trợ lý dựng sẵn một game hoàn chỉnh có chiến dịch chinh phục. Không cần mạng, không cần tài khoản AI.'),
+      ol(
+        [b('Thể loại: '), 'màn hình ngang hoặc nhập vai nhìn từ trên.'],
+        [b('Bối cảnh: '), 'vương quốc sụp đổ, khu rừng phép thuật, đêm ma quái, thành phố neon - mỗi bối cảnh có bộ chủ đề, kẻ địch và trùm riêng.'],
+        [b('Ý tưởng: '), 'tên game, nhân vật chính, cốt truyện. Bấm 🎲 để nhận gợi ý, sửa tuỳ ý.'],
+        [b('Quy mô: '), '1-5 chương × 2-5 màn, độ khó Dễ / Vừa / Khó.'],
+      ),
+      p('Kết quả: mỗi màn một vùng đất khó dần, màn cuối chương là trận đánh trùm, có mục tiêu, 3 sao, phần thưởng, lời thoại trước / sau màn và hệ thống lên cấp. Sau đó chỉnh tiếp ở tab 🗺 Chiến dịch.'),
+      go('wizard'),
+    ],
+  },
+  {
+    id: 'campaign', title: '5b. Chiến dịch chinh phục: chương, màn, sao, cốt truyện', tab: 'campaign',
+    body: () => [
+      p('Bật chiến dịch để game có bản đồ chinh phục: người chơi chọn màn trên bản đồ, màn sau mở khoá khi qua màn trước.'),
+      ul(
+        [b('Chương / màn: '), 'thêm, xoá, đổi thứ tự. Mỗi màn dùng một vùng đất (bản đồ, kẻ địch, chủ đề). "＋ Thêm màn (kèm vùng đất mới)" tạo luôn vùng khó hơn.'],
+        [b('Mục tiêu: '), 'Tìm cổng ra / Hạ đủ N kẻ địch (cổng khoá tới khi đạt) / Hạ trùm của vùng.'],
+        [b('3 sao: '), '★ qua màn, ★ dùng tối đa 1 bình máu, ★ xong trong "thời gian chuẩn".'],
+        [b('Phần thưởng: '), 'Tro cho lần đầu qua màn (dùng ở Lò Rèn).'],
+        [b('Lời thoại: '), 'mỗi dòng "Tên: lời thoại"; dòng không có tên là lời dẫn chuyện. Tên trùng nhân vật chính / kẻ địch sẽ hiện chân dung. Bấm 💡 để lấy gợi ý.'],
+        [b('Lên cấp: '), 'hạ quái nhận kinh nghiệm (thua cũng giữ), mỗi cấp thêm máu và sát thương - người chơi mạnh dần qua các lần thử.'],
+        [b('Chơi thử màn: '), 'nút ▶ Chơi thử cạnh mỗi màn để vào thẳng màn đó.'],
+      ),
+      go('campaign'),
     ],
   },
   {

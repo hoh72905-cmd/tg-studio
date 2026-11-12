@@ -2,17 +2,18 @@
 import { GENRES } from '../runtime/defaults.js';
 import { LIBRARY_BY_ID } from '../runtime/library.js';
 import { GAME_TEMPLATES } from '../runtime/templates.js';
+import { THEMES } from '../runtime/themes.js';
 import { themePreview } from './forms.js';
 import { h } from './ui.js';
 
 const STEPS = [
-  ['1', 'Chọn mẫu', 'Game hoàn chỉnh để sửa, hoặc game trống.'],
+  ['1', 'Trợ lý / mẫu', '✨ Trợ lý dựng game từ 4 câu trả lời, hoặc chọn mẫu.'],
   ['2', 'Vẽ & ghép nhân vật', '🎨 Xưởng nhân vật: vẽ pixel, ghép phụ kiện.'],
   ['3', 'Vẽ bản đồ', '🧱 Phòng chơi: vẽ màn bằng chuột.'],
   ['4', 'Kiểm tra & chơi thử', '✅ soát lỗi logic, ▶ chơi ngay.'],
   ['5', 'Xuất bản', 'Tải .zip, đưa lên itch.io / web.'],
 ];
-const FILTERS = { all: 'Tất cả', platformer: 'Màn hình ngang', topdown: 'Nhìn từ trên', blank: 'Game trống' };
+const FILTERS = { all: 'Tất cả', campaign: 'Chiến dịch chinh phục', platformer: 'Màn hình ngang', topdown: 'Nhìn từ trên', blank: 'Game trống' };
 let filter = 'all';
 
 const imgs = {};
@@ -112,11 +113,11 @@ export function homePanel(host, { list, currentId, actions }) {
   const chips = h('div', { class: 'chips' });
   const drawGallery = () => {
     chips.replaceChildren(...Object.entries(FILTERS).map(([k, label]) => h('button', { type: 'button', class: `chip${k === filter ? ' active' : ''}`, onclick: () => ((filter = k), drawGallery()) }, label)));
-    const shown = GAME_TEMPLATES.filter((t) => filter === 'all' || (filter === 'blank' ? t.blank : t.genre === filter && !t.blank));
+    const shown = GAME_TEMPLATES.filter((t) => filter === 'all' || (filter === 'blank' ? t.blank : filter === 'campaign' ? t.campaign : t.genre === filter && !t.blank));
     gallery.replaceChildren(...shown.map((t) => {
       const name = h('input', { type: 'text', value: t.blank ? 'Game của tôi' : `${t.name} (bản của tôi)`, 'aria-label': 'Tên game mới' });
       return h('article', { class: `tpl-card${t.blank ? ' blank' : ''}`, 'data-template': t.id },
-        h('div', { class: 'tpl-media' }, templateArt(t), h('span', { class: 'tpl-badge' }, t.blank ? 'Trống' : GENRES[t.genre].split(' (')[0])),
+        h('div', { class: 'tpl-media' }, templateArt(t), h('span', { class: 'tpl-badge' }, t.blank ? 'Trống' : GENRES[t.genre].split(' (')[0]), t.campaign ? h('span', { class: 'tpl-badge right' }, '🗺 Chiến dịch') : null),
         h('div', { class: 'tpl-body' },
           h('h3', {}, t.name),
           h('p', {}, t.desc),
@@ -147,7 +148,8 @@ export function homePanel(host, { list, currentId, actions }) {
         h('h1', {}, 'Tạo game của riêng bạn', h('br'), h('span', { class: 'grad' }, 'không cần lập trình')),
         h('p', {}, 'Chọn một mẫu hoặc bắt đầu từ game trống. Vẽ nhân vật, ghép phụ kiện, vẽ bản đồ, chỉnh kẻ địch bằng chuột, chơi thử ngay trên trình duyệt rồi xuất bản thành website game.'),
         h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn primary big', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '＋ Game trống'),
+          h('button', { type: 'button', class: 'btn primary big', onclick: () => actions.go('wizard') }, '✨ Trợ lý tạo game'),
+          h('button', { type: 'button', class: 'btn big', onclick: () => actions.create('Game của tôi', 'blank-platformer') }, '＋ Game trống'),
           h('button', { type: 'button', class: 'btn big', onclick: () => actions.go('guide') }, '📖 Hướng dẫn'),
           h('button', { type: 'button', class: 'btn big ghost', onclick: () => actions.importFile() }, '⤓ Mở file .json'),
         ),
@@ -156,7 +158,7 @@ export function homePanel(host, { list, currentId, actions }) {
         h('div', {}, h('strong', {}, String(GAME_TEMPLATES.length)), h('span', {}, 'mẫu game')),
         h('div', {}, h('strong', {}, '434'), h('span', {}, 'phụ kiện nhân vật')),
         h('div', {}, h('strong', {}, String(Object.keys(LIBRARY_BY_ID).length)), h('span', {}, 'nhân vật / quái có sẵn')),
-        h('div', {}, h('strong', {}, '5'), h('span', {}, 'bộ cảnh nền')),
+        h('div', {}, h('strong', {}, String(Object.keys(THEMES).length)), h('span', {}, 'bộ cảnh nền')),
       ),
     ),
     h('ol', { class: 'steps' }, ...STEPS.map(([n, t, d]) => h('li', {}, h('span', { class: 'step-n' }, n), h('div', {}, h('strong', {}, t), h('small', {}, d))))),

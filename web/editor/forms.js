@@ -75,11 +75,9 @@ export function themePreview(themeId, w = 192, hgt = 108) {
     });
     const s = 12;
     const at = (col, rowN, x, y) => ctx.drawImage(tiles, col * 16, rowN * 16, 16, 16, x, y, s, s);
-    for (let x = 0; x < w; x += s) {
-      if (themeId === 'forest') at(3, 1, x, hgt - s * 2), at(3, 3, x, hgt - s);
-      else if (themeId === 'cemetery' || themeId === 'town') at(4 + ((x / s) % 4), 4, x, hgt - s * 2), at(4 + ((x / s) % 4), 5, x, hgt - s);
-      else at(1, 0, x, hgt - s * 2), at(1, 0, x, hgt - s);
-    }
+    const top = t.tiles?.[61] ?? [1, 0];
+    const mid = t.tiles?.[64] ?? [1, 0];
+    for (let x = 0; x < w; x += s) at(top[0], top[1], x, hgt - s * 2), at(mid[0], mid[1], x, hgt - s);
   };
   for (const im of [...layers, tiles]) im.addEventListener('load', draw, { once: true });
   draw();

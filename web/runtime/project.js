@@ -49,6 +49,31 @@ export function normalizeProject(input) {
     room.grid = (room.grid ?? []).slice(0, 14).map((row) => String(row).padEnd(24, '.').slice(0, 24));
     while (room.grid.length < 14) room.grid.push('#'.repeat(24));
   }
+  // chiến dịch chinh phục + lên cấp
+  const biomeIds = new Set(out.biomes.map((b) => b.id));
+  const lines = (v) => (Array.isArray(v) ? v.filter((l) => isObj(l) && l.text).map((l) => ({ speaker: String(l.speaker ?? ''), text: String(l.text) })) : []);
+  const c = isObj(p.campaign) ? p.campaign : {};
+  out.campaign = {
+    enabled: Boolean(c.enabled),
+    title: c.title ?? '',
+    intro: c.intro ?? '',
+    chapters: (Array.isArray(c.chapters) ? c.chapters : []).filter(isObj).map((ch, ci) => ({
+      id: ch.id ?? `chuong-${ci + 1}`,
+      name: ch.name ?? `Chương ${ci + 1}`,
+      stages: (Array.isArray(ch.stages) ? ch.stages : []).filter(isObj).map((st, si) => ({
+        ...st,
+        id: st.id ?? `man-${ci + 1}-${si + 1}`,
+        name: st.name ?? `Màn ${si + 1}`,
+        biome: biomeIds.has(st.biome) ? st.biome : out.biomes[0].id,
+        objective: isObj(st.objective) && ['exit', 'kills', 'boss'].includes(st.objective.type) ? st.objective : { type: 'exit' },
+        par: Number(st.par) > 0 ? Number(st.par) : 180,
+        reward: { ash: Math.max(0, Number(st.reward?.ash) || 0) },
+        before: lines(st.before),
+        after: lines(st.after),
+      })),
+    })),
+  };
+  out.leveling = { enabled: false, hpPerLevel: 8, dmgPerLevel: 0.05, maxLevel: 20, ...(isObj(p.leveling) ? p.leveling : {}) };
   if (!out.weapons[out.hero.startWeapon]) out.hero.startWeapon = Object.keys(out.weapons)[0];
   if (!out.skills[out.hero.startSkill]) out.hero.startSkill = Object.keys(out.skills)[0];
   return out;

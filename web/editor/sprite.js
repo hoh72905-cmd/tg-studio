@@ -6,7 +6,7 @@ import { bound, card, field, h, row } from './ui.js';
 
 // Bảng màu Endesga 32 (dùng tự do) + trong suốt
 const PALETTE = ['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622', '#feae34', '#fee761', '#63c74d', '#3e8948', '#265c42', '#193c3e', '#124e89', '#0099db', '#2ce8f5', '#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569'];
-const SIZES = [16, 24, 32, 48, 64];
+const SIZES = [16, 24, 32, 48, 64, 96, 128];
 const TOOLS = [
   ['pen', '✏', 'Bút (B)', 'b'],
   ['eraser', '⌫', 'Tẩy (E)', 'e'],
@@ -14,7 +14,10 @@ const TOOLS = [
   ['picker', '💧', 'Hút màu (I)', 'i'],
   ['line', '╱', 'Đường thẳng (L)', 'l'],
   ['rect', '▭', 'Hình chữ nhật (R)', 'r'],
+  ['shade', '☀', 'Tô sáng (chuột trái) / tô tối (chuột phải) để đánh bóng (S)', 's'],
+  ['replace', '🔁', 'Thay mọi điểm cùng màu bằng màu đang chọn (H)', 'h'],
 ];
+const ZOOMS = { 0: 'Vừa khung', 4: '×4', 8: '×8', 12: '×12', 16: '×16', 24: '×24' };
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const partsImage = new Image();
 partsImage.src = PARTS_IMAGE;
@@ -90,6 +93,8 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
   let onion = true;
   let grid = true;
   let partTab = 'torso';
+  let brush = 1;
+  let zoomLevel = 0;
   const zoom = () => Math.max(4, Math.floor(Math.min(520, window.innerHeight - 300) / Math.max(doc.w, doc.h)));
 
   const canvas = h('canvas', { class: 'px-canvas', tabindex: 0 });
@@ -104,6 +109,8 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     const z = zoom();
     canvas.width = doc.w * z;
     canvas.height = doc.h * z;
+    canvas.classList.toggle('zoomed', zoomLevel > 0);
+    canvas.style.width = zoomLevel > 0 ? `${doc.w * zoomLevel}px` : '';
     ctx.imageSmoothingEnabled = false;
     for (let y = 0; y < doc.h; y++) for (let x = 0; x < doc.w; x++) {
       ctx.fillStyle = (x + y) % 2 ? '#2a2238' : '#1f1a2b';
@@ -139,6 +146,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     paint();
     renderFrames();
     renderPreview();
+    renderCheck();
   }
 
   // ---------------------------------------------------------------- thao tác điểm ảnh
@@ -148,11 +156,17 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     const i = (y * doc.w + x) * 4;
     return [d[i], d[i + 1], d[i + 2], d[i + 3]];
   };
-  const setPx = (x, y, rgba) => {
+  const setOne = (x, y, rgba) => {
     if (x < 0 || y < 0 || x >= doc.w || y >= doc.h) return;
     const d = frameData().data;
     const put = (px) => {
       const i = (y * doc.w + px) * 4;
+      if (typeof rgba === 'function') {
+        const v = rgba([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+        if (!v) return;
+        [d[i], d[i + 1], d[i + 2], d[i + 3]] = v;
+        return;
+      }
       d[i] = rgba[0];
       d[i + 1] = rgba[1];
       d[i + 2] = rgba[2];
@@ -161,19 +175,39 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     put(x);
     if (mirror) put(doc.w - 1 - x);
   };
+  /** Vẽ một điểm theo cỡ bút (1-3). */
+  const setPx = (x, y, rgba) => {
+    const r = brush - 1;
+    for (let dy = 0; dy <= r; dy++) for (let dx = 0; dx <= r; dx++) setOne(x + dx - Math.floor(r / 2), y + dy - Math.floor(r / 2), rgba);
+  };
+  /** Làm sáng / tối một màu (đánh bóng). */
+  const shadeFn = (darker) => (px) => {
+    if (!px[3]) return null;
+    const k = darker ? 0.8 : 1.18;
+    return [Math.min(255, Math.round(px[0] * k + (darker ? 0 : 8))), Math.min(255, Math.round(px[1] * k + (darker ? 0 : 8))), Math.min(255, Math.round(px[2] * k + (darker ? 0 : 8))), px[3]];
+  };
   const ink = () => (tool === 'eraser' ? [0, 0, 0, 0] : hexToRgba(color));
+  const copyFrames = () => doc.frames.map((f) => new ImageData(new Uint8ClampedArray(f.data), f.width, f.height));
+  const state = () => ({ frame: doc.frame, w: doc.w, h: doc.h, frames: copyFrames() });
+  /** Chụp lại toàn bộ hình (mọi khung) trước mỗi thao tác để hoàn tác được cả thêm / xoá / đổi khung. */
   function snapshot() {
-    doc.undo.push({ frame: doc.frame, data: new ImageData(new Uint8ClampedArray(frameData().data), doc.w, doc.h) });
-    if (doc.undo.length > 60) doc.undo.shift();
+    doc.undo.push(state());
+    if (doc.undo.length > 80) doc.undo.shift();
     doc.redo = [];
   }
   function undo(stack = doc.undo, other = doc.redo) {
     const s = stack.pop();
     if (!s) return;
-    doc.frame = Math.min(s.frame, doc.frames.length - 1);
-    other.push({ frame: doc.frame, data: new ImageData(new Uint8ClampedArray(frameData().data), doc.w, doc.h) });
-    doc.frames[doc.frame] = s.data;
+    other.push(state());
+    Object.assign(doc, { w: s.w, h: s.h, frames: s.frames, frame: Math.min(s.frame, s.frames.length - 1), dirty: true });
     refreshAll();
+    updateHistoryButtons();
+  }
+  const undoBtn = h('button', { type: 'button', class: 'btn small', id: 'px-undo', title: 'Hoàn tác (Ctrl+Z)', onclick: () => undo() }, '↶ Hoàn tác');
+  const redoBtn = h('button', { type: 'button', class: 'btn small', id: 'px-redo', title: 'Làm lại (Ctrl+Y)', onclick: () => undo(doc.redo, doc.undo) }, '↷ Làm lại');
+  function updateHistoryButtons() {
+    undoBtn.disabled = !doc.undo.length;
+    redoBtn.disabled = !doc.redo.length;
   }
   function line(x0, y0, x1, y1, rgba) {
     const dx = Math.abs(x1 - x0);
@@ -220,20 +254,28 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       return;
     }
     snapshot();
-    const rgba = erase ? [0, 0, 0, 0] : ink();
+    const rgba = tool === 'shade' ? shadeFn(erase) : erase ? [0, 0, 0, 0] : ink();
     if (tool === 'fill') {
       fill(x, y, rgba);
       return commit();
     }
+    if (tool === 'replace') {
+      const target = getPx(x, y).join(',');
+      const to = erase ? [0, 0, 0, 0] : ink();
+      const d = frameData().data;
+      for (let i = 0; i < d.length; i += 4) if ([d[i], d[i + 1], d[i + 2], d[i + 3]].join(',') === target) d.set(to, i);
+      return commit();
+    }
     drag = { x, y, lx: x, ly: y, rgba, base: new Uint8ClampedArray(frameData().data) };
-    if (tool === 'pen' || tool === 'eraser') setPx(x, y, rgba);
+    if (tool === 'pen' || tool === 'eraser' || tool === 'shade') setPx(x, y, rgba);
     paint();
   });
   canvas.addEventListener('pointermove', (e) => {
     const [x, y] = cellAt(e);
     status.textContent = x >= 0 && y >= 0 && x < doc.w && y < doc.h ? `Ô (${x}, ${y}) · ${doc.w}×${doc.h} · khung ${doc.frame + 1}/${doc.frames.length}` : '';
     if (!drag) return;
-    if (tool === 'pen' || tool === 'eraser') {
+    if (tool === 'pen' || tool === 'eraser' || tool === 'shade') {
+      if (tool === 'shade' && x === drag.lx && y === drag.ly) return;
       line(drag.lx, drag.ly, x, y, drag.rgba);
       drag.lx = x;
       drag.ly = y;
@@ -259,6 +301,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
   function commit() {
     doc.dirty = true;
     refreshAll();
+    updateHistoryButtons();
   }
   canvas.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') return e.preventDefault(), e.shiftKey ? undo(doc.redo, doc.undo) : undo();
@@ -278,22 +321,25 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     }));
   }
   const frameOps = {
-    add: () => (doc.frames.splice(doc.frame + 1, 0, new ImageData(doc.w, doc.h)), doc.frame++, commit()),
-    dup: () => (doc.frames.splice(doc.frame + 1, 0, new ImageData(new Uint8ClampedArray(frameData().data), doc.w, doc.h)), doc.frame++, commit()),
+    add: () => (snapshot(), doc.frames.splice(doc.frame + 1, 0, new ImageData(doc.w, doc.h)), doc.frame++, commit()),
+    dup: () => (snapshot(), doc.frames.splice(doc.frame + 1, 0, new ImageData(new Uint8ClampedArray(frameData().data), doc.w, doc.h)), doc.frame++, commit()),
     del: () => {
       if (doc.frames.length <= 1) return alert('Cần ít nhất một khung.');
+      snapshot();
       doc.frames.splice(doc.frame, 1);
       doc.frame = Math.max(0, doc.frame - 1);
       commit();
     },
     left: () => {
       if (doc.frame === 0) return;
+      snapshot();
       [doc.frames[doc.frame - 1], doc.frames[doc.frame]] = [doc.frames[doc.frame], doc.frames[doc.frame - 1]];
       doc.frame--;
       commit();
     },
     right: () => {
       if (doc.frame >= doc.frames.length - 1) return;
+      snapshot();
       [doc.frames[doc.frame + 1], doc.frames[doc.frame]] = [doc.frames[doc.frame], doc.frames[doc.frame + 1]];
       doc.frame++;
       commit();
@@ -321,6 +367,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     },
     /** Tạo hoạt ảnh đi bộ đơn giản: khung nhún lên 1 px. */
     walk: () => {
+      snapshot();
       const base = new Uint8ClampedArray(doc.frames[0].data);
       const up = new ImageData(doc.w, doc.h);
       for (let y = 1; y < doc.h; y++) up.data.set(base.subarray(y * doc.w * 4, (y + 1) * doc.w * 4), (y - 1) * doc.w * 4);
@@ -329,6 +376,130 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       commit();
     },
   };
+
+  // ---------------------------------------------------------------- tự sửa: viền, căn đáy, cắt viền thừa
+  /** Khung bao chung của mọi khung (điểm có màu). */
+  function unionBox() {
+    let box = null;
+    for (const f of doc.frames) {
+      for (let y = 0; y < doc.h; y++) for (let x = 0; x < doc.w; x++) {
+        if (!f.data[(y * doc.w + x) * 4 + 3]) continue;
+        box = box ? { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) } : { x0: x, y0: y, x1: x, y1: y };
+      }
+    }
+    return box;
+  }
+  const fixes = {
+    /** Viền 1 điểm ảnh màu đang chọn (hoặc gần đen) quanh nhân vật, ở mọi khung. */
+    outline: (rgba = hexToRgba(color === '#ffffff' ? '#181425' : color)) => {
+      snapshot();
+      for (const f of doc.frames) {
+        const src = new Uint8ClampedArray(f.data);
+        const opaque = (x, y) => x >= 0 && y >= 0 && x < doc.w && y < doc.h && src[(y * doc.w + x) * 4 + 3] > 0;
+        for (let y = 0; y < doc.h; y++) for (let x = 0; x < doc.w; x++) {
+          if (opaque(x, y) || !(opaque(x - 1, y) || opaque(x + 1, y) || opaque(x, y - 1) || opaque(x, y + 1))) continue;
+          f.data.set(rgba, (y * doc.w + x) * 4);
+        }
+      }
+      commit();
+    },
+    /** Dời mọi khung xuống để chân chạm đáy khung (nhân vật không bị lơ lửng trong game). */
+    alignBottom: () => {
+      const box = unionBox();
+      if (!box || box.y1 === doc.h - 1) return;
+      const dy = doc.h - 1 - box.y1;
+      const keep = doc.frame;
+      for (let i = 0; i < doc.frames.length; i++) {
+        doc.frame = i;
+        if (i === 0) frameOps.shift(0, dy);
+        else {
+          const src = new Uint8ClampedArray(frameData().data);
+          const d = frameData().data;
+          d.fill(0);
+          for (let y = 0; y + dy < doc.h; y++) d.set(src.subarray(y * doc.w * 4, (y + 1) * doc.w * 4), (y + dy) * doc.w * 4);
+        }
+      }
+      doc.frame = keep;
+      commit();
+    },
+    /** Cắt khoảng trống thừa quanh nhân vật (giữ mọi khung cùng cỡ) để nhân vật hiện to, rõ trong game. */
+    crop: () => {
+      const box = unionBox();
+      if (!box) return;
+      snapshot();
+      const w = box.x1 - box.x0 + 1;
+      const hh = box.y1 - box.y0 + 1;
+      doc.frames = doc.frames.map((f) => {
+        const out = new ImageData(w, hh);
+        for (let y = 0; y < hh; y++) out.data.set(f.data.subarray(((box.y0 + y) * doc.w + box.x0) * 4, ((box.y0 + y) * doc.w + box.x0 + w) * 4), y * w * 4);
+        return out;
+      });
+      doc.w = w;
+      doc.h = hh;
+      commit();
+    },
+  };
+
+  /** Kiểm tra thiết kế nhân vật: lỗi khiến nhân vật hiện sai trong game + gợi ý cho đẹp hơn. */
+  function checkDesign() {
+    const out = [];
+    const add = (level, text, fix, label) => out.push({ level, text, fix, label });
+    const empty = doc.frames.map((f, i) => (f.data.some((v, k) => k % 4 === 3 && v) ? -1 : i)).filter((i) => i >= 0);
+    if (empty.length === doc.frames.length) {
+      add('error', 'Hình đang trống - hãy vẽ hoặc ghép phụ kiện.');
+      return out;
+    }
+    if (empty.length) add('error', `Khung ${empty.map((i) => i + 1).join(', ')} trống - nhân vật sẽ nhấp nháy biến mất khi chạy hoạt ảnh.`, frameOps.del, 'Xoá khung đang chọn');
+    const box = unionBox();
+    if (box.y1 < doc.h - 2) add('warn', `Chân nhân vật cách đáy khung ${doc.h - 1 - box.y1} điểm ảnh - trong game nhân vật sẽ lơ lửng trên mặt đất.`, fixes.alignBottom, 'Căn xuống đáy');
+    const bottoms = doc.frames.map((f) => {
+      for (let y = doc.h - 1; y >= 0; y--) for (let x = 0; x < doc.w; x++) if (f.data[(y * doc.w + x) * 4 + 3]) return y;
+      return -1;
+    }).filter((y) => y >= 0);
+    if (Math.max(...bottoms) - Math.min(...bottoms) > 2) add('warn', 'Chân nhân vật ở độ cao khác nhau giữa các khung - hoạt ảnh sẽ bị giật lên xuống. Dùng ↑ ↓ để chỉnh từng khung.');
+    const bh = box.y1 - box.y0 + 1;
+    const bw = box.x1 - box.x0 + 1;
+    if (bh < doc.h * 0.6 || bw < doc.w * 0.5) add('tip', `Nhân vật chỉ chiếm ${bw}×${bh} trong khung ${doc.w}×${doc.h} - game phóng theo cỡ khung nên nhân vật sẽ trông nhỏ.`, fixes.crop, 'Cắt viền thừa');
+    // màu
+    const colors = new Set();
+    let edge = 0;
+    let darkEdge = 0;
+    let lum = 0;
+    let n = 0;
+    let lonely = 0;
+    const f = frameData().data;
+    const at = (x, y) => (x < 0 || y < 0 || x >= doc.w || y >= doc.h ? 0 : f[(y * doc.w + x) * 4 + 3]);
+    for (const fr of doc.frames) for (let i = 0; i < fr.data.length; i += 4) if (fr.data[i + 3]) colors.add(`${fr.data[i]},${fr.data[i + 1]},${fr.data[i + 2]}`);
+    for (let y = 0; y < doc.h; y++) for (let x = 0; x < doc.w; x++) {
+      const i = (y * doc.w + x) * 4;
+      if (!f[i + 3]) continue;
+      const L = 0.299 * f[i] + 0.587 * f[i + 1] + 0.114 * f[i + 2];
+      lum += L;
+      n++;
+      const neighbours = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].filter(Boolean).length;
+      if (neighbours < 4) {
+        edge++;
+        if (L < 70) darkEdge++;
+      }
+      if (neighbours === 0 && ![at(x - 1, y - 1), at(x + 1, y - 1), at(x - 1, y + 1), at(x + 1, y + 1)].some(Boolean)) lonely++;
+    }
+    if (edge > 8 && darkEdge / edge < 0.35) add('tip', 'Nhân vật chưa có viền tối - thêm viền giúp nhân vật nổi bật trên mọi cảnh nền.', () => fixes.outline(hexToRgba('#181425')), 'Thêm viền tối');
+    if (n && lum / n < 45) add('warn', 'Nhân vật quá tối - khó nhìn thấy trên nền hầm ngục tối. Dùng công cụ ☀ để tô sáng bớt.');
+    if (colors.size > 40) add('tip', `Dùng tới ${colors.size} màu - hình pixel đẹp thường chỉ 8-24 màu. Dùng 🔁 để gộp các màu gần giống nhau.`);
+    if (lonely > 2) add('tip', `Có ${lonely} điểm ảnh lẻ loi đứng riêng - thường là chấm thừa, nên xoá cho gọn.`);
+    if (doc.frames.length === 1) add('tip', 'Chỉ có 1 khung - thêm khung để nhân vật có hoạt ảnh sinh động.', frameOps.walk, '🚶 Tự tạo dáng đi');
+    if (doc.dirty) add('warn', 'Hình chưa lưu - bấm 💾 Lưu để dùng trong game.');
+    else if (doc.id && !(project.hero.asset === doc.id || Object.values(project.enemies).some((e) => e.asset === doc.id))) add('tip', 'Hình đã lưu nhưng chưa gán cho nhân vật / kẻ địch nào - dùng "Lưu & gán".');
+    return out;
+  }
+  const checkBox = h('div', { class: 'px-check' });
+  function renderCheck() {
+    const list = checkDesign();
+    checkBox.replaceChildren(
+      ...(list.length ? list.map((i) => h('div', { class: `issue ${i.level}` }, h('span', {}, { error: '❌', warn: '⚠', tip: '💡' }[i.level]), h('span', { class: 'grow' }, i.text), i.fix ? h('button', { type: 'button', class: 'btn small', onclick: () => (i.fix(), renderCheck()) }, i.label) : null))
+        : [h('p', { class: 'ok-line' }, '✓ Nhân vật ổn: có viền, chạm đáy, đủ khung.')]),
+    );
+  }
 
   // ---------------------------------------------------------------- xem trước hoạt ảnh
   let previewTimer = null;
@@ -399,6 +570,32 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     else commit();
   }
 
+  // ---------------------------------------------------------------- mở ảnh từ máy để vẽ sửa
+  const importInput = h('input', { type: 'file', accept: 'image/png,image/gif,image/webp,image/jpeg', hidden: true });
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    if (!file) return;
+    if (doc.dirty && !confirm('Hình đang vẽ chưa lưu. Bỏ thay đổi?')) return;
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+    const k = Math.min(1, 128 / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * k));
+    const hh = Math.max(1, Math.round(img.height * k));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = hh;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(img, 0, 0, w, hh);
+    URL.revokeObjectURL(img.src);
+    doc = newDoc(w, hh, file.name.replace(/\.[^.]+$/, ''));
+    doc.frames = [cx.getImageData(0, 0, w, hh)];
+    doc.dirty = true;
+    render();
+  });
+
   // ---------------------------------------------------------------- lưu, mở, gán
   function save() {
     project.assets ??= {};
@@ -451,8 +648,9 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
           h('div', { class: 'px-tools' }, ...toolButtons, mirrorButton),
           h('label', { class: 'check' }, (() => { const c = h('input', { type: 'checkbox', checked: onion }); c.addEventListener('change', () => ((onion = c.checked), paint())); return c; })(), 'Bóng khung trước'),
           h('label', { class: 'check' }, (() => { const c = h('input', { type: 'checkbox', checked: grid }); c.addEventListener('change', () => ((grid = c.checked), paint())); return c; })(), 'Lưới'),
-          h('button', { type: 'button', class: 'btn small', title: 'Hoàn tác (Ctrl+Z)', onclick: () => undo() }, '↶'),
-          h('button', { type: 'button', class: 'btn small', title: 'Làm lại (Ctrl+Y)', onclick: () => undo(doc.redo, doc.undo) }, '↷'),
+          undoBtn, redoBtn,
+          h('label', { class: 'inline' }, 'Cỡ bút', (() => { const sel = h('select', {}, ...[1, 2, 3].map((n) => h('option', { value: n }, `${n}×${n}`))); sel.value = brush; sel.addEventListener('change', () => (brush = Number(sel.value))); return sel; })()),
+          h('label', { class: 'inline' }, 'Phóng to', (() => { const sel = h('select', { id: 'px-zoom' }, ...Object.entries(ZOOMS).map(([v, l]) => h('option', { value: v }, l))); sel.value = zoomLevel; sel.addEventListener('change', () => ((zoomLevel = Number(sel.value)), paint())); return sel; })()),
         ),
         h('div', { class: 'px-stage' }, canvas),
         h('div', { class: 'toolbar small' },
@@ -462,6 +660,9 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
           h('button', { type: 'button', class: 'btn small', onclick: () => frameOps.shift(0, -1) }, '↑'),
           h('button', { type: 'button', class: 'btn small', onclick: () => frameOps.shift(0, 1) }, '↓'),
           h('button', { type: 'button', class: 'btn small', onclick: frameOps.flip }, 'Lật ngang'),
+          h('button', { type: 'button', class: 'btn small', title: 'Viền 1 điểm ảnh màu đang chọn quanh nhân vật (mọi khung)', onclick: () => fixes.outline() }, '◌ Thêm viền'),
+          h('button', { type: 'button', class: 'btn small', title: 'Cho chân nhân vật chạm đáy khung', onclick: fixes.alignBottom }, '⤓ Căn đáy'),
+          h('button', { type: 'button', class: 'btn small', title: 'Cắt khoảng trống thừa quanh nhân vật', onclick: fixes.crop }, '✂ Cắt viền thừa'),
           h('button', { type: 'button', class: 'btn small danger', onclick: frameOps.clear }, 'Xoá khung'),
         ),
         h('div', { class: 'px-palette' }, ...swatches, swatch),
@@ -480,6 +681,27 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         preview,
         field('Tốc độ (khung/giây)', bound(doc, 'fps', () => renderPreview(), { type: 'range', min: 1, max: 20, step: 1 })),
         h('button', { type: 'button', class: 'btn primary', id: 'px-save', onclick: save }, doc.id ? '💾 Lưu thay đổi' : '💾 Lưu vào tài nguyên'),
+        h('div', { class: 'row tight-row' },
+          h('button', { type: 'button', class: 'btn small', title: 'Lưu thành một hình mới, giữ nguyên hình cũ', onclick: () => ((doc.id = null), (doc.name = `${doc.name} (bản sao)`), save()) }, '⧉ Lưu bản sao'),
+          h('button', { type: 'button', class: 'btn small', title: 'Tải dải khung PNG về máy', onclick: () => {
+            const a = Object.assign(document.createElement('a'), { href: stripDataURL(doc), download: `${doc.name || 'nhan-vat'}.png` });
+            document.body.append(a);
+            a.click();
+            a.remove();
+          } }, '⬇ Tải PNG'),
+          h('button', { type: 'button', class: 'btn small', title: 'Mở ảnh PNG trên máy để vẽ sửa (ảnh lớn được thu về tối đa 128 px)', onclick: () => importInput.click() }, '📂 Mở ảnh'),
+          doc.id ? h('button', { type: 'button', class: 'btn small danger', onclick: () => {
+            if (!confirm(`Xoá hình "${doc.name}" khỏi dự án? Nhân vật / kẻ địch đang dùng sẽ quay về hình có sẵn.`)) return;
+            delete project.assets[doc.id];
+            if (project.hero.asset === doc.id) project.hero.asset = null;
+            for (const e of Object.values(project.enemies)) if (e.asset === doc.id) e.asset = null;
+            doc = newDoc();
+            changed('assets');
+            render();
+          } }, '🗑 Xoá hình') : null,
+        ),
+        h('h3', {}, 'Kiểm tra thiết kế'),
+        checkBox,
         row(
           field('Dùng cho', bound(target, 'v', () => {}, { options: targets })),
           h('button', { type: 'button', class: 'btn small', onclick: () => {
@@ -499,9 +721,11 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         h('p', { class: 'muted small' }, 'Phụ kiện: Roguelike Characters - Kenney (CC0).'),
       ),
     );
+    host.append(importInput);
     setColor(color);
     renderParts();
     refreshAll();
+    updateHistoryButtons();
   }
   render();
 }

@@ -4,6 +4,8 @@ import { upgradeCost } from './defaults.js';
 import { input } from './input.js';
 import { project } from './project.js';
 import { buyUpgrade, persist, save, upgradeLevel } from './save.js';
+import { campaign, isUnlocked, leveling, levelInfo, objectiveText, stageById, stages, starsOf, totalStars } from './campaign.js';
+import { spriteInfo } from './custom.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 function h(tag, props = {}, ...children) {
@@ -33,7 +35,7 @@ export function createUI(root, game, { embedded = false } = {}) {
         h('div', { class: 'tt-hp' }, h('div', { class: 'tt-hp-rally' }), h('div', { class: 'tt-hp-fill' }), h('span', { class: 'tt-hp-text' })),
         h('div', { class: 'tt-flasks' }),
       ),
-      h('div', { class: 'tt-right' }, h('div', { class: 'tt-biome' }), h('canvas', { class: 'tt-minimap', width: 120, height: 48 })),
+      h('div', { class: 'tt-right' }, h('div', { class: 'tt-biome' }), h('div', { class: 'tt-objective', hidden: true }), h('canvas', { class: 'tt-minimap', width: 120, height: 48 })),
     ),
     h('div', { class: 'tt-bottom' },
       h('div', { class: 'tt-slot tt-weapon' }, h('img', { alt: '' }), h('span', { class: 'tt-key' }, 'J'), h('span', { class: 'tt-name' })),
@@ -82,7 +84,8 @@ export function createUI(root, game, { embedded = false } = {}) {
       h('h1', {}, p.name),
       h('p', { class: 'tt-sub' }, p.description),
       h('div', { class: 'tt-menu' },
-        button('▶ Bắt đầu lượt mới', start, { class: 'primary' }),
+        campaign() ? button(`🗺 Chiến dịch  ·  ★ ${totalStars()}/${stages().length * 3}`, worldMap, { class: 'primary' }) : null,
+        button(campaign() ? '▶ Chơi tự do (qua mọi vùng)' : '▶ Bắt đầu lượt mới', () => start(), { class: campaign() ? '' : 'primary' }),
         button(`⚒ Lò Rèn  ·  ${save.ash} Tro`, forge),
         button('? Cách chơi', howto),
         button('⚙ Cài đặt', () => settings(title)),
@@ -91,14 +94,137 @@ export function createUI(root, game, { embedded = false } = {}) {
     ));
   }
 
-  function start() {
+  function start(stageId = null) {
     initAudio();
     hideOverlay();
     hud.hidden = false;
-    scene.startRun();
+    scene.startRun(stageId);
   }
 
-  function forge() {
+  // ---------------------------------------------------------------- chiến dịch chinh phục
+  const STAR = (n, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n));
+  function levelBar() {
+    if (!leveling().enabled) return null;
+    const L = levelInfo();
+    return h('div', { class: 'tt-level' }, h('strong', {}, `Cấp ${L.level}`), h('div', { class: 'tt-xp' }, h('div', { style: `width:${L.level >= L.max ? 100 : Math.round((L.into / L.need) * 100)}%` })), h('small', {}, L.level >= L.max ? 'Cấp tối đa' : `${L.into}/${L.need} KN`));
+  }
+  function worldMap() {
+    const c = campaign();
+    if (!c) return title();
+    hud.hidden = true;
+    const list = stages();
+    const current = list.find((st) => isUnlocked(st.id) && !starsOf(st.id))?.id;
+    show(h('div', { class: 'tt-panel tt-map' },
+      h('div', { class: 'tt-map-head' },
+        h('div', {}, h('h2', {}, c.title || project().name), h('small', {}, `★ ${totalStars()}/${list.length * 3} · ${list.filter((st) => starsOf(st.id)).length}/${list.length} màn đã chinh phục`)),
+        levelBar(),
+      ),
+      h('div', { class: 'tt-chapters' }, ...c.chapters.map((ch, ci) => h('div', { class: 'tt-chapter' },
+        h('div', { class: 'tt-chapter-name' }, `Chương ${ci + 1} · ${ch.name}`),
+        h('div', { class: 'tt-nodes' }, ...ch.stages.map((st, si) => {
+          const open = isUnlocked(st.id);
+          const stars = starsOf(st.id);
+          return h('button', { type: 'button', class: `tt-node${open ? '' : ' locked'}${st.id === current ? ' current' : ''}${st.objective?.type === 'boss' ? ' boss' : ''}`, disabled: !open, 'data-stage': st.id, onclick: () => (sfx('select'), stageBrief(st.id)) },
+            h('span', { class: 'tt-node-num' }, open ? (st.objective?.type === 'boss' ? '☠' : String(si + 1)) : '🔒'),
+            h('span', { class: 'tt-node-name' }, st.name),
+            h('span', { class: 'tt-node-stars' }, open ? STAR(stars) : ''),
+          );
+        })),
+      ))),
+      h('div', { class: 'tt-menu row' }, button('← Màn hình chính', title), button(`⚒ Lò Rèn · ${save.ash} Tro`, () => forge(worldMap))),
+    ));
+  }
+  function stageBrief(id) {
+    const st = stageById(id);
+    if (!st) return worldMap();
+    const biome = project().biomes.find((b) => b.id === st.biome);
+    show(h('div', { class: 'tt-panel tt-small' },
+      h('small', { class: 'tt-sub' }, `Chương ${st.chapter + 1} · ${st.chapterName}`),
+      h('h2', {}, st.name),
+      h('div', { class: 'tt-stats' },
+        h('div', {}, h('span', {}, 'Mục tiêu'), h('strong', {}, objectiveText(st.objective))),
+        h('div', {}, h('span', {}, 'Vùng đất'), h('strong', {}, biome?.name ?? '?')),
+        h('div', {}, h('span', {}, 'Sao tốt nhất'), h('strong', { class: 'tt-gold-text' }, STAR(starsOf(id)))),
+        h('div', {}, h('span', {}, '★★★ khi'), h('strong', {}, `≤ 1 bình máu · dưới ${fmtTime(st.par ?? 180)}`)),
+        st.reward?.ash && !starsOf(id) ? h('div', {}, h('span', {}, 'Thưởng lần đầu'), h('strong', {}, `${st.reward.ash} Tro`)) : null,
+      ),
+      h('div', { class: 'tt-menu' },
+        button('⚔ Vào trận', () => dialogue(st.before, () => start(id)), { class: 'primary' }),
+        button('← Bản đồ', worldMap),
+      ),
+    ));
+  }
+  /** Chân dung người nói: nhân vật chính, kẻ địch (theo tên) hoặc người dẫn chuyện. */
+  function portrait(speaker) {
+    const p = project();
+    let info = null;
+    if (speaker && speaker === p.hero.name) {
+      info = p.hero.asset ? spriteInfo(p.hero.asset) : p.genre === 'topdown' ? { tile: p.hero.sprite ?? 97 } : { src: 'assets/knight/combat-ready-idle.png', frameW: 22, frameH: 24 };
+    } else if (speaker) {
+      const e = Object.values(p.enemies).find((x) => x.name === speaker);
+      if (e) info = e.asset ? spriteInfo(e.asset) : p.genre === 'topdown' ? { tile: e.sprite ?? 123 } : null;
+    }
+    const c = h('canvas', { class: 'tt-portrait', width: 64, height: 64 });
+    if (!info) return speaker ? c : null;
+    const img = new Image();
+    img.onload = () => {
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const [sx, sy, sw, sh] = info.tile != null ? [(info.tile % 12) * 16, Math.floor(info.tile / 12) * 16, 16, 16] : [0, 0, info.frameW, info.frameH];
+      const k = Math.min(64 / sw, 64 / sh);
+      ctx.drawImage(img, sx, sy, sw, sh, (64 - sw * k) / 2, 64 - sh * k, sw * k, sh * k);
+    };
+    img.src = info.tile != null ? 'assets/tiles/tinydungeon.png' : info.src;
+    return c;
+  }
+  /** Hội thoại cốt truyện: bấm / Space / Enter để xem tiếp. */
+  function dialogue(lines, done) {
+    const list = (lines ?? []).filter((l) => l?.text);
+    if (!list.length) return done();
+    let i = 0;
+    const step = () => {
+      if (i >= list.length) return done();
+      const l = list[i++];
+      const box = h('div', { class: `tt-dialog${l.speaker ? '' : ' narrator'}` },
+        portrait(l.speaker),
+        h('div', { class: 'tt-dialog-body' }, l.speaker ? h('strong', {}, l.speaker) : null, h('p', {}, l.text), h('small', {}, i < list.length ? 'Bấm để xem tiếp ▶' : 'Bấm để bắt đầu ▶')),
+      );
+      box.addEventListener('click', () => (sfx('select'), step()));
+      show(h('div', { class: 'tt-dialog-wrap' }, box, h('button', { type: 'button', class: 'tt-btn tt-skip', onclick: () => done() }, 'Bỏ qua ⏭')));
+      box.tabIndex = 0;
+      box.focus();
+      box.addEventListener('keydown', (e) => (e.code === 'Space' || e.code === 'Enter') && (e.preventDefault(), step()));
+    };
+    step();
+  }
+  function campaignResults(r) {
+    const c = r.campaign;
+    const st = c.stage;
+    const labels = ['Qua màn', 'Dùng ≤ 1 bình máu', `Xong dưới ${fmtTime(st.par ?? 180)}`];
+    const view = () => show(h('div', { class: 'tt-panel tt-small' },
+      h('h2', { class: r.victory ? 'win' : 'lose' }, r.victory ? 'Chinh phục thành công!' : 'Thất bại'),
+      h('p', { class: 'tt-sub' }, st.name),
+      r.victory ? h('div', { class: 'tt-bigstars' }, ...[0, 1, 2].map((k) => h('span', { class: k < c.stars ? 'on' : '' }, '★'))) : null,
+      r.victory ? h('div', { class: 'tt-star-list' }, ...labels.map((t, k) => h('span', { class: k < c.stars ? 'on' : '' }, `${k < c.stars ? '★' : '☆'} ${t}`))) : null,
+      h('div', { class: 'tt-stats' },
+        h('div', {}, h('span', {}, 'Kinh nghiệm'), h('strong', {}, `+${c.xp}`)),
+        c.levelAfter > c.levelBefore ? h('div', {}, h('span', {}, 'Lên cấp!'), h('strong', { class: 'win' }, `Cấp ${c.levelBefore} → ${c.levelAfter}`)) : null,
+        c.rewardAsh ? h('div', {}, h('span', {}, 'Thưởng chinh phục'), h('strong', {}, `+${c.rewardAsh} Tro`)) : null,
+        h('div', {}, h('span', {}, 'Kẻ địch đã hạ'), h('strong', {}, r.kills)),
+        h('div', {}, h('span', {}, 'Thời gian'), h('strong', {}, fmtTime(r.time))),
+      ),
+      levelBar(),
+      h('div', { class: 'tt-menu' },
+        c.next ? button(`▶ Màn tiếp: ${c.next.name}`, () => stageBrief(c.next.id), { class: 'primary' }) : null,
+        button('🔁 Chơi lại màn', () => (scene.attract(), dialogue([], () => start(st.id))), { class: c.next ? '' : 'primary' }),
+        button('🗺 Bản đồ chinh phục', () => (scene.attract(), worldMap())),
+      ),
+    ));
+    if (r.victory && st.after?.length) dialogue(st.after, view);
+    else view();
+  }
+
+  function forge(back = title) {
     const p = project();
     const list = h('div', { class: 'tt-list' },
       ...p.upgrades.map((up) => {
@@ -111,7 +237,7 @@ export function createUI(root, game, { embedded = false } = {}) {
             : button(`${cost} Tro`, () => {
               if (buyUpgrade(up.id)) {
                 sfx('pickup');
-                forge();
+                forge(back);
               } else sfx('warn');
             }, { disabled: save.ash < cost }),
         );
@@ -120,7 +246,7 @@ export function createUI(root, game, { embedded = false } = {}) {
       h('h2', {}, '⚒ Lò Rèn'),
       h('p', { class: 'tt-dim' }, `Bạn có ${save.ash} Tro. Tro rơi ra khi hạ kẻ địch và chỉ được giữ lại khi bạn tới cổng ra của một vùng.`),
       list,
-      h('div', { class: 'tt-menu row' }, button('← Quay lại', title)),
+      h('div', { class: 'tt-menu row' }, button('← Quay lại', back)),
     ));
   }
 
@@ -228,6 +354,7 @@ export function createUI(root, game, { embedded = false } = {}) {
   function results(r) {
     hud.hidden = true;
     stopMusic();
+    if (r.campaign) return campaignResults(r);
     show(h('div', { class: 'tt-panel tt-small' },
       h('h2', { class: r.victory ? 'win' : 'lose' }, r.victory ? 'Chiến thắng!' : 'Bạn đã gục ngã'),
       h('div', { class: 'tt-stats' },
@@ -353,9 +480,12 @@ export function createUI(root, game, { embedded = false } = {}) {
     icons = game.registry.get('icons') ?? {};
     loading.remove();
     setVolumes(save.settings);
-    if (embedded) {
-      start(); // chơi thử từ trình biên tập: vào thẳng game
-    } else title();
+    const params = new URLSearchParams(location.search);
+    const stageParam = params.get('stage');
+    if (stageParam && stageById(stageParam)) start(stageParam); // chơi thử một màn từ trình biên tập
+    else if (embedded && campaign()) worldMap(); // dự án có chiến dịch: vào bản đồ chinh phục
+    else if (embedded) start(); // chơi thử từ trình biên tập: vào thẳng game
+    else title();
   });
   game.events.on('hud', updateHud);
   game.events.on('minimap', drawMinimap);
@@ -366,6 +496,11 @@ export function createUI(root, game, { embedded = false } = {}) {
     setTimeout(() => banner.remove(), 2600);
   });
   game.events.on('toast', toast);
+  game.events.on('objective', (text) => {
+    const el = $('.tt-objective', hud);
+    el.hidden = !text;
+    if (text) setText(el, 'objective', `◎ ${text}`);
+  });
   game.events.on('prompt', (label) => {
     const el = $('.tt-prompt', hud);
     el.hidden = !label;

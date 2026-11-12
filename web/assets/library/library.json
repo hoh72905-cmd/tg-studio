@@ -282,5 +282,183 @@
    "npc"
   ],
   "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "cyber-runner",
+  "name": "Lính neon (chạy)",
+  "file": "assets/library/cyber-runner.png",
+  "frameW": 47,
+  "frameH": 51,
+  "frames": 8,
+  "fps": 12,
+  "size": 50,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Warped City - ansimuz (CC0)"
+ },
+ {
+  "id": "cyber-idle",
+  "name": "Lính neon (đứng)",
+  "file": "assets/library/cyber-idle.png",
+  "frameW": 21,
+  "frameH": 51,
+  "frames": 4,
+  "fps": 6,
+  "size": 50,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Warped City - ansimuz (CC0)"
+ },
+ {
+  "id": "drone",
+  "name": "Drone tuần tra",
+  "file": "assets/library/drone.png",
+  "frameW": 36,
+  "frameH": 49,
+  "frames": 4,
+  "fps": 10,
+  "size": 30,
+  "tags": [
+   "enemy",
+   "flying"
+  ],
+  "credit": "Warped City - ansimuz (CC0)"
+ },
+ {
+  "id": "turret",
+  "name": "Tháp súng",
+  "file": "assets/library/turret.png",
+  "frameW": 25,
+  "frameH": 23,
+  "frames": 6,
+  "fps": 8,
+  "size": 22,
+  "tags": [
+   "enemy",
+   "ranged"
+  ],
+  "credit": "Warped City - ansimuz (CC0)"
+ },
+ {
+  "id": "swamp-hunter",
+  "name": "Thợ săn đầm lầy",
+  "file": "assets/library/swamp-hunter.png",
+  "frameW": 54,
+  "frameH": 48,
+  "frames": 14,
+  "fps": 14,
+  "size": 44,
+  "tags": [
+   "hero"
+  ],
+  "credit": "GothicVania Swamp - ansimuz (CC0)"
+ },
+ {
+  "id": "spider",
+  "name": "Nhện đầm",
+  "file": "assets/library/spider.png",
+  "frameW": 29,
+  "frameH": 19,
+  "frames": 4,
+  "fps": 10,
+  "size": 20,
+  "tags": [
+   "enemy",
+   "ground"
+  ],
+  "credit": "GothicVania Swamp - ansimuz (CC0)"
+ },
+ {
+  "id": "swamp-thing",
+  "name": "Quái bùn",
+  "file": "assets/library/swamp-thing.png",
+  "frameW": 24,
+  "frameH": 38,
+  "frames": 4,
+  "fps": 8,
+  "size": 40,
+  "tags": [
+   "enemy",
+   "ground",
+   "heavy"
+  ],
+  "credit": "GothicVania Swamp - ansimuz (CC0)"
+ },
+ {
+  "id": "swamp-ghost",
+  "name": "Hồn đầm lầy",
+  "file": "assets/library/swamp-ghost.png",
+  "frameW": 27,
+  "frameH": 44,
+  "frames": 4,
+  "fps": 8,
+  "size": 40,
+  "tags": [
+   "enemy",
+   "flying"
+  ],
+  "credit": "GothicVania Swamp - ansimuz (CC0)"
+ },
+ {
+  "id": "forest-hero",
+  "name": "Hiệp sĩ rừng",
+  "file": "assets/library/forest-hero.png",
+  "frameW": 14,
+  "frameH": 22,
+  "frames": 6,
+  "fps": 10,
+  "size": 24,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Tiny RPG Forest - ansimuz (CC0)"
+ },
+ {
+  "id": "forest-hero-front",
+  "name": "Hiệp sĩ rừng (đi xuống)",
+  "file": "assets/library/forest-hero-front.png",
+  "frameW": 14,
+  "frameH": 24,
+  "frames": 6,
+  "fps": 10,
+  "size": 24,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Tiny RPG Forest - ansimuz (CC0)"
+ },
+ {
+  "id": "mole",
+  "name": "Chuột chũi",
+  "file": "assets/library/mole.png",
+  "frameW": 12,
+  "frameH": 20,
+  "frames": 4,
+  "fps": 8,
+  "size": 18,
+  "tags": [
+   "enemy",
+   "ground"
+  ],
+  "credit": "Tiny RPG Forest - ansimuz (CC0)"
+ },
+ {
+  "id": "treant",
+  "name": "Người cây",
+  "file": "assets/library/treant.png",
+  "frameW": 18,
+  "frameH": 29,
+  "frames": 4,
+  "fps": 6,
+  "size": 30,
+  "tags": [
+   "enemy",
+   "ground",
+   "heavy",
+   "boss"
+  ],
+  "credit": "Tiny RPG Forest - ansimuz (CC0)"
  }
 ]

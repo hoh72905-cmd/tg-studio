@@ -1,5 +1,6 @@
 // Mẫu game để bắt đầu: game hoàn chỉnh theo nhiều chủ đề + game trống để tự làm từ đầu.
 import { DEFAULT_PROJECT, DEFAULT_TOPDOWN } from './defaults.js';
+import { SETTINGS, buildGame } from './generator.js';
 
 const clone = (x) => structuredClone(x);
 const room = (id, name, kind, rows) => ({ id, name, kind, biomes: 'all', grid: rows });
@@ -122,8 +123,24 @@ function fox() {
   return p;
 }
 
+/** Mẫu chiến dịch chinh phục tạo bằng bộ máy tạo game (seed cố định để mẫu luôn giống nhau). */
+function conquest(id, name, desc, opts) {
+  const S = SETTINGS[opts.setting];
+  const sprites = S.roster.slice(0, 3).map((r) => r.lib);
+  const preview = opts.genre === 'topdown'
+    ? { topdown: true, tint: S.tints[0], sprites: [S.tdHero, ...sprites.slice(0, 2)] }
+    : { theme: S.themes[0], hero: 'knight', sprites: sprites.slice(0, 2) };
+  return { id, genre: opts.genre, campaign: true, name, desc, preview, build: () => buildGame({ chapters: 3, stagesPer: 3, difficulty: 'normal', ...opts, title: name }) };
+}
+
 /** Danh sách mẫu (hiện ở trang Bắt đầu). preview: cách vẽ ảnh minh hoạ. */
 export const GAME_TEMPLATES = [
+  conquest('conquest', 'Chinh Phục Vương Quốc', 'Chiến dịch 3 chương · 9 màn: hầm mộ → nhà thờ → thị trấn cổ. Cốt truyện, lên cấp, sao đánh giá.', { genre: 'platformer', setting: 'kingdom', seed: 11 }),
+  conquest('neon-city', 'Thành Phố Neon', 'Chiến dịch khoa học viễn tưởng: drone, tháp súng, lính đánh thuê giữa phố đêm rực đèn.', { genre: 'platformer', setting: 'neon', seed: 21 }),
+  conquest('swamp-curse', 'Đầm Lầy Nguyền Rủa', 'Nghĩa địa, đầm lầy sương, thị trấn bỏ hoang. Quái bùn, nhện, hồn ma và Chó Địa Ngục.', { genre: 'platformer', setting: 'night', seed: 31 }),
+  conquest('magic-forest', 'Rừng Phép Thuật', 'Rừng nắng, rừng ảo ảnh, vách đá phép thuật, núi hoàng hôn. Phiêu lưu nhẹ nhàng cho mọi lứa tuổi.', { genre: 'platformer', setting: 'forest', seed: 41, difficulty: 'easy' }),
+  conquest('forest-knight', 'Hiệp Sĩ Rừng Xanh', 'Nhập vai nhìn từ trên: hiệp sĩ rừng chinh phục 9 hầm ngục, chuột chũi, người cây, ếch chúa.', { genre: 'topdown', setting: 'forest', seed: 51 }),
+  conquest('night-hunter', 'Thợ Săn Bóng Đêm', 'Nhập vai nhìn từ trên: thợ săn quái vật đi qua các hầm mộ đầy xương, nhện và bóng ma.', { genre: 'topdown', setting: 'night', seed: 61, chapters: 2 }),
   { id: 'dungeon', genre: 'platformer', name: 'Hầm Ngục Tro Tàn', desc: 'Hiệp sĩ chém combo qua hầm mộ, hang rêu và lò luyện. Kiểu Dead Cells.', preview: { theme: 'dungeon', hero: 'knight', sprites: [] }, build: () => clone(DEFAULT_PROJECT) },
   { id: 'forest', genre: 'platformer', name: 'Rừng Nắng Phiêu Lưu', desc: 'Rừng xanh đầy nắng, chồn túi, ếch, đại bàng và Ếch Chúa.', preview: { theme: 'forest', hero: 'knight', sprites: ['opossum', 'eagle'] }, build: forest },
   { id: 'cemetery', genre: 'platformer', name: 'Đêm Nghĩa Địa', desc: 'Trăng máu, bộ xương, bóng ma, pháp sư lửa; nghĩa địa → thị trấn → nhà thờ.', preview: { theme: 'cemetery', hero: 'knight', sprites: ['skeleton', 'ghost'] }, build: cemetery },

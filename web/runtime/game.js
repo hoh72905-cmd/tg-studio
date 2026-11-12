@@ -4,6 +4,7 @@ import { playMusic, sfx } from './audio.js';
 import { BOONS, VIEW_H, VIEW_W, upgradeCost } from './defaults.js';
 import { Enemy } from './enemies.js';
 import { themeOf } from './themes.js';
+import { biomeIndexOf, levelBonus, levelInfo, nextStage, objectiveText, stageById, starsFor, starsOf, xpFor } from './campaign.js';
 import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
@@ -74,7 +75,7 @@ export class GameScene extends Phaser.Scene {
   // ================================================================ lượt chơi
   newRun() {
     const hero = project().hero;
-    const maxHp = hero.hp + 20 * upgradeLevel('vigor');
+    const maxHp = hero.hp + 20 * upgradeLevel('vigor') + levelBonus().hp;
     return {
       biome: 0,
       hp: maxHp,
@@ -90,15 +91,21 @@ export class GameScene extends Phaser.Scene {
       boons: {},
       started: performance.now(),
       seed: Math.floor(Math.random() * 1e9),
+      xp: 0,
+      stage: null,
     };
   }
 
-  startRun() {
+  /** Bắt đầu lượt chơi: tự do (đi qua mọi vùng) hoặc một màn của chiến dịch (stageId). */
+  startRun(stageId = null) {
     this.run = this.newRun();
+    const stage = stageId ? stageById(stageId) : null;
+    this.run.stage = stage;
+    if (stage) this.run.biome = biomeIndexOf(stage);
     this.mode = 'playing';
     save.best.runs++;
     persist();
-    this.buildLevel(0);
+    this.buildLevel(this.run.biome);
     this.emit('run-start', this.run);
   }
 
@@ -109,10 +116,32 @@ export class GameScene extends Phaser.Scene {
   }
 
   damageMul() {
-    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.15 * (this.run.boons.brutality ?? 0));
+    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.15 * (this.run.boons.brutality ?? 0)) * levelBonus().dmg;
   }
   skillMul() {
-    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.2 * (this.run.boons.tactics ?? 0));
+    return (1 + 0.08 * upgradeLevel('might')) * (1 + 0.2 * (this.run.boons.tactics ?? 0)) * levelBonus().dmg;
+  }
+
+  // ---------------------------------------------------------------- mục tiêu màn (chiến dịch)
+  /** Gọi cuối buildLevel: mục tiêu "hạ N kẻ địch" khoá cổng tới khi đạt (không vượt quá số kẻ địch có trong màn). */
+  setupObjective() {
+    const o = this.run?.stage?.objective;
+    const pool = this.enemies.filter((e) => !e.boss).length;
+    this.objective = o?.type === 'kills' && pool > 0 ? { need: Math.max(1, Math.min(o.count ?? 10, pool)), have: 0 } : null;
+    this.emitObjective();
+  }
+  emitObjective() {
+    const stage = this.run?.stage;
+    if (!stage) return this.emit('objective', null);
+    const o = this.objective;
+    this.emit('objective', o ? `Hạ kẻ địch: ${Math.min(o.have, o.need)}/${o.need}` : objectiveText(stage.objective));
+  }
+  /** Lý do cổng ra đang khoá (null = mở). */
+  lockReason() {
+    if (this.door?.locked) return this.topdown ? 'Cửa bị khoá - hạ trùm trước' : 'Cổng bị khoá - hạ trùm trước';
+    const o = this.objective;
+    if (o && o.have < o.need) return `Cổng khoá - hạ thêm ${o.need - o.have} kẻ địch`;
+    return null;
   }
 
   completeBiome() {
@@ -123,6 +152,7 @@ export class GameScene extends Phaser.Scene {
     save.best.biome = Math.max(save.best.biome, this.run.biome + 1);
     persist();
     sfx('door');
+    if (this.run.stage) return this.finish(true);
     if (this.run.biome + 1 >= biomes.length) return this.finish(true);
     this.mode = 'rest';
     this.scene.pause();
@@ -174,8 +204,24 @@ export class GameScene extends Phaser.Scene {
     const run = this.run;
     if (victory) save.best.wins++;
     save.best.kills = Math.max(save.best.kills, run.kills);
+    const time = Math.round((performance.now() - run.started) / 1000);
+    let campaignResult = null;
+    if (run.stage) {
+      // kinh nghiệm luôn được giữ (thua cũng mạnh lên dần); sao + phần thưởng khi qua màn
+      const before = levelInfo();
+      save.campaign.xp += run.xp;
+      const after = levelInfo();
+      const prevStars = starsOf(run.stage.id);
+      const stars = victory ? starsFor(run.stage, { flasksUsed: run.maxFlasks - run.flasks, time }) : 0;
+      const firstClear = victory && prevStars === 0;
+      const rewardAsh = firstClear ? run.stage.reward?.ash ?? 0 : 0;
+      if (victory) save.campaign.stars[run.stage.id] = Math.max(prevStars, stars);
+      save.ash += rewardAsh;
+      campaignResult = { stage: run.stage, stars, prevStars, xp: run.xp, levelBefore: before.level, levelAfter: after.level, rewardAsh, next: victory ? nextStage(run.stage.id) : null };
+    }
     persist();
     this.emit('results', {
+      campaign: campaignResult,
       victory,
       kills: run.kills,
       gold: run.gold,
@@ -183,7 +229,7 @@ export class GameScene extends Phaser.Scene {
       lost: victory ? 0 : run.ash,
       biome: run.biome,
       biomeName: project().biomes[run.biome]?.name,
-      time: Math.round((performance.now() - run.started) / 1000),
+      time,
     });
   }
 
@@ -296,6 +342,7 @@ export class GameScene extends Phaser.Scene {
     cam.setFollowOffset(0, 18);
     playMusic(biome.music);
     this.emit('biome', { index, name: biome.name, total: project().biomes.length });
+    this.setupObjective();
     this.updateRoom(true);
   }
 
@@ -322,18 +369,17 @@ export class GameScene extends Phaser.Scene {
         const glow = this.add.image(e.x, e.y - 18, 'glow').setScale(3).setAlpha(0.25).setTint(0xffbf5a).setDepth(4).setBlendMode('ADD');
         this.objects.push(glow);
         this.door = { sprite, locked: Boolean(e.boss && biome.boss) };
+        const sceneRef = this;
         this.interactables.push({
           x: e.x,
           y: e.y - 16,
           get label() {
-            return this.door.locked ? 'Cổng bị khoá - hạ trùm trước' : 'Đi tiếp';
+            return sceneRef.lockReason() ?? 'Đi tiếp';
           },
           door: this.door,
           use: () => {
-            if (this.door.locked) {
-              this.toast('Cổng bị khoá. Hạ trùm để mở.');
-              return;
-            }
+            const why = this.lockReason();
+            if (why) return this.toast(why);
             this.completeBiome();
           },
         });
@@ -630,6 +676,15 @@ export class GameScene extends Phaser.Scene {
   onEnemyKilled(enemy) {
     const run = this.run;
     run.kills++;
+    run.xp = (run.xp ?? 0) + xpFor(enemy.def, enemy.boss);
+    if (this.objective && !enemy.boss && this.objective.have < this.objective.need) {
+      this.objective.have++;
+      if (this.objective.have >= this.objective.need) {
+        this.toast('Mục tiêu hoàn thành! Cổng ra đã mở.');
+        sfx('chest');
+      }
+      this.emitObjective();
+    }
     const [gMin, gMax] = enemy.def.gold ?? [1, 3];
     this.dropGold(enemy.x, enemy.y, Math.round(gMin + Math.random() * (gMax - gMin)));
     this.dropAsh(enemy.x, enemy.y, enemy.def.ash ?? 1);

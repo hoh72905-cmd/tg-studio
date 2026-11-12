@@ -15,13 +15,20 @@ npm run web:deploy # deploy web/ lên Vercel production
 ```
 
 **Trình biên tập** (`index.html`), các tab:
-- **Bắt đầu**: thư viện 8 mẫu game (Hầm Ngục Tro Tàn, Rừng Nắng Phiêu Lưu, Đêm Nghĩa Địa, Mê Cung Hiệp Sĩ, Hầm Mộ Bóng Đêm,
+- **Trợ lý tạo game**: chọn thể loại, bối cảnh (vương quốc, rừng phép thuật, đêm ma quái, thành phố neon), bấm 🎲 lấy ý tưởng
+  (tên game, nhân vật, cốt truyện), chọn số chương / màn / độ khó → dựng sẵn cả game có chiến dịch, trùm, lời thoại. Chạy offline.
+- **Chiến dịch chinh phục**: bản đồ chương → màn mở khoá dần, mục tiêu (tìm cổng / hạ N kẻ địch / hạ trùm), 3 sao, thưởng Tro,
+  lời thoại trước / sau màn có chân dung, nhân vật lên cấp (máu + sát thương), chơi thử từng màn.
+- **Hoàn tác / Làm lại** toàn dự án (Ctrl+Z / Ctrl+Y), chế độ **Đơn giản / Nâng cao** ẩn bớt tab cho người mới.
+- **Bắt đầu**: thư viện 14 mẫu game (6 mẫu chiến dịch: Chinh Phục Vương Quốc, Thành Phố Neon, Đầm Lầy Nguyền Rủa, Rừng Phép Thuật,
+  Hiệp Sĩ Rừng Xanh, Thợ Săn Bóng Đêm) + 8 mẫu khác (Hầm Ngục Tro Tàn, Rừng Nắng Phiêu Lưu, Đêm Nghĩa Địa, Mê Cung Hiệp Sĩ, Hầm Mộ Bóng Đêm,
   Cáo Con Tìm Đường + 2 **game trống**), danh sách dự án (mở, nhân bản, xoá), 5 bước làm game.
-- **Xưởng nhân vật**: vẽ pixel nhiều khung hoạt ảnh (bút, tẩy, đổ màu, hút màu, đường thẳng, hình chữ nhật, đối xứng, bóng khung trước,
-  hoàn tác) và **ghép 434 phụ kiện** (thân, quần, giày, áo giáp, tóc, râu, mũ, khiên, vũ khí); lưu thành tài nguyên, gán cho nhân vật / kẻ địch.
-- **Vùng đất → Bộ chủ đề** (màn hình ngang): Hầm ngục đá tím, Rừng nắng, Nghĩa địa trăng máu, Thị trấn hoàng hôn, Nhà thờ cổ -
+- **Xưởng nhân vật**: vẽ pixel nhiều khung hoạt ảnh tới 128×128 (bút cỡ 1-3, tẩy, đổ màu, hút màu, đường thẳng, hình chữ nhật, tô sáng / tối,
+  thay màu, đối xứng, bóng khung trước, phóng to, hoàn tác cả thao tác khung, thêm viền / căn đáy / cắt viền thừa, **kiểm tra thiết kế nhân vật**) và **ghép 434 phụ kiện** (thân, quần, giày, áo giáp, tóc, râu, mũ, khiên, vũ khí); lưu thành tài nguyên, gán cho nhân vật / kẻ địch.
+- **Vùng đất → Bộ chủ đề** (màn hình ngang): Hầm ngục đá tím, Rừng nắng, Nghĩa địa trăng máu, Thị trấn hoàng hôn, Nhà thờ cổ, Thành phố neon, Rừng ảo ảnh,
+  Đầm lầy u ám, Vách đá phép thuật, Núi hoàng hôn -
   bộ ô đất viền cỏ + cảnh nền nhiều lớp cuộn lệch tốc độ (parallax).
-- **Thư viện 19 nhân vật / quái có hoạt ảnh**: cáo, chồn túi, ếch, đại bàng, bộ xương, bóng ma, chó địa ngục, pháp sư lửa, dân làng…
+- **Thư viện 31 nhân vật / quái có hoạt ảnh**: cáo, chồn túi, ếch, đại bàng, bộ xương, bóng ma, chó địa ngục, pháp sư lửa, dân làng…
 - **Game & nhân vật**: tên, mô tả, chỉ số nhân vật chính (máu, tốc độ, lực nhảy, nhảy đôi, lăn, bình máu, vũ khí ban đầu).
 - **Bản đồ**: vẽ phòng 24×14 ô bằng cọ (tường, bục gỗ, gai, chỗ đặt kẻ địch mặt đất / nặng / bắn xa / bay, trùm, rương, bệ vũ khí, thùng gỗ, xu, điểm xuất phát, cổng ra), xem bằng bộ ô nền thật theo màu từng vùng, kiểm tra lỗi, hoàn tác, **chơi thử ngay phòng đang vẽ**.
 - **Vùng đất**: thứ tự vùng, màu sắc (xoay màu bộ ô nền), độ dài, mật độ và loại kẻ địch, độ khó, trùm, nhạc.

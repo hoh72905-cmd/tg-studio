@@ -5,6 +5,8 @@ import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
 import { guidePanel, sectionsForTab } from './guide.js';
 import { spritePanel } from './sprite.js';
+import { campaignPanel } from './campaign.js';
+import { wizardPanel } from './wizard.js';
 import { homePanel } from './home.js';
 import { createRoomEditor } from './rooms.js';
 import { download, store } from './store.js';
@@ -12,10 +14,12 @@ import { h } from './ui.js';
 
 const TABS = [
   ['home', '🏠 Bắt đầu'],
+  ['wizard', '✨ Trợ lý tạo game'],
   ['project', '🎮 Game & nhân vật'],
   ['sprite', '🎨 Xưởng nhân vật'],
   ['rooms', '🧱 Bản đồ'],
   ['biomes', '🌋 Vùng đất'],
+  ['campaign', '🗺 Chiến dịch'],
   ['enemies', '👹 Kẻ địch'],
   ['weapons', '⚔ Vũ khí & kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
@@ -36,6 +40,7 @@ const drawer = $('#drawer');
 const checkButton = $('#btn-check');
 let tab = localStorage.getItem('tg-web.tab') || 'home';
 let playOverride = null;
+let playStage = null; // chơi thử một màn của chiến dịch
 let drawerMode = null; // 'help' | 'check'
 let guideFocus = null;
 
@@ -108,6 +113,15 @@ function render(id) {
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
   else if (id === 'sprite') spritePanel(el, p, changed);
+  else if (id === 'wizard') wizardPanel(el, { onCreate: (project) => {
+    store.adopt(project);
+    renderProjects();
+    show('campaign');
+  } });
+  else if (id === 'campaign') campaignPanel(el, p, changed, { onPlayStage: (stageId) => {
+    playStage = stageId;
+    show('play');
+  } });
   else if (id === 'play') renderPlay(el);
   else if (id === 'export') renderExport(el);
   else if (id === 'guide') {
@@ -118,10 +132,10 @@ function render(id) {
 
 // ---------------------------------------------------------------- trang bắt đầu
 const homeActions = {
-  create(name, genre) {
-    store.create(name, genre);
+  create(name, templateId) {
+    store.create(name, templateId);
     renderProjects();
-    show('project');
+    show(store.project.campaign?.enabled ? 'campaign' : 'project');
   },
   open(id) {
     store.open(id);
@@ -221,7 +235,9 @@ function renderPlay(el) {
   const s = summary(issues());
   const note = playOverride ? h('div', { class: 'banner' }, 'Đang chơi thử một phòng (màn rút gọn). ', h('button', { class: 'btn small', type: 'button', onclick: () => ((playOverride = null), renderPlay(el)) }, 'Chơi cả game')) : null;
   const errorNote = s.errors ? h('div', { class: 'banner bad' }, `Game có ${s.errors} lỗi có thể làm hỏng lượt chơi. `, h('button', { class: 'btn small', type: 'button', onclick: openCheck }, 'Xem lỗi')) : null;
-  frame = h('iframe', { class: 'play-frame', src: `play.html?embed=1&t=${Date.now()}`, title: 'Chơi thử', allow: 'fullscreen; gamepad; autoplay' });
+  const stageQuery = playStage ? `&stage=${encodeURIComponent(playStage)}` : '';
+  playStage = null;
+  frame = h('iframe', { class: 'play-frame', src: `play.html?embed=1${stageQuery}&t=${Date.now()}`, title: 'Chơi thử', allow: 'fullscreen; gamepad; autoplay' });
   frame.addEventListener('load', () => frame.contentWindow?.focus());
   el.replaceChildren(
     h('div', { class: 'play-bar' },
@@ -328,6 +344,9 @@ store.on((reason) => {
   else if (reason === 'open') {
     playOverride = null;
     render(tab);
+  } else if (reason === 'history') {
+    render(tab);
+    renderProjects();
   } else status.textContent = 'Đang lưu…';
   if (reason !== 'saved') {
     clearTimeout(checkTimer);
@@ -335,7 +354,45 @@ store.on((reason) => {
   }
 });
 
+// ---------------------------------------------------------------- chế độ đơn giản / nâng cao
+const SIMPLE_TABS = new Set(['home', 'wizard', 'project', 'sprite', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
+let mode = localStorage.getItem('tg-web.mode') || 'simple';
+const modeButton = $('#btn-mode');
+function applyMode() {
+  for (const b of nav.children) b.hidden = mode === 'simple' && !SIMPLE_TABS.has(b.dataset.tab);
+  modeButton.textContent = mode === 'simple' ? '🧭 Đơn giản' : '🛠 Nâng cao';
+  modeButton.title = mode === 'simple' ? 'Đang ẩn các tab nâng cao (vũ khí, lò rèn, tài nguyên). Bấm để hiện đủ.' : 'Đang hiện mọi tab. Bấm để chỉ hiện tab cơ bản.';
+}
+modeButton.addEventListener('click', () => {
+  mode = mode === 'simple' ? 'advanced' : 'simple';
+  localStorage.setItem('tg-web.mode', mode);
+  applyMode();
+});
+
+// ---------------------------------------------------------------- hoàn tác / làm lại (toàn dự án)
+const undoButton = $('#btn-undo');
+const redoButton = $('#btn-redo');
+function updateUndo() {
+  undoButton.disabled = !store.canUndo;
+  redoButton.disabled = !store.canRedo;
+}
+undoButton.addEventListener('click', () => store.undo());
+redoButton.addEventListener('click', () => store.undo(true));
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase();
+  if (k !== 'z' && k !== 'y') return;
+  // ô nhập chữ có hoàn tác riêng; vẽ phòng và xưởng nhân vật có hoàn tác riêng trên khung vẽ
+  if (e.target.closest?.('input, textarea, select, .px-canvas, .room-canvas')) return;
+  if (tab === 'rooms' || tab === 'sprite') return;
+  e.preventDefault();
+  store.undo(k === 'y' || e.shiftKey);
+});
+store.on(() => setTimeout(updateUndo, 0));
+
 await store.boot();
+applyMode();
+updateUndo();
 renderProjects();
 updateCheckBadge();
 show(TABS.some(([id]) => id === tab) ? tab : 'home');

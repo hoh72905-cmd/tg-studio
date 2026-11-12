@@ -26,6 +26,24 @@ const url = process.env.TG_TEST_URL ?? `http://127.0.0.1:${server.address().port
 const outDir = process.env.TG_SELFTEST_DIR ? path.join(process.env.TG_SELFTEST_DIR, `web-${Date.now()}`) : fs.mkdtempSync(path.join(os.tmpdir(), 'tg-web-'));
 fs.mkdirSync(outDir, { recursive: true });
 
+// Bản xuất game phải chứa mọi module mà runtime import (tránh game xuất ra bị thiếu file)
+{
+  const { GAME_FILES } = await import(path.join(webRoot, 'editor', 'export.js').replace(/^/, 'file://'));
+  const seen = new Set();
+  const todo = ['runtime/main.js'];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const m of fs.readFileSync(path.join(webRoot, f), 'utf8').matchAll(/from '\.\/([\w-]+\.js)'/g)) todo.push(`runtime/${m[1]}`);
+  }
+  const missing = [...seen].filter((f) => !GAME_FILES.includes(f));
+  if (missing.length) {
+    console.error(`[web-test] Danh sách file xuất game (editor/export.js) thiếu: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+}
+
 const env = { ...process.env, TG_WEB_URL: url, TG_WEB_OUT: outDir };
 delete env.ELECTRON_RUN_AS_NODE;
 const electron = createRequire(import.meta.url)('electron');

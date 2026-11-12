@@ -687,13 +687,18 @@ export class TopdownScene extends GameScene {
     this.objects.push(door, glow);
     this.door = { sprite: door, locked: Boolean(bossId) };
     const doorRef = this.door;
+    const sceneRef = this;
     this.interactables.push({
       x: door.x,
       y: door.y,
       get label() {
-        return doorRef.locked ? 'Cửa bị khoá - hạ trùm trước' : 'Xuống tầng tiếp theo';
+        return sceneRef.lockReason() ?? 'Xuống tầng tiếp theo';
       },
-      use: () => (doorRef.locked ? this.toast('Cửa bị khoá. Hạ trùm để mở.') : this.completeBiome()),
+      use: () => {
+        const why = this.lockReason();
+        if (why) return this.toast(why);
+        this.completeBiome();
+      },
     });
     if (!doorRef.locked) door.setTint(0xffe0a0);
 
@@ -752,6 +757,7 @@ export class TopdownScene extends GameScene {
     cam.setFollowOffset(0, 0);
     playMusic(biome.music);
     this.emit('biome', { index, name: biome.name, total: project().biomes.length });
+    this.setupObjective();
     this.updateRoom(true);
   }
 

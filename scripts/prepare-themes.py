@@ -5,7 +5,13 @@ Tải về (đều CC0 / public domain, xem public-license.txt trong mỗi gói)
   https://opengameart.org/sites/default/files/gothicvania-cemetery-files_1.zip
   https://opengameart.org/sites/default/files/gothicvania-town-files.zip
   https://opengameart.org/sites/default/files/gothicvania%20church%20files.zip
-Giải nén vào <dl>/sunny, <dl>/cemetery, <dl>/town, <dl>/church rồi chạy:
+  https://opengameart.org/sites/default/files/warped_city_files.zip            -> <dl>/warped
+  https://opengameart.org/sites/default/files/gothicvania_swamp_files.zip      -> <dl>/swamp
+  https://opengameart.org/sites/default/files/Magic-Cliffs-Environment.zip     -> <dl>/cliffs
+  https://opengameart.org/sites/default/files/parallax_mountain_pack.zip       -> <dl>/dusk
+  https://opengameart.org/sites/default/files/forest_of_illusion_files.zip     -> <dl>/illusion
+  https://opengameart.org/sites/default/files/tiny-rpg-forest-files.zip        -> <dl>/tinyforest
+Giải nén vào <dl>/sunny, <dl>/cemetery, <dl>/town, <dl>/church (và các thư mục trên) rồi chạy:
   python3 scripts/prepare-themes.py <dl> web/assets
 Kết quả: web/assets/themes/* (ô nền, cảnh nền) và web/assets/library/* (dải hoạt ảnh) + library.json.
 """
@@ -123,13 +129,47 @@ add('villager-hatman', 'Người đội mũ', frames_from_dir(f'{TOWN}/sprites/h
 add('villager-woman', 'Cô gái', frames_from_dir(f'{TOWN}/sprites/woman-walk/*.png'), 10, 28, ['hero', 'npc'], GV)
 add('villager-bearded', 'Người râu rậm', frames_from_dir(f'{TOWN}/sprites/bearded-walk/*.png'), 10, 30, ['hero', 'npc'], GV)
 
+# ---- bộ mở rộng: thành phố neon, đầm lầy, vách đá phép thuật, núi hoàng hôn, rừng ảo ảnh, rừng RPG
+WARPED = pick(f'{DL}/warped/*/')
+SWAMP = pick(f'{DL}/swamp/*/')
+CLIFFS = pick(f'{DL}/cliffs/*/PNG')
+DUSK = pick(f'{DL}/dusk/*/layers')
+ILLU = pick(f'{DL}/illusion/*/Layers')
+TINY = pick(f'{DL}/tinyforest/*/PNG')
+copy(f'{WARPED}ENVIRONMENT/tileset.png', 'themes/neon/tileset.png')
+for n in ['skyline-a', 'buildings-bg', 'near-buildings-bg']:
+    copy(f'{WARPED}ENVIRONMENT/background/{n}.png', f'themes/neon/{n}.png')
+for n in ['background', 'mid-layer-01', 'mid-layer-02', 'trees']:
+    copy(f'{SWAMP}Evironment/{n}.png', f'themes/swamp/{n}.png')
+for n in ['sky', 'clouds', 'sea', 'far-grounds']:
+    copy(f'{CLIFFS}/{n}.png', f'themes/cliffs/{n}.png')
+for n in ['bg', 'montain-far', 'mountains', 'trees', 'foreground-trees']:
+    copy(f'{DUSK}/parallax-mountain-{n}.png', f'themes/dusk/{n}.png')
+for n in ['tiles', 'back', 'middle']:
+    copy(f'{ILLU}/{n}.png', f'themes/illusion/{n}.png')
+WC = 'Warped City - ansimuz (CC0)'
+SW = 'GothicVania Swamp - ansimuz (CC0)'
+TR = 'Tiny RPG Forest - ansimuz (CC0)'
+add('cyber-runner', 'Lính neon (chạy)', frames_from_dir(f'{WARPED}SPRITES/player/run/*.png'), 12, 50, ['hero'], WC)
+add('cyber-idle', 'Lính neon (đứng)', frames_from_dir(f'{WARPED}SPRITES/player/idle/*.png'), 6, 50, ['hero'], WC)
+add('drone', 'Drone tuần tra', frames_from_dir(f'{WARPED}SPRITES/misc/drone/*.png'), 10, 30, ['enemy', 'flying'], WC)
+add('turret', 'Tháp súng', frames_from_dir(f'{WARPED}SPRITES/misc/turret/*.png'), 8, 22, ['enemy', 'ranged'], WC)
+add('swamp-hunter', 'Thợ săn đầm lầy', frames_from_dir(f'{SWAMP}Sprites/Player/run/*.png'), 14, 44, ['hero'], SW)
+add('spider', 'Nhện đầm', frames_from_dir(f'{SWAMP}Sprites/Spider/walk/*.png'), 10, 20, ['enemy', 'ground'], SW)
+add('swamp-thing', 'Quái bùn', frames_from_dir(f'{SWAMP}Sprites/Thing/walk thing/*.png'), 8, 40, ['enemy', 'ground', 'heavy'], SW)
+add('swamp-ghost', 'Hồn đầm lầy', frames_from_dir(f'{SWAMP}Sprites/Ghost/Flying/*.png'), 8, 40, ['enemy', 'flying'], SW)
+add('forest-hero', 'Hiệp sĩ rừng', frames_from_dir(f'{TINY}/sprites/hero/walk/hero-walk-side/*.png'), 10, 24, ['hero'], TR)
+add('forest-hero-front', 'Hiệp sĩ rừng (đi xuống)', frames_from_dir(f'{TINY}/sprites/hero/walk/hero-walk-front/*.png'), 10, 24, ['hero'], TR)
+add('mole', 'Chuột chũi', frames_from_dir(f'{TINY}/sprites/mole/walk/mole-walk-side/*.png'), 8, 18, ['enemy', 'ground'], TR)
+add('treant', 'Người cây', frames_from_dir(f'{TINY}/sprites/treant/walk/treant-walk-side/*.png'), 6, 30, ['enemy', 'ground', 'heavy', 'boss'], TR)
+
 with open(f'{OUT}/library/library.json', 'w', encoding='utf8') as f:
     json.dump(LIBRARY, f, ensure_ascii=False, indent=1)
 for e in LIBRARY:
     print(f"{e['id']:18} {e['frameW']}x{e['frameH']} x{e['frames']}")
 
 # module JS cho runtime + trình biên tập (kích thước gốc để pixel sắc nét)
-FACES_LEFT = {'opossum', 'eagle', 'skeleton', 'skeleton-clothed', 'skeleton-rise', 'hellhound'}
+FACES_LEFT = {'opossum', 'eagle', 'skeleton', 'skeleton-clothed', 'skeleton-rise', 'hellhound', 'drone', 'swamp-thing', 'swamp-ghost', 'treant'}
 with open(f'{OUT}/../runtime/library.js', 'w', encoding='utf8') as f:
     f.write('// Thư viện hình có sẵn (sinh bởi scripts/prepare-themes.py từ các gói CC0 của ansimuz). Dùng bằng mã "lib:<id>".\n')
     f.write('export const LIBRARY = [\n')

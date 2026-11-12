@@ -17,7 +17,7 @@ app.whenReady().then(async () => {
   await js(`(() => { TG_EDITOR.store.create('Fuzz', '${GENRE}'); TG_EDITOR.show('play'); return TG_EDITOR.store.project.name; })()`);
   const frame = () => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes('play.html'));
   for (let i = 0; i < 200; i++) {
-    try { if (frame() && (await frame().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`))) break; } catch {}
+    try { if (frame() && (await frame().executeJavaScript(`!!(window.TG_GAME && ['playing', 'menu'].includes(TG_GAME.scene.getScene('game')?.mode) && TG_GAME.scene.getScene('game').run)`))) break; } catch {}
     await sleep(100);
   }
   const f = frame();
@@ -31,6 +31,10 @@ app.whenReady().then(async () => {
     const down = new Set();
     const rnd = (a) => a[Math.floor(Math.random() * a.length)];
     let immortalUntil = performance.now() + 20000;
+    // chiến dịch: chơi ngẫu nhiên các màn (bỏ qua bản đồ / hội thoại)
+    const stageIds = (TG_PROJECT.campaign?.enabled ? TG_PROJECT.campaign.chapters.flatMap((c) => c.stages.map((st) => st.id)) : []);
+    const begin = () => { document.querySelector('.tt-overlay').hidden = true; s.startRun(stageIds.length ? rnd(stageIds) : null); __stats.stages = (__stats.stages ?? 0) + (stageIds.length ? 1 : 0); };
+    if (s.mode !== 'playing') begin();
     setInterval(() => {
       try {
         __stats.modes.add(s.mode);
@@ -39,7 +43,7 @@ app.whenReady().then(async () => {
         if (s.mode === 'dead' || s.mode === 'victory') {
           if (s.mode === 'dead') __stats.deaths++; else __stats.wins++;
           s.quitToMenu();
-          setTimeout(() => s.startRun(), 300);
+          setTimeout(begin, 300);
           immortalUntil = performance.now() + 25000;
           return;
         }
@@ -88,5 +92,6 @@ app.whenReady().then(async () => {
   console.log(`Lỗi (${errs.length}):`);
   for (const e of [...new Set(errs)].slice(0, 8)) console.log(' -', e.replace(/http:\/\/127\.0\.0\.1:\d+\//g, ''));
   console.log('Console:', errors.slice(0, 5).join(' | ') || 'không');
+  if (process.env.TG_WEB_OUT) require('node:fs').writeFileSync(require('node:path').join(process.env.TG_WEB_OUT, `fuzz-${GENRE}.png`), (await win.webContents.capturePage()).toPNG());
   app.exit(0);
 });

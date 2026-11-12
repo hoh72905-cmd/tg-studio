@@ -99,4 +99,99 @@ export const THEMES = {
   },
 };
 
+const ILLUSION_TILES = {
+  ...all(FILL_SLOTS, [2, 2]),
+  ...all([12, 13, 14], [2, 3]),
+  60: [1, 1], 61: [2, 1], 69: [3, 1], 70: [7, 1], 62: [4, 1],
+  63: [1, 2], 64: [2, 2], 71: [3, 2], 72: [7, 2], 65: [4, 2],
+  66: [1, 3], 67: [2, 3], 68: [4, 3],
+};
+
+Object.assign(THEMES, {
+  neon: {
+    name: 'Thành phố neon',
+    desc: 'Khối kim loại, đèn xanh, các toà nhà chọc trời rực sáng phía xa.',
+    credit: 'Warped City - ansimuz (CC0)',
+    tileset: 'assets/themes/neon/tileset.png',
+    edges: true,
+    tiles: {
+      ...all(FILL_SLOTS, [1, 2]),
+      ...all([12, 13, 14], [1, 3]),
+      60: [1, 1], 61: [1, 1], 69: [1, 1], 70: [1, 1], 62: [1, 1],
+      63: [1, 2], 64: [1, 2], 71: [1, 2], 72: [1, 2], 65: [1, 2],
+      66: [1, 3], 67: [1, 3], 68: [1, 3],
+      33: [7, 11], 34: [7, 11], 35: [8, 11],
+    },
+    clear: BACKDROP_SLOTS,
+    sky: '#00003c',
+    parallax: [
+      { src: 'assets/themes/neon/skyline-a.png', factor: 0.05, align: 'bottom', offset: 0 },
+      { src: 'assets/themes/neon/buildings-bg.png', factor: 0.15, align: 'bottom', offset: 0 },
+      { src: 'assets/themes/neon/near-buildings-bg.png', factor: 0.35, align: 'bottom', offset: 20 },
+    ],
+  },
+  illusion: {
+    name: 'Rừng ảo ảnh',
+    desc: 'Đất đá phủ cỏ, rễ cây xanh; khu rừng rậm sâu thẳm phía sau.',
+    credit: 'Forest of Illusion - ansimuz (CC0)',
+    tileset: 'assets/themes/illusion/tiles.png',
+    edges: true,
+    tiles: ILLUSION_TILES,
+    clear: BACKDROP_SLOTS,
+    sky: '#224422',
+    parallax: [
+      { src: 'assets/themes/illusion/back.png', factor: 0.08, align: 'bottom' },
+      { src: 'assets/themes/illusion/middle.png', factor: 0.3, align: 'bottom' },
+    ],
+  },
+  swamp: {
+    name: 'Đầm lầy u ám',
+    desc: 'Đất rêu ẩm, cây đầm lầy xoắn, sương xanh âm u.',
+    credit: 'GothicVania Swamp / Forest of Illusion - ansimuz (CC0)',
+    tileset: 'assets/themes/illusion/tiles.png',
+    edges: true,
+    tiles: ILLUSION_TILES,
+    clear: BACKDROP_SLOTS,
+    sky: '#1b6642',
+    parallax: [
+      { src: 'assets/themes/swamp/background.png', factor: 0.03, align: 'bottom' },
+      { src: 'assets/themes/swamp/mid-layer-01.png', factor: 0.15, align: 'bottom' },
+      { src: 'assets/themes/swamp/mid-layer-02.png', factor: 0.3, align: 'bottom' },
+    ],
+  },
+  cliffs: {
+    name: 'Vách đá phép thuật',
+    desc: 'Trời xanh ngọc, mây trôi, biển và những hòn đảo xa.',
+    credit: 'Magic Cliffs / Sunny Land - ansimuz (CC0)',
+    tileset: 'assets/themes/forest/tileset.png',
+    edges: true,
+    images: THEMES.forest.images,
+    tiles: THEMES.forest.tiles,
+    clear: BACKDROP_SLOTS,
+    sky: '#a1f2ec',
+    parallax: [
+      { src: 'assets/themes/cliffs/sky.png', factor: 0, align: 'top' },
+      { src: 'assets/themes/cliffs/clouds.png', factor: 0.06, align: 'bottom', offset: -40 },
+      { src: 'assets/themes/cliffs/sea.png', factor: 0.12, align: 'bottom' },
+      { src: 'assets/themes/cliffs/far-grounds.png', factor: 0.25, align: 'bottom', offset: 10 },
+    ],
+  },
+  dusk: {
+    name: 'Núi hoàng hôn',
+    desc: 'Dãy núi tím lúc chiều tà, rừng thông nhiều lớp.',
+    credit: 'Mountain at Dusk / Forest of Illusion - ansimuz (CC0)',
+    tileset: 'assets/themes/illusion/tiles.png',
+    edges: true,
+    tiles: ILLUSION_TILES,
+    clear: BACKDROP_SLOTS,
+    sky: '#ab6a8c',
+    parallax: [
+      { src: 'assets/themes/dusk/bg.png', factor: 0, align: 'bottom', offset: -60 },
+      { src: 'assets/themes/dusk/montain-far.png', factor: 0.06, align: 'bottom', offset: -30 },
+      { src: 'assets/themes/dusk/mountains.png', factor: 0.14, align: 'bottom', offset: -10 },
+      { src: 'assets/themes/dusk/trees.png', factor: 0.28, align: 'bottom' },
+    ],
+  },
+});
+
 export const themeOf = (biome) => THEMES[biome?.theme] ?? THEMES.dungeon;

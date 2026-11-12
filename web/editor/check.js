@@ -87,6 +87,28 @@ export function checkProject(p) {
     if (up.unlock && (up.unlock === hero.startWeapon || up.unlock === hero.startSkill)) add('tip', 'upgrades', `"${up.name}" mở khoá thứ người chơi đã có từ đầu.`);
   }
 
+  // ---- chiến dịch chinh phục
+  const camp = p.campaign;
+  if (camp?.enabled) {
+    const all = camp.chapters.flatMap((ch) => ch.stages.map((st) => ({ ch, st })));
+    if (!all.length) add('error', 'campaign', 'Chiến dịch đang bật nhưng chưa có màn nào - thêm màn hoặc tắt chiến dịch.');
+    for (const ch of camp.chapters) if (!ch.stages.length) add('warn', 'campaign', `Chương "${ch.name}" chưa có màn nào.`);
+    for (const { st } of all) {
+      const b = p.biomes.find((x) => x.id === st.biome);
+      if (!b) add('error', 'campaign', `Màn "${st.name}" dùng vùng đất không tồn tại.`);
+      else {
+        if (st.objective.type === 'boss' && !b.boss) add('error', 'campaign', `Màn "${st.name}" có mục tiêu "Hạ trùm" nhưng vùng "${b.name}" không có trùm - người chơi không thể thắng.`);
+        if (st.objective.type === 'kills' && !(b.density > 0)) add('error', 'campaign', `Màn "${st.name}" cần hạ kẻ địch nhưng vùng "${b.name}" có mật độ kẻ địch = 0.`);
+        if (st.objective.type === 'kills' && st.objective.count > 30) add('warn', 'campaign', `Màn "${st.name}" cần hạ ${st.objective.count} kẻ địch - có thể nhiều hơn số kẻ địch trong màn (game sẽ tự giảm xuống).`);
+      }
+      if (st.par < 30) add('warn', 'campaign', `Màn "${st.name}": thời gian chuẩn ${st.par} giây quá ngắn để đạt 3 sao.`);
+      if (!st.before.length && st === all[0]?.st) add('tip', 'campaign', 'Màn đầu tiên chưa có lời thoại mở đầu - thêm vài câu để người chơi hiểu cốt truyện (nút 💡).');
+    }
+    const ids = all.map(({ st }) => st.id);
+    if (new Set(ids).size !== ids.length) add('error', 'campaign', 'Có hai màn trùng mã - xoá và tạo lại một màn.');
+    if (all.length && all.at(-1).st.objective.type !== 'boss') add('tip', 'campaign', 'Màn cuối chiến dịch chưa phải trận đánh trùm - kết thúc bằng trùm sẽ kịch tính hơn.');
+  }
+
   // ---- cân bằng độ khó (ước lượng)
   const weapon = p.weapons[hero.startWeapon];
   const hit = weapon?.combo?.length ? weapon.combo.reduce((n, s) => n + (s.damage || 0), 0) / weapon.combo.length : 0;

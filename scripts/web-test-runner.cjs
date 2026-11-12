@@ -71,13 +71,13 @@ app.whenReady().then(async () => {
   try {
     // ================= Trình biên tập (index.html) =================
     await win.loadURL(BASE);
-    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 12 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 14 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
     await shot('00-editor-project');
     // trang bắt đầu, kiểm tra logic, hướng dẫn
     await js(`TG_EDITOR.show('home'), true`);
     await sleep(400);
-    check('Trang bắt đầu: 8 mẫu game (có game trống) + danh sách dự án', await js(`document.querySelectorAll('.tpl-card').length === 8 && document.querySelectorAll('.project-card').length >= 2`));
+    check('Trang bắt đầu: 14 mẫu game (6 chiến dịch, 2 game trống) + danh sách dự án', await js(`document.querySelectorAll('.tpl-card').length === 14 && document.querySelectorAll('.project-card').length >= 2`));
     await sleep(600);
     await shot('00a-home');
     const firstId = await js(`TG_EDITOR.store.project.id`);
@@ -114,7 +114,58 @@ app.whenReady().then(async () => {
     const nAssets = await js(`Object.keys(TG_EDITOR.store.project.assets).length`);
     await js(`(document.querySelector('#px-save').click(), true)`);
     check('Xưởng nhân vật: ghép phụ kiện + vẽ tay + lưu thành tài nguyên', await js(`(() => { const a = Object.values(TG_EDITOR.store.project.assets).filter((x) => x.drawn); return Object.keys(TG_EDITOR.store.project.assets).length === ${nAssets + 1} && a.length === 1 && a[0].frameW === 16 && !!a[0].recipe; })()`));
+    // nút hoàn tác trong xưởng nhân vật + kiểm tra thiết kế
+    await js(`TG_EDITOR.show('sprite'), true`);
+    await sleep(300);
+    const pr2 = await rectOf('.px-canvas');
+    mouse('mouseMove', pr2.x + pr2.w / 2, pr2.y + 3);
+    mouse('mouseDown', pr2.x + pr2.w / 2, pr2.y + 3);
+    mouse('mouseUp', pr2.x + pr2.w / 2, pr2.y + 3);
+    await sleep(150);
+    const undoReady = await js(`!document.querySelector('#px-undo').disabled`);
+    await js(`(document.querySelector('#px-undo').click(), true)`);
+    check('Xưởng nhân vật: nút ↶ Hoàn tác / ↷ Làm lại hoạt động', undoReady && (await js(`!document.querySelector('#px-redo').disabled`)));
+    check('Kiểm tra thiết kế nhân vật hiện gợi ý + nút sửa nhanh', await js(`document.querySelectorAll('.px-check .issue').length > 0 && [...document.querySelectorAll('.px-check button')].some((b) => b.textContent.includes('dáng đi'))`));
     await shot('00a7-sprite');
+    // hoàn tác toàn dự án
+    await js(`(() => { TG_EDITOR.show('project'); const p = TG_EDITOR.store.project; window.__oldName = p.name; p.name = 'Tên Đổi Thử'; TG_EDITOR.store.changed('name'); return true; })()`);
+    await sleep(900);
+    await js(`(document.querySelector('#btn-undo').click(), true)`);
+    await sleep(300);
+    check('Hoàn tác toàn dự án (nút ↶ Hoàn tác trên thanh trên cùng)', await js(`TG_EDITOR.store.project.name === window.__oldName && !document.querySelector('#btn-redo').disabled`));
+    // trợ lý tạo game -> chiến dịch chinh phục
+    await js(`TG_EDITOR.show('wizard'), true`);
+    await sleep(300);
+    await js(`(document.querySelector('[data-choice="setting:night"]').click(), true)`);
+    await sleep(200);
+    await shot('00a8-wizard');
+    await js(`(document.querySelector('#wz-create').click(), true)`);
+    await sleep(500);
+    check('Trợ lý tạo game: tạo game có chiến dịch 3 chương × 3 màn', await js(`(() => { const p = TG_EDITOR.store.project; return p.campaign.enabled && p.campaign.chapters.length === 3 && p.campaign.chapters.every((c) => c.stages.length === 3) && p.biomes.length === 9 && localStorage.getItem('tg-web.tab') === 'campaign'; })()`));
+    check('Game do trợ lý tạo không có lỗi logic', await js(`TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0`));
+    await shot('00a9-campaign');
+    await js(`TG_EDITOR.show('play'), true`);
+    const cf = () => frameOf('play.html?embed');
+    await waitFor(() => cf() && cf().executeJavaScript(`document.querySelectorAll('.tt-node').length === 9`), 20000, 'bản đồ chinh phục');
+    check('Bản đồ chinh phục: 9 màn, chỉ màn đầu mở', await cf().executeJavaScript(`document.querySelectorAll('.tt-node:not(.locked)').length === 1`));
+    await sleep(500);
+    await shot('00b0-worldmap');
+    await cf().executeJavaScript(`(document.querySelector('.tt-node:not(.locked)').click(), true)`);
+    await sleep(200);
+    await cf().executeJavaScript(`([...document.querySelectorAll('.tt-btn')].find((b) => b.textContent.includes('Vào trận')).click(), true)`);
+    await sleep(300);
+    check('Lời thoại cốt truyện trước màn', await cf().executeJavaScript(`!!document.querySelector('.tt-dialog')`));
+    await shot('00b1-dialog');
+    await cf().executeJavaScript(`(document.querySelector('.tt-skip').click(), true)`);
+    await waitFor(() => cf().executeJavaScript(`TG_GAME.scene.getScene('game').mode === 'playing'`), 10000, 'vào màn');
+    await sleep(800);
+    check('Vào màn: hiện mục tiêu trên HUD', await cf().executeJavaScript(`!document.querySelector('.tt-objective').hidden && !!TG_GAME.scene.getScene('game').run.stage`));
+    await cf().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); s.objective = null; s.completeBiome(); return true; })()`);
+    await sleep(400);
+    await cf().executeJavaScript(`(() => { const b = document.querySelector('.tt-skip'); if (b) b.click(); return true; })()`);
+    await sleep(300);
+    check('Qua màn: sao + kinh nghiệm, mở khoá màn tiếp', await cf().executeJavaScript(`(() => { const t = document.querySelector('.tt-overlay').textContent; return t.includes('Chinh phục thành công') && t.includes('Màn tiếp') && document.querySelectorAll('.tt-bigstars .on').length >= 1; })()`));
+    await shot('00b2-stage-clear');
     await js(`(TG_EDITOR.store.open(${JSON.stringify('__ID__')}), true)`.replace('__ID__', firstId));
     check('Game mẫu không có lỗi logic', await js(`TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0 && document.querySelector('#btn-check').textContent.includes('Không có lỗi')`));
     await js(`(() => { TG_EDITOR.store.project.hero.hp = 0; TG_EDITOR.store.changed('hero'); return true; })()`);
@@ -128,7 +179,7 @@ app.whenReady().then(async () => {
     check('Bấm vào lỗi mở đúng tab', await js(`localStorage.getItem('tg-web.tab') === 'project'`));
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
-    check('Hướng dẫn chi tiết: 14 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 14`));
+    check('Hướng dẫn chi tiết: 16 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 16`));
     await shot('00a3-guide');
     await js(`TG_EDITOR.show('rooms'), true`);
     await waitFor(() => js(`!!document.querySelector('.room-canvas')`), 5000, 'trình vẽ phòng');
