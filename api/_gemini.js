@@ -30,9 +30,11 @@ export async function callGemini({ key, model, system, prompt, schema, temperatu
     body.contents[0].parts[0].text += `\n\nChỉ trả về JSON hợp lệ theo JSON Schema sau, không giải thích thêm:\n${JSON.stringify(schema)}`;
     res = await send();
   }
-  if ((res.status === 503 || res.status === 429 || res.status === 404) && current !== 'gemini-3.5-flash-lite') {
-    // mô hình đang quá tải / hết lượt / không có: chuyển sang Flash-Lite (nhiều lượt nhất)
-    current = 'gemini-3.5-flash-lite';
+  // mô hình đang quá tải / hết lượt / không có: lần lượt thử các mô hình dự phòng
+  for (const backup of ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash']) {
+    if (![503, 429, 404, 500].includes(res.status)) break;
+    if (backup === current) continue;
+    current = backup;
     res = await send();
   }
   // máy chủ Google quá tải tạm thời: thử lại sau 1,5 giây rồi 3 giây

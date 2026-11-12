@@ -60,7 +60,8 @@ app.whenReady().then(async () => {
     mouse('mouseUp', x, y, button);
     await sleep(80);
   };
-  const frameOf = (part) => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes(part));
+  // khung mới nhất (khung cũ có thể còn trong danh sách một lúc khi mạng chậm)
+  const frameOf = (part) => win.webContents.mainFrame.framesInSubtree.filter((f) => f.url.includes(part)).at(-1);
   const downloads = [];
   win.webContents.session.on('will-download', (_e, item) => {
     const target = path.join(OUT, item.getFilename());
@@ -70,6 +71,7 @@ app.whenReady().then(async () => {
   let code = 1;
   try {
     // ================= Trình biên tập (index.html) =================
+    await win.webContents.session.clearStorageData(); // mỗi lần chạy bắt đầu sạch (dự án, chế độ đã nhớ)
     await win.loadURL(BASE);
     await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 18 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
@@ -130,7 +132,8 @@ app.whenReady().then(async () => {
     await js(`(document.querySelector('[data-enemy-test]').click(), true)`);
     await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'thử kẻ địch');
     await sleep(500);
-    check('Thử đánh một kẻ địch (sân tập chỉ có loại đó)', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); const kinds = new Set(s.enemies.map((e) => e.id)); return kinds.size === 1; })()`));
+    const oneKind = await waitFor(() => frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.mode === 'playing' && new Set(s.enemies.map((e) => e.id)).size === 1; })()`), 8000, 'sân tập một kẻ địch').catch(() => false);
+    check('Thử đánh một kẻ địch (sân tập chỉ có loại đó)', oneKind);
     if (process.env.TG_TEST_AI) {
       await js(`TG_EDITOR.show('rules'), true`);
       await sleep(200);
