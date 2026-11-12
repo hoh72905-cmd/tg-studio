@@ -358,6 +358,8 @@ app.whenReady().then(async () => {
       // AI vẽ pixel trong Xưởng nhân vật, rồi sửa tay được
       await js(`(() => { window.confirm = () => true; TG_EDITOR.show('sprite'); return true; })()`);
       await sleep(300);
+      await js(`(document.querySelector('[data-ai-template="monster"]').click(), true)`);
+      await sleep(200);
       await js(`(() => { const t = document.querySelector('#px-ai-prompt'); t.value = 'Quái vật slime màu xanh lá, có một mắt to, trông dễ thương'; t.dispatchEvent(new Event('input')); document.querySelector('#px-ai-run').click(); return true; })()`);
       await waitFor(() => js(`!!document.querySelector('.px-ai .ok-line, .px-ai .warn')`), 90000, 'AI vẽ pixel');
       const pxErr = await js(`document.querySelector('.px-ai .warn')?.textContent ?? ''`);
