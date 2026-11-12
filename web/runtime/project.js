@@ -1,5 +1,7 @@
 // Dự án game đang chạy. Trình biên tập gửi dự án vào (chơi thử), bản xuất đọc từ game.json.
 import { TEMPLATES } from './defaults.js';
+import { LIBRARY_BY_ID } from './library.js';
+import { THEMES } from './themes.js';
 
 let current = structuredClone(TEMPLATES.platformer);
 
@@ -29,12 +31,13 @@ export function normalizeProject(input) {
   for (const [id, a] of Object.entries(out.assets)) {
     if (!isObj(a) || typeof a.src !== 'string' || !['image', 'sound'].includes(a.kind)) delete out.assets[id];
   }
-  const imageOk = (id) => out.assets[id]?.kind === 'image';
+  const imageOk = (id) => out.assets[id]?.kind === 'image' || Boolean(String(id).startsWith('lib:') && LIBRARY_BY_ID[id.slice(4)]);
   if (out.hero.asset && !imageOk(out.hero.asset)) out.hero.asset = null;
   for (const e of Object.values(out.enemies)) if (e.asset && !imageOk(e.asset)) e.asset = null;
   for (const biome of out.biomes) {
     biome.id ??= `biome-${Math.random().toString(36).slice(2, 7)}`;
     biome.tint ??= { hue: 0, sat: 1, bright: 1 };
+    if (!THEMES[biome.theme]) biome.theme = 'dungeon';
     biome.enemies = isObj(biome.enemies) ? Object.fromEntries(Object.entries(biome.enemies).filter(([id]) => out.enemies[id])) : {};
     biome.cols = Math.max(3, Math.min(12, Math.round(biome.cols ?? 6)));
     biome.density ??= 0.6;

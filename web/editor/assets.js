@@ -1,6 +1,7 @@
 // Tab "Tài nguyên": nhập hình (sprite sheet) và âm thanh từ bên ngoài, cắt khung hoạt ảnh, gán cho nhân vật / kẻ địch.
 // Tài nguyên được nhúng vào dự án (data URL) nên đi kèm khi lưu file .json và khi xuất game.
 import { SOUND_NAMES } from '../runtime/audio.js';
+import { LIBRARY, LIBRARY_BY_ID } from '../runtime/library.js';
 import { bound, card, field, h, row } from './ui.js';
 
 const MAX_IMAGE = 4 * 1024 * 1024;
@@ -18,7 +19,21 @@ export const SOURCES = [
 ];
 
 export const imageAssets = (project) => Object.entries(project.assets ?? {}).filter(([, a]) => a.kind === 'image');
-export const imageOptions = (project, none = '(dùng hình có sẵn)') => ({ '': none, ...Object.fromEntries(imageAssets(project).map(([id, a]) => [id, a.name])) });
+/** Thông tin hình theo mã: tài nguyên của dự án hoặc "lib:<id>" trong thư viện CC0. */
+export function assetInfo(project, id) {
+  if (!id) return null;
+  if (String(id).startsWith('lib:')) {
+    const e = LIBRARY_BY_ID[id.slice(4)];
+    return e ? { kind: 'image', name: e.name, src: e.file, frameW: e.frameW, frameH: e.frameH, frames: e.frames, start: 0, fps: e.fps } : null;
+  }
+  return project.assets?.[id] ?? null;
+}
+/** Lựa chọn hình: hình của dự án (tự vẽ / nhập) + thư viện có sẵn. */
+export const imageOptions = (project, none = '(dùng hình có sẵn)', tag = null) => ({
+  '': none,
+  ...Object.fromEntries(imageAssets(project).map(([id, a]) => [id, `★ ${a.name}`])),
+  ...Object.fromEntries(LIBRARY.filter((e) => !tag || e.tags.includes(tag)).map((e) => [`lib:${e.id}`, `Thư viện: ${e.name}`])),
+});
 
 /** Vẽ khung `n` của hình đã nhập lên canvas, vừa khung box. */
 function drawFrame(ctx, img, a, n, box) {

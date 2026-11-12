@@ -1,7 +1,8 @@
 // Các bảng chỉnh sửa: nhân vật chính, vùng đất, kẻ địch, vũ khí & kỹ năng, nâng cấp.
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
-import { animCanvas, imageOptions } from './assets.js';
+import { THEMES } from '../runtime/themes.js';
+import { animCanvas, assetInfo, imageOptions } from './assets.js';
 import { bound, card, field, h, row } from './ui.js';
 
 const MODES = { minor: 'Thứ (u buồn)', dorian: 'Dorian (bí ẩn)', phrygian: 'Phrygian (căng thẳng)' };
@@ -38,6 +39,52 @@ function tilePicker(options, current, onPick) {
     } }, tdTile(Number(index), 2), h('small', {}, label))));
 }
 const iconImg = (name) => h('img', { class: 'icon16', src: makeStrip(16, 16, [ICONS[name] ?? ICONS.sword]).toDataURL(), alt: '' });
+
+const imgCache = {};
+const loadImg = (src) => {
+  if (!imgCache[src]) {
+    imgCache[src] = new Image();
+    imgCache[src].src = src;
+  }
+  return imgCache[src];
+};
+/** Ảnh xem trước bộ chủ đề: các lớp cảnh nền + một dải đất. */
+export function themePreview(themeId, w = 192, hgt = 108) {
+  const t = THEMES[themeId] ?? THEMES.dungeon;
+  const c = h('canvas', { width: w, height: hgt, class: 'theme-art' });
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const layers = (t.parallax ?? []).map((l) => loadImg(l.src));
+  const tiles = loadImg(t.tileset ?? 'assets/tiles/dungeon.png');
+  const draw = () => {
+    if (![...layers, tiles].every((im) => im.complete)) return;
+    ctx.fillStyle = t.sky ?? '#0c0814';
+    ctx.fillRect(0, 0, w, hgt);
+    if (!t.parallax) {
+      // bộ không có cảnh xa: vẽ tường gạch phía sau
+      ctx.globalAlpha = 0.85;
+      for (let y = 0; y < hgt; y += 12) for (let x = 0; x < w; x += 12) ctx.drawImage(tiles, ((x + y) / 12) % 5 ? 16 : 32, 64, 16, 16, x, y, 12, 12);
+      ctx.globalAlpha = 1;
+    }
+    const k = hgt / 270;
+    (t.parallax ?? []).forEach((l, j) => {
+      const im = layers[j];
+      const lh = im.height * k;
+      const y = l.align === 'top' ? 0 : hgt - lh + (l.offset ?? 0) * k;
+      for (let x = 0; x < w; x += im.width * k) ctx.drawImage(im, x, y, im.width * k, lh);
+    });
+    const s = 12;
+    const at = (col, rowN, x, y) => ctx.drawImage(tiles, col * 16, rowN * 16, 16, 16, x, y, s, s);
+    for (let x = 0; x < w; x += s) {
+      if (themeId === 'forest') at(3, 1, x, hgt - s * 2), at(3, 3, x, hgt - s);
+      else if (themeId === 'cemetery' || themeId === 'town') at(4 + ((x / s) % 4), 4, x, hgt - s * 2), at(4 + ((x / s) % 4), 5, x, hgt - s);
+      else at(1, 0, x, hgt - s * 2), at(1, 0, x, hgt - s);
+    }
+  };
+  for (const im of [...layers, tiles]) im.addEventListener('load', draw, { once: true });
+  draw();
+  return c;
+}
 
 /** Danh sách bên trái + chi tiết bên phải. */
 function master(host, { title, items, label, render, onAdd, onRemove, extra }) {
@@ -87,8 +134,8 @@ export function heroPanel(host, project, changed) {
             heroPanel(host, project, changed);
           }),
           h('div', { class: 'tint' },
-            hero.asset && p.assets[hero.asset] ? animCanvas(p.assets[hero.asset], 64) : null,
-            h('div', { class: 'grow' }, field('Hoặc dùng hình bạn nhập vào (tab 🖼 Tài nguyên)', bound(hero, 'asset', () => (changed('hero'), heroPanel(host, project, changed)), { options: imageOptions(p, '(không - dùng hình Kenney ở trên)'), parse: (v) => v || null }))),
+            assetInfo(p, hero.asset) ? animCanvas(assetInfo(p, hero.asset), 64) : null,
+            h('div', { class: 'grow' }, field('Hoặc dùng hình tự vẽ (🎨 Xưởng nhân vật), hình nhập (🖼 Tài nguyên) hay thư viện có sẵn', bound(hero, 'asset', () => (changed('hero'), heroPanel(host, project, changed)), { options: imageOptions(p, '(không - dùng hình Kenney ở trên)'), parse: (v) => v || null }))),
           ))
           : h('div', { class: 'hero-preview' }, h('img', { src: 'assets/knight/combat-ready-idle.png', alt: '' }), h('span', { class: 'muted' }, 'Hiệp sĩ (bộ hình CC0 của PixiVan) - có đủ chạy, nhảy, lăn, 3 đòn chém, trúng đòn.')),
         row(
@@ -164,7 +211,15 @@ export function biomesPanel(host, project, changed) {
         changed('biomes');
         redraw();
       };
+      const themeCards = project.genre === 'topdown' ? null : h('div', { class: 'theme-grid' }, ...Object.entries(THEMES).map(([id, t]) =>
+        h('button', { type: 'button', class: `theme-card${(b.theme ?? 'dungeon') === id ? ' active' : ''}`, 'data-theme': id, title: t.desc, onclick: () => {
+          b.theme = id;
+          if (t.sky) b.sky = t.sky;
+          changed('biomes');
+          redraw();
+        } }, themePreview(id, 160, 90), h('strong', {}, t.name), h('small', {}, t.credit))));
       detail.append(
+        ...(themeCards ? [card('Bộ chủ đề (hình nền, ô đất, cảnh xa)', h('p', { class: 'muted small' }, 'Mỗi chủ đề có bộ ô đất và cảnh nền nhiều lớp cuộn lệch tốc độ. Vẫn chỉnh màu bằng các thanh "Xoay màu" bên dưới.'), themeCards)] : []),
         card(`Vùng ${index + 1}`,
           row(field('Tên vùng', bound(b, 'name', () => changed('biomes'))), field('Màu bầu trời', bound(b, 'sky', changed, { type: 'color' }))),
           h('div', { class: 'tint' },
@@ -259,7 +314,7 @@ export function enemiesPanel(host, project, changed) {
         e.gold = [goldMin.v, Math.max(goldMin.v, goldMax.v)];
         changed('enemies');
       };
-      const custom = e.asset && project.assets?.[e.asset];
+      const custom = assetInfo(project, e.asset);
       detail.append(
         card(e.name,
           h('div', { class: 'tint' }, custom ? animCanvas(custom, 72) : preview, h('div', { class: 'grow' },
@@ -271,7 +326,7 @@ export function enemiesPanel(host, project, changed) {
               changed('enemies');
               redraw();
             })),
-            field('Hình nhập vào (tab 🖼 Tài nguyên)', bound(e, 'asset', () => (changed('enemies'), redraw()), { options: imageOptions(project), parse: (v) => v || null })),
+            field('Hình chi tiết (tự vẽ, nhập vào hoặc thư viện)', bound(e, 'asset', () => (changed('enemies'), redraw()), { options: imageOptions(project), parse: (v) => v || null })),
             field('Màu tô (trắng = giữ nguyên)', bound(e, 'tint', () => (paint(), changed('enemies')), { type: 'color' })),
           )),
           h('div', { class: 'grid3' },

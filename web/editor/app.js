@@ -4,6 +4,7 @@ import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
 import { guidePanel, sectionsForTab } from './guide.js';
+import { spritePanel } from './sprite.js';
 import { homePanel } from './home.js';
 import { createRoomEditor } from './rooms.js';
 import { download, store } from './store.js';
@@ -12,7 +13,8 @@ import { h } from './ui.js';
 const TABS = [
   ['home', '🏠 Bắt đầu'],
   ['project', '🎮 Game & nhân vật'],
-  ['rooms', '🧱 Phòng chơi'],
+  ['sprite', '🎨 Xưởng nhân vật'],
+  ['rooms', '🧱 Bản đồ'],
   ['biomes', '🌋 Vùng đất'],
   ['enemies', '👹 Kẻ địch'],
   ['weapons', '⚔ Vũ khí & kỹ năng'],
@@ -105,6 +107,7 @@ function render(id) {
   else if (id === 'weapons') weaponsPanel(el, p, changed);
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
+  else if (id === 'sprite') spritePanel(el, p, changed);
   else if (id === 'play') renderPlay(el);
   else if (id === 'export') renderExport(el);
   else if (id === 'guide') {

@@ -162,11 +162,19 @@ export function createUI(root, game, { embedded = false } = {}) {
       s.shake = shake.checked;
       persist();
     });
+    const fill = h('input', { type: 'checkbox' });
+    fill.checked = Boolean(s.fill);
+    fill.addEventListener('change', () => {
+      s.fill = fill.checked;
+      persist();
+      window.dispatchEvent(new Event('resize'));
+    });
     show(h('div', { class: 'tt-panel' },
       h('h2', {}, '⚙ Cài đặt'),
       slider('Âm lượng hiệu ứng', 'sfx'),
       slider('Âm lượng nhạc', 'music'),
       h('label', { class: 'tt-setting' }, h('span', {}, 'Rung màn hình'), shake),
+      h('label', { class: 'tt-setting' }, h('span', {}, 'Lấp đầy màn hình (pixel kém sắc nét hơn)'), fill),
       h('div', { class: 'tt-menu row' }, button('← Quay lại', back)),
     ));
   }

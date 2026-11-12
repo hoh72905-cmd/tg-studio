@@ -5,7 +5,7 @@ import { GameScene } from './game.js';
 import { TopdownScene } from './topdown.js';
 import { input } from './input.js';
 import { setProject } from './project.js';
-import { loadSave } from './save.js';
+import { loadSave, save } from './save.js';
 import { createUI } from './ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -53,5 +53,16 @@ const game = new Phaser.Game({
   scene: [BootScene, project.genre === 'topdown' ? TopdownScene : GameScene],
 });
 createUI(document.getElementById('ui'), game, { embedded });
+
+// Phóng to theo bội số nguyên (×2, ×3, ×4…) để mỗi điểm ảnh vuông đều, sắc nét.
+// Màn hình nhỏ hơn 480×270 hoặc khi bật "Lấp đầy màn hình" thì co giãn tự do.
+function fitStage() {
+  const stage = document.getElementById('stage');
+  const z = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
+  const k = z >= 1 && !save.settings.fill ? Math.floor(z) : z;
+  stage.style.width = `${Math.floor(VIEW_W * k)}px`;
+}
+window.addEventListener('resize', fitStage);
+fitStage();
 input.bindMouse(document.getElementById('game'));
 window.TG_GAME = game; // để kiểm thử tự động và gỡ lỗi

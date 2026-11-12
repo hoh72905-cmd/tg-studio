@@ -57,7 +57,7 @@ class TdPlayer {
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
     this.body.body.setSize(10, 8).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y + 4, 12, 5, 0x000000, 0.35).setDepth(18);
-    this.sprite = (userSprite(scene, hero.asset, x, y, 16) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite)).setOrigin(0.5, 0.92);
+    this.sprite = (userSprite(scene, hero.asset, x, y, 16, { max: 26 }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite)).setOrigin(0.5, 0.92);
     this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.2, 0.8);
     this.facing = 1;
     this.aim = 0;
@@ -303,7 +303,7 @@ class TdEnemy {
     this.body.body.setSize(this.boss ? 22 : this.big ? 14 : 10, this.boss ? 14 : 8).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y, this.boss ? 28 : this.big ? 18 : 12, this.boss ? 9 : 5, 0x000000, 0.35).setDepth(18);
     const mul = this.boss ? 2.2 : this.big ? 1.4 : 1;
-    this.sprite = userSprite(scene, def.asset, x, y, 16 * mul) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setScale(mul);
+    this.sprite = userSprite(scene, def.asset, x, y, 16 * mul, { min: 12 * mul, max: 22 * mul }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setScale(mul);
     this.sprite.setOrigin(0.5, 0.92);
     this.baseScale = this.sprite.scaleX;
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;

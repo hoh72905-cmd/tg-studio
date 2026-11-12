@@ -29,7 +29,7 @@ export class Enemy {
     this.body.body.setSize(w, h);
     this.body.body.setMaxVelocityY(600);
     if (this.arch === 'bat') this.body.body.setAllowGravity(false);
-    const custom = userSprite(scene, def.asset, x, y, h * 1.25);
+    const custom = userSprite(scene, def.asset, x, y, h * 1.25, { min: h * (this.boss ? 1.2 : 0.9), max: h * 2.3 });
     this.custom = Boolean(custom); // hình nhập vào: một hoạt ảnh lặp cho mọi trạng thái
     this.sprite = (custom ?? scene.add.sprite(x, y, this.arch, 0)).setOrigin(0.5, 1).setDepth(this.boss ? 26 : 25);
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;

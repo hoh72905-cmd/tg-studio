@@ -1,0 +1,286 @@
+[
+ {
+  "id": "fox-run",
+  "name": "Cáo (chạy)",
+  "file": "assets/library/fox-run.png",
+  "frameW": 20,
+  "frameH": 23,
+  "frames": 6,
+  "fps": 12,
+  "size": 24,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "fox-idle",
+  "name": "Cáo (đứng)",
+  "file": "assets/library/fox-idle.png",
+  "frameW": 21,
+  "frameH": 22,
+  "frames": 4,
+  "fps": 8,
+  "size": 24,
+  "tags": [
+   "hero"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "opossum",
+  "name": "Chồn túi",
+  "file": "assets/library/opossum.png",
+  "frameW": 35,
+  "frameH": 26,
+  "frames": 6,
+  "fps": 10,
+  "size": 20,
+  "tags": [
+   "enemy",
+   "ground"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "frog",
+  "name": "Ếch xanh",
+  "file": "assets/library/frog.png",
+  "frameW": 31,
+  "frameH": 21,
+  "frames": 4,
+  "fps": 6,
+  "size": 22,
+  "tags": [
+   "enemy",
+   "ground",
+   "heavy"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "frog-jump",
+  "name": "Ếch xanh (nhảy)",
+  "file": "assets/library/frog-jump.png",
+  "frameW": 35,
+  "frameH": 32,
+  "frames": 3,
+  "fps": 6,
+  "size": 24,
+  "tags": [
+   "enemy"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "eagle",
+  "name": "Đại bàng",
+  "file": "assets/library/eagle.png",
+  "frameW": 36,
+  "frameH": 39,
+  "frames": 4,
+  "fps": 10,
+  "size": 30,
+  "tags": [
+   "enemy",
+   "flying"
+  ],
+  "credit": "Sunny Land - ansimuz (CC0)"
+ },
+ {
+  "id": "skeleton",
+  "name": "Bộ xương",
+  "file": "assets/library/skeleton.png",
+  "frameW": 32,
+  "frameH": 45,
+  "frames": 8,
+  "fps": 10,
+  "size": 34,
+  "tags": [
+   "enemy",
+   "ground"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "skeleton-clothed",
+  "name": "Xương mặc giáp",
+  "file": "assets/library/skeleton-clothed.png",
+  "frameW": 32,
+  "frameH": 45,
+  "frames": 8,
+  "fps": 10,
+  "size": 36,
+  "tags": [
+   "enemy",
+   "ground",
+   "heavy"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "skeleton-rise",
+  "name": "Xương trồi lên",
+  "file": "assets/library/skeleton-rise.png",
+  "frameW": 32,
+  "frameH": 43,
+  "frames": 6,
+  "fps": 8,
+  "size": 34,
+  "tags": [
+   "enemy"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "ghost",
+  "name": "Bóng ma",
+  "file": "assets/library/ghost.png",
+  "frameW": 29,
+  "frameH": 49,
+  "frames": 4,
+  "fps": 8,
+  "size": 40,
+  "tags": [
+   "enemy",
+   "flying"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "ghost-halo",
+  "name": "Ma hào quang",
+  "file": "assets/library/ghost-halo.png",
+  "frameW": 35,
+  "frameH": 58,
+  "frames": 4,
+  "fps": 8,
+  "size": 40,
+  "tags": [
+   "enemy",
+   "flying"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "hellhound",
+  "name": "Chó địa ngục",
+  "file": "assets/library/hellhound.png",
+  "frameW": 85,
+  "frameH": 36,
+  "frames": 4,
+  "fps": 10,
+  "size": 44,
+  "tags": [
+   "enemy",
+   "boss"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "wizard",
+  "name": "Pháp sư lửa",
+  "file": "assets/library/wizard.png",
+  "frameW": 35,
+  "frameH": 42,
+  "frames": 5,
+  "fps": 8,
+  "size": 50,
+  "tags": [
+   "enemy",
+   "ranged",
+   "boss"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "wizard-fire",
+  "name": "Pháp sư lửa (tung phép)",
+  "file": "assets/library/wizard-fire.png",
+  "frameW": 64,
+  "frameH": 53,
+  "frames": 10,
+  "fps": 12,
+  "size": 50,
+  "tags": [
+   "enemy",
+   "ranged"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "ghoul",
+  "name": "Ma cà rồng lửa",
+  "file": "assets/library/ghoul.png",
+  "frameW": 45,
+  "frameH": 47,
+  "frames": 8,
+  "fps": 12,
+  "size": 36,
+  "tags": [
+   "enemy",
+   "ground"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "villager-oldman",
+  "name": "Ông lão",
+  "file": "assets/library/villager-oldman.png",
+  "frameW": 25,
+  "frameH": 39,
+  "frames": 12,
+  "fps": 10,
+  "size": 28,
+  "tags": [
+   "hero",
+   "npc"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "villager-hatman",
+  "name": "Người đội mũ",
+  "file": "assets/library/villager-hatman.png",
+  "frameW": 26,
+  "frameH": 45,
+  "frames": 6,
+  "fps": 10,
+  "size": 30,
+  "tags": [
+   "hero",
+   "npc"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "villager-woman",
+  "name": "Cô gái",
+  "file": "assets/library/villager-woman.png",
+  "frameW": 22,
+  "frameH": 41,
+  "frames": 6,
+  "fps": 10,
+  "size": 28,
+  "tags": [
+   "hero",
+   "npc"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ },
+ {
+  "id": "villager-bearded",
+  "name": "Người râu rậm",
+  "file": "assets/library/villager-bearded.png",
+  "frameW": 28,
+  "frameH": 43,
+  "frames": 6,
+  "fps": 10,
+  "size": 30,
+  "tags": [
+   "hero",
+   "npc"
+  ],
+  "credit": "GothicVania - ansimuz (CC0)"
+ }
+]

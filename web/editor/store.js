@@ -1,6 +1,7 @@
 // Lưu các dự án game trong trình duyệt. Nội dung dự án (kể cả hình / âm thanh nhập vào) nằm trong IndexedDB
 // (chứa được hàng trăm MB); danh sách dự án nằm trong localStorage. Tự lưu khi sửa, nhập / xuất file .json.
 import { TEMPLATES } from '../runtime/defaults.js';
+import { templateById } from '../runtime/templates.js';
 import { normalizeProject } from '../runtime/project.js';
 
 const INDEX_KEY = 'tg-web.projects';
@@ -93,9 +94,10 @@ export const store = {
     return true;
   },
 
-  /** Tạo dự án mới từ game mẫu của thể loại. */
-  create(name = 'Game mới của tôi', genre = 'platformer') {
-    const project = structuredClone(TEMPLATES[genre] ?? TEMPLATES.platformer);
+  /** Tạo dự án mới từ một mẫu (mã mẫu trong templates.js, hoặc tên thể loại = game mẫu của thể loại đó). */
+  create(name = 'Game mới của tôi', templateId = 'platformer') {
+    const template = templateById(templateId);
+    const project = template ? template.build() : structuredClone(TEMPLATES[templateId] ?? TEMPLATES.platformer);
     project.name = name;
     return this.adopt(project);
   },

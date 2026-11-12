@@ -1,6 +1,9 @@
 // Kiểm tra dự án: lỗi làm game hỏng / không thắng được, chỗ phi logic, độ khó mất cân bằng.
 // Mỗi mục: { level: 'error' | 'warn' | 'tip', tab, text } - tab là nơi sửa trong trình biên tập.
 import { ARCHETYPES } from '../runtime/defaults.js';
+import { LIBRARY_BY_ID } from '../runtime/library.js';
+
+const hasImage = (p, id) => Boolean(p.assets?.[id] || (String(id).startsWith('lib:') && LIBRARY_BY_ID[id.slice(4)]));
 
 const count = (grid, re) => (grid.join('').match(re) ?? []).length;
 
@@ -42,7 +45,7 @@ export function checkProject(p) {
     if (!(e.hp > 0)) add('error', 'enemies', `"${e.name}": máu phải lớn hơn 0.`);
     if (e.gold && e.gold[0] > e.gold[1]) add('warn', 'enemies', `"${e.name}": vàng ít nhất lớn hơn vàng nhiều nhất.`);
     if (e.damage <= 0 && arch?.role !== 'boss') add('tip', 'enemies', `"${e.name}" không gây sát thương - chỉ là bao cát.`);
-    if (e.asset && !p.assets?.[e.asset]) add('warn', 'enemies', `"${e.name}" dùng hình đã bị xoá.`);
+    if (e.asset && !hasImage(p, e.asset)) add('warn', 'enemies', `"${e.name}" dùng hình đã bị xoá.`);
     const used = p.biomes.some((b) => b.boss === id || (b.enemies?.[id] ?? 0) > 0);
     if (!used) add('tip', arch?.role === 'boss' ? 'biomes' : 'biomes', `"${e.name}" chưa xuất hiện ở vùng đất nào${arch?.role === 'boss' ? ' (chọn làm "Trùm cuối vùng")' : ''}.`);
   }
@@ -104,7 +107,7 @@ export function checkProject(p) {
   for (const e of Object.values(p.enemies)) {
     if (e.damage > 0 && hero.hp > 0 && hero.hp / e.damage < 3) add('warn', 'enemies', `"${e.name}" hạ nhân vật chính chỉ sau ${Math.ceil(hero.hp / e.damage)} đòn - rất khó.`);
   }
-  if (hero.asset && !p.assets?.[hero.asset]) add('warn', 'project', 'Nhân vật chính dùng hình đã bị xoá.');
+  if (hero.asset && !hasImage(p, hero.asset)) add('warn', 'project', 'Nhân vật chính dùng hình đã bị xoá.');
   return out;
 }
 

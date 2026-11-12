@@ -227,9 +227,10 @@ export function generateLevel(biomeIndex, seed) {
 const FILL = [0, 1, 2, 6, 7, 8, 16, 17, 18, 19, 20, 22, 23, 28, 29];
 const UNDERSIDE = [12, 13, 14];
 export const ONE_WAY = [33, 34, 35];
-export const SOLID = [...new Set([...FILL, ...UNDERSIDE])];
+const EDGE_SLOTS = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72]; // viền 9 mảnh của bộ chủ đề (xem themes.js)
+export const SOLID = [...new Set([...FILL, ...UNDERSIDE, ...EDGE_SLOTS])];
 
-export function toTiles(level) {
+export function toTiles(level, theme = {}) {
   const { grid, width: W, height: H, rng } = level;
   const ground = [];
   const bg = [];
@@ -240,7 +241,18 @@ export function toTiles(level) {
     for (let x = 0; x < W; x++) {
       const ch = grid[y][x];
       if (ch === '#') {
-        gRow.push(!solid(x, y + 1) ? rng.pick(UNDERSIDE) : rng.pick(FILL));
+        if (theme.edges) {
+          // viền đất: mặt trên có cỏ, mép trái / phải, mặt dưới
+          const up = solid(x, y - 1);
+          const dn = solid(x, y + 1);
+          const l = solid(x - 1, y);
+          const r = solid(x + 1, y);
+          if (!up) gRow.push(!l ? 60 : !r ? 62 : rng.pick([61, 69, 70]));
+          else if (!dn) gRow.push(!l ? 66 : !r ? 68 : 67);
+          else if (!l) gRow.push(63);
+          else if (!r) gRow.push(65);
+          else gRow.push(rng.pick([64, 71, 72]));
+        } else gRow.push(!solid(x, y + 1) ? rng.pick(UNDERSIDE) : rng.pick(FILL));
         bRow.push(-1);
         continue;
       }

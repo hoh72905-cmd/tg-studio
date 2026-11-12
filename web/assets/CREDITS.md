@@ -11,3 +11,21 @@
 
 CC0 không bắt buộc ghi công; chúng tôi vẫn ghi để cảm ơn tác giả.
 Kẻ địch của thể loại màn hình ngang, trùm, vũ khí, hiệu ứng và nhạc được tạo bằng code trong dự án này.
+
+## Bộ chủ đề và thư viện nhân vật (thêm 2026-11)
+
+Tất cả đều phạm vi công cộng / CC0 - dùng tự do, kể cả thương mại, không bắt buộc ghi tên (ghi tên để cảm ơn tác giả):
+
+- **Sunny Land** - Luis Zuno (ansimuz). https://opengameart.org/content/sunny-land-2d-pixel-art-pack
+  Dùng: bộ chủ đề "Rừng nắng" (ô đất, bục gỗ, gai, thùng, cảnh trời / vách cây), cáo, chồn túi, ếch, đại bàng.
+- **GothicVania Cemetery** - ansimuz. https://opengameart.org/content/gothicvania-cemetery-pack
+  Dùng: chủ đề "Nghĩa địa trăng máu", bộ xương, bóng ma, chó địa ngục.
+- **GothicVania Town** - ansimuz. https://opengameart.org/content/gothicvania-town
+  Dùng: cảnh nền "Thị trấn hoàng hôn", dân làng.
+- **GothicVania Church** - ansimuz. https://opengameart.org/content/gothicvania-church-pack
+  Dùng: cảnh nội thất "Nhà thờ cổ", pháp sư lửa, ma đầu lửa.
+- **Roguelike Characters pack** - Kenney (www.kenney.nl). https://opengameart.org/content/roguelike-character-pack
+  Dùng: 434 phụ kiện ghép nhân vật trong "Xưởng nhân vật".
+- Bảng màu vẽ pixel: **Endesga 32** (lospec.com).
+
+Script chuẩn bị: `scripts/prepare-themes.py`, `scripts/prepare-parts.py` (ghi rõ link tải).

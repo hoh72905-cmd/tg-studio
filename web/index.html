@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TG Studio Web - xưởng làm game pixel</title>
   <meta name="description" content="Xưởng làm game pixel trên trình duyệt, không cần lập trình: chọn thể loại, chỉnh nhân vật, màn chơi, kẻ địch, nhập hình và âm thanh, kiểm tra logic, chơi thử và xuất bản thành website.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="editor/editor.css">
 </head>
 <body>
@@ -26,8 +29,10 @@
       <span id="save-status" class="muted"></span>
     </div>
   </header>
-  <nav id="tabs" class="tabs"></nav>
-  <main id="panes"></main>
+  <div class="workspace">
+    <nav id="tabs" class="tabs"></nav>
+    <main id="panes"></main>
+  </div>
   <aside id="drawer" class="drawer" hidden>
     <div class="drawer-head"><strong id="drawer-title"></strong><button id="drawer-close" class="icon" type="button" title="Đóng">✕</button></div>
     <div id="drawer-body" class="drawer-body"></div>

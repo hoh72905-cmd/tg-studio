@@ -1,0 +1,23 @@
+// Thư viện hình có sẵn (sinh bởi scripts/prepare-themes.py từ các gói CC0 của ansimuz). Dùng bằng mã "lib:<id>".
+export const LIBRARY = [
+  {"id": "fox-run", "name": "Cáo (chạy)", "file": "assets/library/fox-run.png", "frameW": 20, "frameH": 23, "frames": 6, "fps": 12, "size": 23, "tags": ["hero"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": false},
+  {"id": "fox-idle", "name": "Cáo (đứng)", "file": "assets/library/fox-idle.png", "frameW": 21, "frameH": 22, "frames": 4, "fps": 8, "size": 22, "tags": ["hero"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": false},
+  {"id": "opossum", "name": "Chồn túi", "file": "assets/library/opossum.png", "frameW": 35, "frameH": 26, "frames": 6, "fps": 10, "size": 26, "tags": ["enemy", "ground"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": true},
+  {"id": "frog", "name": "Ếch xanh", "file": "assets/library/frog.png", "frameW": 31, "frameH": 21, "frames": 4, "fps": 6, "size": 21, "tags": ["enemy", "ground", "heavy"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": false},
+  {"id": "frog-jump", "name": "Ếch xanh (nhảy)", "file": "assets/library/frog-jump.png", "frameW": 35, "frameH": 32, "frames": 3, "fps": 6, "size": 32, "tags": ["enemy"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": false},
+  {"id": "eagle", "name": "Đại bàng", "file": "assets/library/eagle.png", "frameW": 36, "frameH": 39, "frames": 4, "fps": 10, "size": 39, "tags": ["enemy", "flying"], "credit": "Sunny Land - ansimuz (CC0)", "facesLeft": true},
+  {"id": "skeleton", "name": "Bộ xương", "file": "assets/library/skeleton.png", "frameW": 32, "frameH": 45, "frames": 8, "fps": 10, "size": 45, "tags": ["enemy", "ground"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": true},
+  {"id": "skeleton-clothed", "name": "Xương mặc giáp", "file": "assets/library/skeleton-clothed.png", "frameW": 32, "frameH": 45, "frames": 8, "fps": 10, "size": 45, "tags": ["enemy", "ground", "heavy"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": true},
+  {"id": "skeleton-rise", "name": "Xương trồi lên", "file": "assets/library/skeleton-rise.png", "frameW": 32, "frameH": 43, "frames": 6, "fps": 8, "size": 43, "tags": ["enemy"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": true},
+  {"id": "ghost", "name": "Bóng ma", "file": "assets/library/ghost.png", "frameW": 29, "frameH": 49, "frames": 4, "fps": 8, "size": 49, "tags": ["enemy", "flying"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "ghost-halo", "name": "Ma hào quang", "file": "assets/library/ghost-halo.png", "frameW": 35, "frameH": 58, "frames": 4, "fps": 8, "size": 58, "tags": ["enemy", "flying"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "hellhound", "name": "Chó địa ngục", "file": "assets/library/hellhound.png", "frameW": 85, "frameH": 36, "frames": 4, "fps": 10, "size": 36, "tags": ["enemy", "boss"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": true},
+  {"id": "wizard", "name": "Pháp sư lửa", "file": "assets/library/wizard.png", "frameW": 35, "frameH": 42, "frames": 5, "fps": 8, "size": 42, "tags": ["enemy", "ranged", "boss"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "wizard-fire", "name": "Pháp sư lửa (tung phép)", "file": "assets/library/wizard-fire.png", "frameW": 64, "frameH": 53, "frames": 10, "fps": 12, "size": 53, "tags": ["enemy", "ranged"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "ghoul", "name": "Ma cà rồng lửa", "file": "assets/library/ghoul.png", "frameW": 45, "frameH": 47, "frames": 8, "fps": 12, "size": 47, "tags": ["enemy", "ground"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "villager-oldman", "name": "Ông lão", "file": "assets/library/villager-oldman.png", "frameW": 25, "frameH": 39, "frames": 12, "fps": 10, "size": 39, "tags": ["hero", "npc"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "villager-hatman", "name": "Người đội mũ", "file": "assets/library/villager-hatman.png", "frameW": 26, "frameH": 45, "frames": 6, "fps": 10, "size": 45, "tags": ["hero", "npc"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "villager-woman", "name": "Cô gái", "file": "assets/library/villager-woman.png", "frameW": 22, "frameH": 41, "frames": 6, "fps": 10, "size": 41, "tags": ["hero", "npc"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+  {"id": "villager-bearded", "name": "Người râu rậm", "file": "assets/library/villager-bearded.png", "frameW": 28, "frameH": 43, "frames": 6, "fps": 10, "size": 43, "tags": ["hero", "npc"], "credit": "GothicVania - ansimuz (CC0)", "facesLeft": false},
+];
+export const LIBRARY_BY_ID = Object.fromEntries(LIBRARY.map((e) => [e.id, e]));

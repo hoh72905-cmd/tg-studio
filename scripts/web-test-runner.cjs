@@ -71,14 +71,51 @@ app.whenReady().then(async () => {
   try {
     // ================= Trình biên tập (index.html) =================
     await win.loadURL(BASE);
-    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 11 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 12 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
     await shot('00-editor-project');
     // trang bắt đầu, kiểm tra logic, hướng dẫn
     await js(`TG_EDITOR.show('home'), true`);
     await sleep(400);
-    check('Trang bắt đầu: thẻ chọn thể loại + danh sách dự án', await js(`document.querySelectorAll('.genre-card').length === 2 && document.querySelectorAll('.project-card').length >= 2`));
+    check('Trang bắt đầu: 8 mẫu game (có game trống) + danh sách dự án', await js(`document.querySelectorAll('.tpl-card').length === 8 && document.querySelectorAll('.project-card').length >= 2`));
+    await sleep(600);
     await shot('00a-home');
+    const firstId = await js(`TG_EDITOR.store.project.id`);
+    await js(`(document.querySelector('[data-create="blank-platformer"]').click(), true)`);
+    check('Tạo game trống từ trang bắt đầu', await js(`(() => { const p = TG_EDITOR.store.project; return p.rooms.length === 3 && p.biomes.length === 1 && Object.keys(p.enemies).length === 1 && localStorage.getItem('tg-web.tab') === 'project'; })()`));
+    // mẫu có bộ chủ đề chi tiết + thư viện nhân vật: chơi thử
+    await js(`(() => { TG_EDITOR.store.create('Thử Nghĩa Địa', 'cemetery'); TG_EDITOR.show('biomes'); return true; })()`);
+    await sleep(400);
+    await js(`(document.querySelector('.theme-card[data-theme="forest"]').click(), true)`);
+    check('Chọn bộ chủ đề cho vùng đất', await js(`TG_EDITOR.store.project.biomes[0].theme === 'forest'`));
+    await shot('00a4-themes');
+    await js(`(() => { TG_EDITOR.store.project.biomes[0].theme = 'cemetery'; TG_EDITOR.store.changed('biomes'); TG_EDITOR.show('play'); return true; })()`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'mẫu nghĩa địa');
+    await sleep(1500);
+    check('Mẫu Nghĩa Địa: cảnh nền 3 lớp + quái hình chi tiết', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.parallax.length === 3 && s.enemies.some((e) => e.sprite.isUser) && !(window.TG_ERRORS ?? []).length; })()`));
+    await shot('00a5-cemetery-play');
+    await js(`(() => { TG_EDITOR.store.create('Thử Rừng', 'forest'); TG_EDITOR.show('play'); return true; })()`);
+    await sleep(300);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'mẫu rừng');
+    await sleep(1500);
+    check('Mẫu Rừng Nắng: cảnh nền 2 lớp, đất viền cỏ', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); let edge = 0; s.ground.forEachTile((t) => { if (t.index >= 60) edge++; }); return s.parallax.length === 2 && edge > 20; })()`));
+    await shot('00a6-forest-play');
+    // xưởng nhân vật: ghép phụ kiện, vẽ tay, lưu
+    await js(`TG_EDITOR.show('sprite'), true`);
+    await sleep(400);
+    await js(`([...document.querySelectorAll('.pane-sprite .btn')].find((b) => b.textContent.includes('Ghép nhân vật ngẫu nhiên')).click(), true)`);
+    await sleep(300);
+    const pr = await rectOf('.px-canvas');
+    mouse('mouseMove', pr.x + 2, pr.y + 2);
+    mouse('mouseDown', pr.x + 2, pr.y + 2);
+    mouse('mouseMove', pr.x + pr.w / 3, pr.y + 3);
+    mouse('mouseUp', pr.x + pr.w / 3, pr.y + 3);
+    await sleep(200);
+    const nAssets = await js(`Object.keys(TG_EDITOR.store.project.assets).length`);
+    await js(`(document.querySelector('#px-save').click(), true)`);
+    check('Xưởng nhân vật: ghép phụ kiện + vẽ tay + lưu thành tài nguyên', await js(`(() => { const a = Object.values(TG_EDITOR.store.project.assets).filter((x) => x.drawn); return Object.keys(TG_EDITOR.store.project.assets).length === ${nAssets + 1} && a.length === 1 && a[0].frameW === 16 && !!a[0].recipe; })()`));
+    await shot('00a7-sprite');
+    await js(`(TG_EDITOR.store.open(${JSON.stringify('__ID__')}), true)`.replace('__ID__', firstId));
     check('Game mẫu không có lỗi logic', await js(`TG_EDITOR.checkProject().filter((i) => i.level === 'error').length === 0 && document.querySelector('#btn-check').textContent.includes('Không có lỗi')`));
     await js(`(() => { TG_EDITOR.store.project.hero.hp = 0; TG_EDITOR.store.changed('hero'); return true; })()`);
     await sleep(600);
@@ -91,7 +128,7 @@ app.whenReady().then(async () => {
     check('Bấm vào lỗi mở đúng tab', await js(`localStorage.getItem('tg-web.tab') === 'project'`));
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
-    check('Hướng dẫn chi tiết: 13 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 13`));
+    check('Hướng dẫn chi tiết: 14 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 14`));
     await shot('00a3-guide');
     await js(`TG_EDITOR.show('rooms'), true`);
     await waitFor(() => js(`!!document.querySelector('.room-canvas')`), 5000, 'trình vẽ phòng');
@@ -108,7 +145,7 @@ app.whenReady().then(async () => {
     check('Tự lưu dự án vào trình duyệt (IndexedDB)', await js(`TG_EDITOR.store.readSaved(TG_EDITOR.store.project.id).then((saved) => saved.rooms[0].grid[11][3] === 'e')`));
     await js(`(() => { TG_EDITOR.openHelp(); return true; })()`);
     await sleep(200);
-    check('Nút Trợ giúp mở hướng dẫn đúng tab đang làm', await js(`!document.querySelector('#drawer').hidden && document.querySelector('#drawer-body').textContent.includes('Phòng chơi')`));
+    check('Nút Trợ giúp mở hướng dẫn đúng tab đang làm', await js(`!document.querySelector('#drawer').hidden && document.querySelector('#drawer-body').textContent.includes('Bản đồ')`));
     await shot('00b2-help');
     await js(`(document.querySelector('#drawer-close').click(), true)`);
     await shot('00b-editor-rooms');

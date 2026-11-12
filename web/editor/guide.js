@@ -1,5 +1,8 @@
 // Hướng dẫn sử dụng chi tiết: tab "📖 Hướng dẫn" và ngăn "❓ Trợ giúp" theo tab đang mở.
 import { ARCHETYPES, BOONS, GENRES } from '../runtime/defaults.js';
+import { LIBRARY } from '../runtime/library.js';
+import { GAME_TEMPLATES } from '../runtime/templates.js';
+import { THEMES } from '../runtime/themes.js';
 import { SOURCES } from './assets.js';
 import { BRUSHES } from './rooms.js';
 import { h } from './ui.js';
@@ -20,9 +23,10 @@ export const SECTIONS = [
     body: () => [
       p('TG Studio là xưởng làm game ngay trên trình duyệt: không cần cài đặt, không cần biết lập trình. Bạn chỉnh nội dung bằng chuột, bấm Chơi thử để thử ngay, rồi xuất ra một website game để chia sẻ.'),
       ol(
-        [b('Chọn thể loại: '), 'ở tab 🏠 Bắt đầu, bấm "Tạo game" trên thẻ thể loại bạn thích. Game mới là bản sao của một game mẫu chơi được ngay.'],
+        [b('Chọn mẫu: '), 'ở tab 🏠 Bắt đầu, chọn một trong ', String(GAME_TEMPLATES.length), ' mẫu (game hoàn chỉnh để sửa) hoặc "Game trống" để làm từ con số 0.'],
+        [b('Vẽ nhân vật: '), 'tab 🎨 Xưởng nhân vật - vẽ pixel từng khung hoạt ảnh hoặc ghép phụ kiện (thân, áo, tóc, mũ, khiên, vũ khí).'],
         [b('Đặt tên và chọn nhân vật: '), 'tab 🎮 Game & nhân vật - đổi tên game, mô tả, máu, tốc độ, vũ khí ban đầu.'],
-        [b('Tạo màn chơi: '), 'tab 🧱 Phòng chơi (vẽ phòng bằng chuột) và 🌋 Vùng đất (số vùng, độ dài, màu sắc, kẻ địch, trùm).'],
+        [b('Vẽ bản đồ: '), 'tab 🧱 Bản đồ (vẽ phòng bằng chuột) và 🌋 Vùng đất (bộ chủ đề, độ dài, màu sắc, kẻ địch, trùm).'],
         [b('Thêm kẻ địch, vũ khí: '), 'tab 👹 Kẻ địch và ⚔ Vũ khí & kỹ năng. Muốn dùng hình của riêng bạn: tab 🖼 Tài nguyên.'],
         [b('Kiểm tra và chơi thử: '), 'nút ✅ trên thanh trên cùng liệt kê lỗi logic, bấm vào lỗi để tới đúng chỗ sửa. Tab ▶ Chơi thử để chơi ngay.'],
         [b('Xuất bản: '), 'tab ⬇ Xuất game tải về file .zip, đưa lên itch.io hoặc GitHub Pages là ai cũng chơi được.'],
@@ -56,7 +60,32 @@ export const SECTIONS = [
     ],
   },
   {
-    id: 'rooms', title: '4. Phòng chơi (vẽ màn bằng chuột)', tab: 'rooms',
+    id: 'sprite', title: '3b. Xưởng nhân vật: vẽ pixel và ghép phụ kiện', tab: 'sprite',
+    body: () => [
+      p('Tự tạo hình nhân vật, quái vật ngay trên web, rồi dùng cho nhân vật chính hoặc kẻ địch.'),
+      h('h4', {}, 'Vẽ pixel'),
+      ul(
+        [b('Bắt đầu: '), 'chọn cỡ khung (16×16 đến 64×64) rồi bấm "＋ Trống", hoặc mở lại một hình đã có ở danh sách bên trái.'],
+        [b('Công cụ: '), 'Bút (B), Tẩy (E), Đổ màu (G), Hút màu (I), Đường thẳng (L), Hình chữ nhật (R). Chuột phải = tẩy. ⇋ (M) vẽ đối xứng trái-phải.'],
+        [b('Màu: '), 'bảng 32 màu Endesga hoặc ô chọn màu tuỳ ý.'],
+        [b('Hoàn tác / làm lại: '), kbd('Ctrl'), '+', kbd('Z'), ' / ', kbd('Ctrl'), '+', kbd('Y'), '.'],
+        [b('Khung hoạt ảnh: '), '"＋ Khung trống", "⧉ Nhân đôi" (vẽ khung sau dựa trên khung trước), ◀ ▶ đổi thứ tự. Bật "Bóng khung trước" để thấy mờ khung trước khi vẽ. "🚶 Tự tạo dáng đi" tạo 2 khung nhún lên xuống.'],
+        [b('Xem trước: '), 'hoạt ảnh chạy ở góc phải, chỉnh tốc độ khung/giây.'],
+      ),
+      h('h4', {}, 'Ghép phụ kiện'),
+      p('Chọn thân (8 màu da), quần, giày, áo / giáp (120 kiểu), râu, tóc, mũ, khiên, vũ khí (110 kiểu) - 434 mảnh của Kenney (CC0). Bấm 🎲 để ghép ngẫu nhiên. Ghép xong vẫn vẽ sửa tay từng điểm ảnh được.'),
+      h('h4', {}, 'Lưu và dùng'),
+      ul(
+        '"💾 Lưu vào tài nguyên": hình được lưu cùng dự án (xem ở tab 🖼 Tài nguyên).',
+        '"Lưu & gán": chọn nhân vật chính (thể loại nhìn từ trên) hoặc một kẻ địch để dùng hình ngay. Bấm ▶ Chơi thử để xem.',
+      ),
+      h('h4', {}, 'Thư viện nhân vật có sẵn'),
+      p(LIBRARY.map((e) => e.name).join(', '), '. Chọn trong ô "Hình chi tiết" ở tab 👹 Kẻ địch hoặc 🎮 Game & nhân vật.'),
+      go('sprite'),
+    ],
+  },
+  {
+    id: 'rooms', title: '4. Bản đồ: vẽ phòng chơi bằng chuột', tab: 'rooms',
     body: () => [
       p('Chỉ có ở thể loại màn hình ngang. Mỗi phòng là lưới 24×14 ô. Game ghép nhiều phòng thành một bản đồ ngẫu nhiên và tự khoét lối đi giữa các phòng (khung vàng nét đứt).'),
       ul(
@@ -83,7 +112,10 @@ export const SECTIONS = [
     id: 'biomes', title: '5. Vùng đất', tab: 'biomes',
     body: () => [
       p('Một lượt chơi đi qua lần lượt các vùng đất từ trên xuống dưới danh sách. Hết vùng cuối (và hạ trùm nếu có) là thắng.'),
+      h('h4', {}, 'Bộ chủ đề (thể loại màn hình ngang)'),
+      table(['Chủ đề', 'Mô tả', 'Nguồn'], Object.values(THEMES).map((t) => [t.name, t.desc, t.credit])),
       ul(
+        [b('Chủ đề: '), 'đổi bộ ô đất (có mặt cỏ, đá, đất mộ…) và cảnh nền nhiều lớp cuộn lệch tốc độ (trời, núi, cây, thị trấn, nội thất nhà thờ). Mỗi vùng chọn một chủ đề riêng.'],
         [b('Màu: '), 'xoay màu / độ đậm / độ sáng bộ hình nền để mỗi vùng có không khí riêng; màu bầu trời là màu nền phía sau.'],
         [b('Độ dài: '), 'số phòng (màn hình ngang) hoặc độ rộng hầm ngục (nhìn từ trên).'],
         [b('Mật độ kẻ địch: '), '0 = không có, 1 = mọi chỗ đặt đều có kẻ địch.'],

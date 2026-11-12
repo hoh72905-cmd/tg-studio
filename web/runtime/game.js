@@ -1,8 +1,9 @@
 // Màn chơi chính: dựng bản đồ, sinh vật thể, xử lý chiến đấu, đạn, vật phẩm, lượt chơi (chết là chơi lại).
 // Giao diện (HUD, menu) là HTML, nói chuyện với scene qua this.game.events.
 import { playMusic, sfx } from './audio.js';
-import { BOONS, upgradeCost } from './defaults.js';
+import { BOONS, VIEW_H, VIEW_W, upgradeCost } from './defaults.js';
 import { Enemy } from './enemies.js';
+import { themeOf } from './themes.js';
 import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
@@ -235,7 +236,8 @@ export class GameScene extends Phaser.Scene {
     const biome = project().biomes[index];
     const seed = attract ? Math.floor(Math.random() * 1e9) : this.run.seed + index * 1013;
     const level = generateLevel(index, seed);
-    const tiles = toTiles(level);
+    const theme = themeOf(biome);
+    const tiles = toTiles(level, theme);
     this.level = level;
     this.levelRng = makeRng(seed + 7);
     const map = this.make.tilemap({ width: level.width, height: level.height, tileWidth: 16, tileHeight: 16 });
@@ -257,6 +259,17 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, W, H);
     cam.setBackgroundColor(biome.sky ?? '#000000');
+    // cảnh nền nhiều lớp cuộn lệch tốc độ (parallax) của bộ chủ đề
+    for (const layer of this.parallax ?? []) layer.destroy();
+    this.parallax = (theme.parallax ?? []).map((layer, j) => {
+      const key = `px-${index}-${j}`;
+      if (!this.textures.exists(key)) return null;
+      const h = this.textures.get(key).getSourceImage().height;
+      const y = layer.align === 'top' ? 0 : VIEW_H - h + (layer.offset ?? 0);
+      const sprite = this.add.tileSprite(0, y, VIEW_W, h, key).setOrigin(0, 0).setScrollFactor(0).setDepth(-20 + j);
+      sprite.factor = layer.factor;
+      return sprite;
+    }).filter(Boolean);
     this.crates = this.physics.add.staticGroup();
     this.visited = new Set();
     this.currentRoom = null;
@@ -699,6 +712,7 @@ export class GameScene extends Phaser.Scene {
 
   // ================================================================ vòng lặp
   update(time, delta) {
+    for (const layer of this.parallax ?? []) layer.tilePositionX = Math.round(this.cameras.main.scrollX * layer.factor);
     if (this.mode !== 'playing' || !this.player) {
       input.update();
       return;

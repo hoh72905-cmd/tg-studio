@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   await win.loadURL(BASE);
   const js = (c) => win.webContents.executeJavaScript(c, true);
   for (let i = 0; i < 100 && !(await js('!!window.TG_EDITOR && !!TG_EDITOR.store.project')); i++) await sleep(100);
-  await js(`(() => { window.prompt = () => 'Perf'; const s = document.querySelector('#project-select'); s.value = '__new:${GENRE}'; s.dispatchEvent(new Event('change')); TG_EDITOR.show('play'); return true; })()`);
+  await js(`(() => { TG_EDITOR.store.create('Perf', '${GENRE}'); TG_EDITOR.show('play'); return TG_EDITOR.store.project.name; })()`);
   const frame = () => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes('play.html'));
   for (let i = 0; i < 200; i++) {
     try { if (frame() && (await frame().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`))) break; } catch {}

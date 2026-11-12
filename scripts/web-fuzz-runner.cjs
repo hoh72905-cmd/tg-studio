@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
   await win.loadURL(BASE);
   const js = (c) => win.webContents.executeJavaScript(c, true);
   for (let i = 0; i < 100 && !(await js('!!window.TG_EDITOR && !!TG_EDITOR.store.project')); i++) await sleep(100);
-  await js(`(() => { window.prompt = () => 'Fuzz'; const s = document.querySelector('#project-select'); s.value = '__new:${GENRE}'; s.dispatchEvent(new Event('change')); TG_EDITOR.show('play'); return true; })()`);
+  await js(`(() => { TG_EDITOR.store.create('Fuzz', '${GENRE}'); TG_EDITOR.show('play'); return TG_EDITOR.store.project.name; })()`);
   const frame = () => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes('play.html'));
   for (let i = 0; i < 200; i++) {
     try { if (frame() && (await frame().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`))) break; } catch {}
@@ -83,6 +83,7 @@ app.whenReady().then(async () => {
   }
   const out = await f.executeJavaScript(`JSON.stringify({ stats: { ...__stats, biomes: [...__stats.biomes], modes: [...__stats.modes] }, errs: [...__errs, ...(window.TG_ERRORS ?? [])].map((e) => e.split('\\n').slice(0, 6).join('\\n')) })`);
   const { stats, errs } = JSON.parse(out);
+  console.log('Mẫu:', GENRE, '· số vùng:', await f.executeJavaScript("TG_GAME.scene.getScene('game') && JSON.stringify(window.TG_GAME.scene.getScene('game').run ? 1 : 0) && document.title"));
   console.log('Thống kê:', JSON.stringify(stats));
   console.log(`Lỗi (${errs.length}):`);
   for (const e of [...new Set(errs)].slice(0, 8)) console.log(' -', e.replace(/http:\/\/127\.0\.0\.1:\d+\//g, ''));

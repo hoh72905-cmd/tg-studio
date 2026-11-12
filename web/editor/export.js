@@ -1,4 +1,6 @@
 // Xuất game thành website độc lập (.zip): engine + hình ảnh + game.json của dự án.
+import { LIBRARY } from '../runtime/library.js';
+import { THEMES } from '../runtime/themes.js';
 import { strToU8, zipSync } from '../vendor/fflate.js';
 
 const KNIGHT = ['attack-1', 'attack-2', 'attack-3', 'combat-ready-idle', 'fall', 'hit-front', 'jump', 'roll', 'run', 'shield-raise', 'sword-channel'];
@@ -6,7 +8,7 @@ export const GAME_FILES = [
   'runtime/main.js', 'runtime/boot.js', 'runtime/game.js', 'runtime/player.js', 'runtime/enemies.js', 'runtime/levelgen.js',
   'runtime/art.js', 'runtime/audio.js', 'runtime/input.js', 'runtime/save.js', 'runtime/project.js', 'runtime/defaults.js',
   'runtime/fx.js', 'runtime/ui.js', 'runtime/ui.css',
-  'runtime/topdown.js', 'runtime/custom.js',
+  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js',
   'vendor/phaser.min.js',
   'vendor/rot.min.js',
   'assets/tiles/tinydungeon.png',
@@ -14,6 +16,9 @@ export const GAME_FILES = [
   ...KNIGHT.map((k) => `assets/knight/${k}.png`),
   'assets/tiles/dungeon.png',
   'assets/CREDITS.md',
+  // bộ chủ đề và thư viện hình
+  ...new Set(Object.values(THEMES).flatMap((t) => [t.tileset, ...Object.values(t.images ?? {}), ...(t.parallax ?? []).map((l) => l.src)]).filter(Boolean)),
+  ...LIBRARY.map((e) => e.file),
 ];
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

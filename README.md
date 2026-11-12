@@ -15,9 +15,15 @@ npm run web:deploy # deploy web/ lên Vercel production
 ```
 
 **Trình biên tập** (`index.html`), các tab:
-- **Bắt đầu**: thẻ chọn thể loại (có hình minh hoạ) để tạo game mới, danh sách dự án (mở, nhân bản, xoá), 5 bước làm game.
+- **Bắt đầu**: thư viện 8 mẫu game (Hầm Ngục Tro Tàn, Rừng Nắng Phiêu Lưu, Đêm Nghĩa Địa, Mê Cung Hiệp Sĩ, Hầm Mộ Bóng Đêm,
+  Cáo Con Tìm Đường + 2 **game trống**), danh sách dự án (mở, nhân bản, xoá), 5 bước làm game.
+- **Xưởng nhân vật**: vẽ pixel nhiều khung hoạt ảnh (bút, tẩy, đổ màu, hút màu, đường thẳng, hình chữ nhật, đối xứng, bóng khung trước,
+  hoàn tác) và **ghép 434 phụ kiện** (thân, quần, giày, áo giáp, tóc, râu, mũ, khiên, vũ khí); lưu thành tài nguyên, gán cho nhân vật / kẻ địch.
+- **Vùng đất → Bộ chủ đề** (màn hình ngang): Hầm ngục đá tím, Rừng nắng, Nghĩa địa trăng máu, Thị trấn hoàng hôn, Nhà thờ cổ -
+  bộ ô đất viền cỏ + cảnh nền nhiều lớp cuộn lệch tốc độ (parallax).
+- **Thư viện 19 nhân vật / quái có hoạt ảnh**: cáo, chồn túi, ếch, đại bàng, bộ xương, bóng ma, chó địa ngục, pháp sư lửa, dân làng…
 - **Game & nhân vật**: tên, mô tả, chỉ số nhân vật chính (máu, tốc độ, lực nhảy, nhảy đôi, lăn, bình máu, vũ khí ban đầu).
-- **Phòng chơi**: vẽ phòng 24×14 ô bằng cọ (tường, bục gỗ, gai, chỗ đặt kẻ địch mặt đất / nặng / bắn xa / bay, trùm, rương, bệ vũ khí, thùng gỗ, xu, điểm xuất phát, cổng ra), xem bằng bộ ô nền thật theo màu từng vùng, kiểm tra lỗi, hoàn tác, **chơi thử ngay phòng đang vẽ**.
+- **Bản đồ**: vẽ phòng 24×14 ô bằng cọ (tường, bục gỗ, gai, chỗ đặt kẻ địch mặt đất / nặng / bắn xa / bay, trùm, rương, bệ vũ khí, thùng gỗ, xu, điểm xuất phát, cổng ra), xem bằng bộ ô nền thật theo màu từng vùng, kiểm tra lỗi, hoàn tác, **chơi thử ngay phòng đang vẽ**.
 - **Vùng đất**: thứ tự vùng, màu sắc (xoay màu bộ ô nền), độ dài, mật độ và loại kẻ địch, độ khó, trùm, nhạc.
 - **Kẻ địch**: 5 kiểu hành vi (thây ma cận chiến, lính khiên húc, cung thủ, dơi lao xuống, trùm 3 đòn), chỉ số, màu tô.
 - **Vũ khí & kỹ năng**: chuỗi đòn (động tác, sát thương, tốc độ, tầm, đẩy lùi, chí mạng sau lưng), kỹ năng (cung, dao ném, bom).
@@ -40,6 +46,8 @@ màn chơi ghép từ phòng thiết kế sẵn (cách lai giữa làm tay và n
 **Tài nguyên và mã nguồn mở** (xem `web/assets/CREDITS.md`): hiệp sĩ - *Knight Hero Platformer Animation Pack* của PixiVan (CC0);
 ô nền - *2D Dungeon Platformer Tileset 16x16* của RottingPixels (CC0); *Tiny Dungeon* của Kenney (CC0);
 14 âm thanh từ bộ *SFXMint CC0 Sound Effects* trên Kaggle (CC0); Phaser 3 (MIT); rot.js (BSD-3); fflate (MIT).
+*Sunny Land* và *GothicVania* Cemetery / Town / Church của ansimuz (CC0); *Roguelike Characters* của Kenney (CC0) -
+chuẩn bị bằng `scripts/prepare-themes.py` và `scripts/prepare-parts.py`.
 Kẻ địch thể loại màn hình ngang, trùm, vũ khí, hiệu ứng và nhạc vẽ / tạo bằng code.
 Game là sản phẩm nguyên bản cùng thể loại, không dùng tên, hình ảnh hay màn chơi của game thương mại nào.
 

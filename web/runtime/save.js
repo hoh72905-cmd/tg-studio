@@ -8,7 +8,7 @@ const DEFAULTS = {
   ash: 0,
   upgrades: {},
   best: { biome: 0, kills: 0, wins: 0, runs: 0 },
-  settings: { sfx: 0.7, music: 0.35, shake: true },
+  settings: { sfx: 0.7, music: 0.35, shake: true, fill: false },
 };
 
 function load() {
