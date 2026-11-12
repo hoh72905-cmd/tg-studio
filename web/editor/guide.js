@@ -1,0 +1,237 @@
+// Hướng dẫn sử dụng chi tiết: tab "📖 Hướng dẫn" và ngăn "❓ Trợ giúp" theo tab đang mở.
+import { ARCHETYPES, BOONS, GENRES } from '../runtime/defaults.js';
+import { SOURCES } from './assets.js';
+import { BRUSHES } from './rooms.js';
+import { h } from './ui.js';
+
+const p = (...c) => h('p', {}, ...c);
+const b = (t) => h('strong', {}, t);
+const ul = (...items) => h('ul', {}, ...items.map((i) => h('li', {}, ...[].concat(i))));
+const ol = (...items) => h('ol', {}, ...items.map((i) => h('li', {}, ...[].concat(i))));
+const kbd = (t) => h('kbd', {}, t);
+const table = (head, rows) => h('table', { class: 'guide-table' }, h('thead', {}, h('tr', {}, ...head.map((x) => h('th', {}, x)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((x) => h('td', {}, x))))));
+const tip = (...c) => h('div', { class: 'guide-tip' }, '💡 ', ...c);
+const go = (tab, label) => h('button', { type: 'button', class: 'btn small', 'data-go': tab }, label ?? 'Mở tab này →');
+
+/** Các phần hướng dẫn. tab: tab trình biên tập mà phần này giải thích. */
+export const SECTIONS = [
+  {
+    id: 'start', title: '1. Làm game đầu tiên trong 5 phút', tab: 'home',
+    body: () => [
+      p('TG Studio là xưởng làm game ngay trên trình duyệt: không cần cài đặt, không cần biết lập trình. Bạn chỉnh nội dung bằng chuột, bấm Chơi thử để thử ngay, rồi xuất ra một website game để chia sẻ.'),
+      ol(
+        [b('Chọn thể loại: '), 'ở tab 🏠 Bắt đầu, bấm "Tạo game" trên thẻ thể loại bạn thích. Game mới là bản sao của một game mẫu chơi được ngay.'],
+        [b('Đặt tên và chọn nhân vật: '), 'tab 🎮 Game & nhân vật - đổi tên game, mô tả, máu, tốc độ, vũ khí ban đầu.'],
+        [b('Tạo màn chơi: '), 'tab 🧱 Phòng chơi (vẽ phòng bằng chuột) và 🌋 Vùng đất (số vùng, độ dài, màu sắc, kẻ địch, trùm).'],
+        [b('Thêm kẻ địch, vũ khí: '), 'tab 👹 Kẻ địch và ⚔ Vũ khí & kỹ năng. Muốn dùng hình của riêng bạn: tab 🖼 Tài nguyên.'],
+        [b('Kiểm tra và chơi thử: '), 'nút ✅ trên thanh trên cùng liệt kê lỗi logic, bấm vào lỗi để tới đúng chỗ sửa. Tab ▶ Chơi thử để chơi ngay.'],
+        [b('Xuất bản: '), 'tab ⬇ Xuất game tải về file .zip, đưa lên itch.io hoặc GitHub Pages là ai cũng chơi được.'],
+      ),
+      tip('Mọi thay đổi được tự lưu trong trình duyệt. Thỉnh thoảng bấm "Lưu dự án (.json)" ở tab Xuất game để có bản sao an toàn hoặc chuyển sang máy khác.'),
+    ],
+  },
+  {
+    id: 'genres', title: '2. Các thể loại game', tab: 'home',
+    body: () => [
+      p('Mỗi dự án có một thể loại, chọn lúc tạo. Thể loại quyết định cách chơi, điều khiển và cách tạo màn chơi; các phần còn lại (nhân vật, kẻ địch, vũ khí, vùng đất, lò rèn, tài nguyên) chỉnh giống nhau.'),
+      table(['Thể loại', 'Cách chơi', 'Màn chơi'], [
+        [GENRES.platformer, 'Chạy, nhảy, lăn né, chém combo, bắn kỹ năng. Kiểu Dead Cells: mỗi lượt chơi một bản đồ mới, chết thì về đầu nhưng giữ Tro để nâng cấp.', 'Bạn tự vẽ các mẫu phòng; game ghép ngẫu nhiên thành bản đồ.'],
+        [GENRES.topdown, 'Đi 8 hướng, ngắm bằng chuột, chém vòng cung, lướt né. Xuống từng tầng hầm ngục, hạ trùm tầng cuối.', 'Hầm ngục tạo tự động (rot.js) mỗi lần chơi: phòng, hành lang, quái, rương.'],
+      ]),
+      tip('Chưa biết chọn gì? Mở hai game mẫu ở tab 🏠 Bắt đầu và chơi thử mỗi game vài phút.'),
+    ],
+  },
+  {
+    id: 'project', title: '3. Game & nhân vật chính', tab: 'project',
+    body: () => [
+      ul(
+        [b('Tên game, mô tả: '), 'hiện ở màn hình chính của game và tên file khi xuất.'],
+        [b('Hình nhân vật: '), 'thể loại màn hình ngang dùng hiệp sĩ có đủ 11 động tác. Thể loại nhìn từ trên chọn một trong 12 nhân vật Kenney, hoặc hình bạn nhập ở tab 🖼 Tài nguyên.'],
+        [b('Máu: '), 'mặc định 100. Kẻ địch thường gây 8-20 sát thương, nên 100 máu chịu được khoảng 6-10 đòn.'],
+        [b('Số bình máu: '), 'mỗi bình hồi phần lớn máu (phím Q). Nạp lại ở trạm nghỉ giữa các vùng.'],
+        [b('Tốc độ chạy / lực nhảy / tốc độ lăn: '), 'tăng tốc độ làm game nhanh và dễ né hơn. Lực nhảy 360 ≈ nhảy cao 4 ô.'],
+        [b('Vũ khí, kỹ năng ban đầu: '), 'thứ người chơi cầm khi bắt đầu mỗi lượt. Vũ khí khác tìm thấy trong rương, bệ vũ khí.'],
+      ),
+      go('project'),
+    ],
+  },
+  {
+    id: 'rooms', title: '4. Phòng chơi (vẽ màn bằng chuột)', tab: 'rooms',
+    body: () => [
+      p('Chỉ có ở thể loại màn hình ngang. Mỗi phòng là lưới 24×14 ô. Game ghép nhiều phòng thành một bản đồ ngẫu nhiên và tự khoét lối đi giữa các phòng (khung vàng nét đứt).'),
+      ul(
+        [b('Chuột trái: '), 'vẽ bằng cọ đang chọn (kéo để vẽ liên tục).'],
+        [b('Chuột phải: '), 'xoá ô về trống.'],
+        [b('Phím 1-5: '), 'đổi nhanh cọ địa hình.'],
+        [b('Hoàn tác: '), kbd('Ctrl'), '+', kbd('Z'), '.'],
+        [b('Chơi thử phòng này: '), 'chạy một màn rút gọn chỉ dùng phòng đang vẽ để thử nhanh.'],
+      ),
+      table(['Ký hiệu', 'Ý nghĩa', 'Nhóm'], BRUSHES.map((x) => [h('code', {}, x.ch), x.label, x.group])),
+      h('h4', {}, 'Các loại phòng'),
+      ul(
+        [b('Xuất phát: '), 'cần đúng 1 ô P. Mỗi vùng đất bắt đầu ở đây.'],
+        [b('Chiến đấu: '), 'phần lớn bản đồ. Đặt chỗ kẻ địch e / b / a / f; game chọn loại kẻ địch theo vùng đất.'],
+        [b('Kho báu: '), 'phòng nhánh có rương, bệ vũ khí.'],
+        [b('Cổng ra: '), 'cuối vùng, cần ô D.'],
+        [b('Trùm: '), 'thay cổng ra khi vùng có trùm, cần ô B (trùm) và D (cổng mở sau khi hạ trùm).'],
+      ),
+      tip('Chừa ít nhất 3 ô trống ở giữa mép trái/phải và 4 ô ở giữa mép trên/dưới để lối nối không bị chặn. Đặt bục gỗ (=) để người chơi leo lên giếng dọc.'),
+      go('rooms'),
+    ],
+  },
+  {
+    id: 'biomes', title: '5. Vùng đất', tab: 'biomes',
+    body: () => [
+      p('Một lượt chơi đi qua lần lượt các vùng đất từ trên xuống dưới danh sách. Hết vùng cuối (và hạ trùm nếu có) là thắng.'),
+      ul(
+        [b('Màu: '), 'xoay màu / độ đậm / độ sáng bộ hình nền để mỗi vùng có không khí riêng; màu bầu trời là màu nền phía sau.'],
+        [b('Độ dài: '), 'số phòng (màn hình ngang) hoặc độ rộng hầm ngục (nhìn từ trên).'],
+        [b('Mật độ kẻ địch: '), '0 = không có, 1 = mọi chỗ đặt đều có kẻ địch.'],
+        [b('Độ khó: '), 'nhân máu kẻ địch (sát thương tăng nhẹ theo). Nên tăng dần: 1 → 1.35 → 1.75.'],
+        [b('Kẻ địch xuất hiện: '), 'tỉ lệ gặp từng loại. Số 0 = không xuất hiện ở vùng này.'],
+        [b('Trùm cuối vùng: '), 'chọn một kẻ địch kiểu "Trùm". Trùm ngủ cho tới khi người chơi vào phòng trùm.'],
+        [b('Nhạc nền: '), 'nhạc tự sinh theo điệu thức (u buồn / bí ẩn / căng thẳng) và cao độ.'],
+      ),
+      p(b('Phúc lành ở trạm nghỉ: '), 'giữa hai vùng người chơi chọn 1 trong 3 phúc lành: ', BOONS.map((x) => x.name).join(', '), '.'),
+      go('biomes'),
+    ],
+  },
+  {
+    id: 'enemies', title: '6. Kẻ địch', tab: 'enemies',
+    body: () => [
+      p('Mỗi kẻ địch có một "kiểu hành vi" quyết định cách nó di chuyển và tấn công. Mọi đòn đánh đều có báo trước (dấu ! và chớp đỏ) để người chơi kịp né - game công bằng.'),
+      table(['Kiểu hành vi', 'Thể loại', 'Vai trò'], Object.values(ARCHETYPES).map((a) => [a.label, a.genre === 'topdown' ? 'Nhìn từ trên' : 'Màn hình ngang', { ground: 'Mặt đất', heavy: 'Nặng', ranged: 'Bắn xa', flying: 'Bay', boss: 'Trùm' }[a.role]])),
+      ul(
+        [b('Máu, sát thương, tốc độ: '), 'chỉ số gốc; máu còn nhân theo độ khó của vùng đất.'],
+        [b('Tầm phát hiện: '), 'khoảng cách (px) kẻ địch bắt đầu đuổi theo. 1 ô = 16px.'],
+        [b('Tro, vàng: '), 'phần thưởng khi hạ. Tro giữ lại sau khi chết (để mua nâng cấp), vàng chỉ dùng trong lượt.'],
+        [b('Hình: '), 'chọn hình có sẵn, đổi màu tô, hoặc dùng hình nhập ở tab 🖼 Tài nguyên.'],
+      ),
+      tip('Cân bằng nhanh: kẻ địch thường nên chết sau 2-5 nhát, trùm sau 30-60 nhát. Nút ✅ Kiểm tra sẽ cảnh báo nếu quá trâu hoặc đánh quá đau.'),
+      go('enemies'),
+    ],
+  },
+  {
+    id: 'weapons', title: '7. Vũ khí & kỹ năng', tab: 'weapons',
+    body: () => [
+      ul(
+        [b('Vũ khí (phím J / chuột trái): '), 'một chuỗi tối đa 5 đòn khi bấm liên tục. Mỗi đòn có động tác, sát thương, tốc độ, tầm đánh, lực đẩy lùi và hệ số chí mạng khi đánh sau lưng.'],
+        [b('Kỹ năng (phím K / chuột phải): '), 'bắn tên, ném 3 dao, hoặc ném bom nổ lan; có thời gian hồi chiêu.'],
+        [b('Mở khoá: '), 'vũ khí / kỹ năng gắn với nâng cấp "mở khoá" ở Lò Rèn chỉ xuất hiện sau khi người chơi mua nâng cấp đó - tạo cảm giác tiến bộ qua nhiều lượt chơi.'],
+      ),
+      tip('Đòn cuối chuỗi nên mạnh hơn và đẩy xa hơn để thưởng cho người chơi đánh trọn combo.'),
+      go('weapons'),
+    ],
+  },
+  {
+    id: 'upgrades', title: '8. Lò Rèn, Tro và vàng', tab: 'upgrades',
+    body: () => [
+      p('Đây là phần "roguelite": mỗi lần thua người chơi mất vàng nhưng vẫn giữ Tro đã gửi ở trạm nghỉ, và dùng Tro mua nâng cấp vĩnh viễn ở Lò Rèn (màn hình chính của game).'),
+      ul(
+        [b('Giá: '), 'giá cấp n = giá gốc + tăng giá × n.'],
+        [b('Tác dụng có sẵn: '), 'Sinh Lực (+20 máu/cấp), Bình Hồi Máu (+1 bình/cấp), Lửa Rèn (+8% sát thương/cấp).'],
+        [b('Mở khoá: '), 'cho vũ khí / kỹ năng mới xuất hiện trong rương.'],
+      ),
+      go('upgrades'),
+    ],
+  },
+  {
+    id: 'assets', title: '9. Nhập hình và âm thanh từ bên ngoài', tab: 'assets',
+    body: () => [
+      p('Khi bộ hình có sẵn chưa đủ, bạn nhập hình / âm thanh của riêng mình ở tab 🖼 Tài nguyên (kéo thả file vào). Tài nguyên được lưu cùng dự án, đi theo file .json và game xuất ra.'),
+      h('h4', {}, 'Hình hoạt ảnh (sprite sheet)'),
+      ul(
+        'Các khung hình cùng kích thước xếp liền nhau theo hàng ngang (có thể nhiều hàng). Ví dụ 6 khung 32×32 → ảnh 192×32.',
+        'TG Studio tự đoán khung khi ảnh là một dải khung vuông. Nếu sai, nhập "Rộng 1 khung" và "Cao 1 khung" đúng với ảnh.',
+        '"Bắt đầu từ khung số" + "Số khung" chọn một đoạn hoạt ảnh trong ảnh nhiều hàng (ví dụ chỉ lấy hàng "đi bộ"). Khung đếm từ 0, trái → phải, trên → dưới.',
+        '"Cao trong game": hình được phóng to / thu nhỏ cho vừa. Nhân vật nhìn từ trên cao 16px, kẻ địch màn hình ngang 12-50px.',
+        'Hình gốc quay mặt sang trái? Đánh dấu ô tương ứng để nhân vật quay đúng hướng.',
+        'Bấm "Gán" để dùng cho nhân vật chính / kẻ địch, hoặc chọn trong tab Kẻ địch.',
+      ),
+      h('h4', {}, 'Âm thanh'),
+      p('Nhập MP3 / WAV / OGG rồi chọn âm cần thay (đánh trúng, mở rương, nhảy…). Âm ngắn dưới 1 giây nghe tự nhiên nhất.'),
+      h('h4', {}, 'Lấy tài nguyên miễn phí'),
+      ul(...SOURCES.map(([name, url, desc]) => [h('a', { href: url, target: '_blank', rel: 'noopener' }, name), ' - ', desc])),
+      p(b('Công cụ tự vẽ pixel miễn phí: '), 'Piskel (chạy trên web), LibreSprite, hoặc Aseprite (trả phí, có bản tự build). Xuất ra "sprite sheet PNG".'),
+      tip('Luôn đọc giấy phép. CC0 dùng tự do. CC-BY phải ghi tên tác giả. CC-BY-SA / GPL (như bộ nhân vật LPC) phải ghi tên và chia sẻ cùng giấy phép.'),
+      go('assets'),
+    ],
+  },
+  {
+    id: 'check', title: '10. Kiểm tra logic và cân bằng', tab: 'play',
+    body: () => [
+      p('Nút ✅ trên thanh trên cùng tự kiểm tra dự án mỗi khi bạn sửa, chia ba mức:'),
+      ul(
+        [b('Lỗi (đỏ): '), 'làm game hỏng hoặc không thể thắng - ví dụ phòng trùm không có cổng ra, vũ khí không gây sát thương, kẻ địch dùng kiểu hành vi của thể loại khác. Nên sửa hết trước khi xuất.'],
+        [b('Cảnh báo (vàng): '), 'chơi được nhưng dễ gây khó chịu - kẻ địch quá trâu, đánh quá đau, vùng không có kẻ địch.'],
+        [b('Gợi ý (xanh): '), 'ý tưởng làm game hay hơn - thêm trùm cuối, độ khó tăng dần.'],
+      ),
+      p('Bấm vào một dòng để mở đúng tab cần sửa.'),
+      h('h4', {}, 'Mẹo để game hợp lý với người chơi'),
+      ul(
+        'Vùng đầu dễ để người chơi làm quen; tăng độ khó và thêm kiểu kẻ địch mới ở mỗi vùng sau.',
+        'Mỗi kiểu kẻ địch nên buộc người chơi làm một việc khác: né, áp sát, nhảy, giữ khoảng cách.',
+        'Đặt rương / bình máu sau những đoạn khó để thưởng.',
+        'Chơi thử lại toàn bộ game sau mỗi thay đổi lớn; nhờ bạn bè chơi thử và quan sát chỗ họ bị kẹt.',
+      ),
+    ],
+  },
+  {
+    id: 'play', title: '11. Chơi thử và điều khiển', tab: 'play',
+    body: () => [
+      table(['Hành động', 'Màn hình ngang', 'Nhìn từ trên'], [
+        ['Di chuyển', 'A / D hoặc ← →', 'W A S D'],
+        ['Nhảy', 'Space / W', '-'],
+        ['Lăn / lướt né', 'L hoặc Shift', 'Space, L hoặc Shift'],
+        ['Đánh', 'J', 'J hoặc chuột trái (ngắm theo chuột)'],
+        ['Kỹ năng', 'K', 'K hoặc chuột phải'],
+        ['Bình máu', 'Q', 'Q'],
+        ['Tương tác (rương, cổng)', 'E', 'E'],
+        ['Tạm dừng', 'Esc', 'Esc'],
+      ]),
+      p('Tay cầm chơi game và màn hình cảm ứng (điện thoại) cũng dùng được. Bấm vào khung game trước khi dùng bàn phím.'),
+      go('play'),
+    ],
+  },
+  {
+    id: 'export', title: '12. Xuất bản game lên mạng', tab: 'export',
+    body: () => [
+      p('Tab ⬇ Xuất game tạo một file .zip là một website hoàn chỉnh (engine + hình + âm thanh + dữ liệu). Không cần máy chủ đặc biệt:'),
+      ul(
+        [b('itch.io: '), 'Tạo dự án → Kind of project: HTML → tải file .zip lên → đánh dấu "This file will be played in the browser" → đặt kích thước khung 960×540.'],
+        [b('GitHub Pages: '), 'tạo repo, giải nén zip vào repo, Settings → Pages → chọn nhánh main.'],
+        [b('Vercel / Netlify: '), 'kéo thả thư mục đã giải nén vào trang deploy của họ.'],
+      ),
+      p('Mở thẳng file index.html bằng cách bấm đúp sẽ không chạy (trình duyệt chặn). Muốn chơi trên máy, chạy ', h('code', {}, 'npx serve'), ' trong thư mục game.'),
+      go('export'),
+    ],
+  },
+  {
+    id: 'faq', title: '13. Lưu trữ và câu hỏi thường gặp', tab: 'home',
+    body: () => [
+      ul(
+        [b('Dự án lưu ở đâu? '), 'Trong trình duyệt bạn đang dùng (IndexedDB). Xoá dữ liệu trình duyệt hoặc dùng chế độ ẩn danh sẽ mất. Hãy lưu file .json định kỳ.'],
+        [b('Chuyển sang máy khác? '), 'Tab Xuất game → "Lưu dự án (.json)", rồi ở máy kia bấm "⤓ Mở file dự án" (tab Bắt đầu hoặc ô chọn dự án).'],
+        [b('Lỡ tay sửa hỏng? '), 'Dùng "Nhân bản" trước khi thử nghiệm lớn; phòng chơi có Hoàn tác (Ctrl+Z).'],
+        [b('Có dùng được hình có bản quyền? '), 'Chỉ dùng hình bạn có quyền. Hình có sẵn trong TG Studio đều CC0.'],
+        [b('Game có chạy trên điện thoại? '), 'Có, game xuất ra tự hiện nút cảm ứng.'],
+      ),
+    ],
+  },
+];
+
+/** Phần hướng dẫn ứng với tab. */
+export const sectionsForTab = (tab) => SECTIONS.filter((s) => s.tab === tab || (tab === 'export' && s.id === 'check'));
+
+/** Tab "📖 Hướng dẫn": mục lục bên trái, nội dung bên phải. */
+export function guidePanel(host, onGo, focus) {
+  const article = h('section', { class: 'main guide' });
+  const nav = h('aside', { class: 'side' }, h('h3', {}, 'Mục lục'), h('div', { class: 'list' }, ...SECTIONS.map((s) => h('button', { type: 'button', class: 'item', onclick: () => article.querySelector(`#guide-${s.id}`)?.scrollIntoView({ behavior: 'smooth' }) }, s.title))));
+  article.append(h('h2', {}, 'Hướng dẫn sử dụng TG Studio'), ...SECTIONS.map((s) => h('article', { class: 'card', id: `guide-${s.id}` }, h('h3', {}, s.title), ...s.body())));
+  article.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-go]');
+    if (target) onGo(target.dataset.go);
+  });
+  host.replaceChildren(nav, article);
+  if (focus) requestAnimationFrame(() => article.querySelector(`#guide-${focus}`)?.scrollIntoView());
+}

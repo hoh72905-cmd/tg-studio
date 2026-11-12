@@ -1,6 +1,8 @@
 // Âm thanh tổng hợp bằng Web Audio: hiệu ứng (chém, trúng đòn, nhặt đồ...) và nhạc nền tự sinh theo vùng đất.
 // Không cần file âm thanh nào.
 
+import { project } from './project.js';
+
 let ctx = null;
 let master;
 let sfxBus;
@@ -137,7 +139,16 @@ const SOUNDS = {
 // Âm thanh thật (CC0, xem assets/CREDITS.md). Có file thì phát file, không thì dùng âm tổng hợp ở trên.
 const SAMPLE_FILES = { swing: 0.4, hit: 0.35, die: 0.7, explode: 1.2, coin: 0.5, chest: 1, arrow: 0.6, pickup: 0.7, door: 1.4, roar: 1.3, crate: 0.6, heavy: 0.7, jump: 0.35, magic: 0.8 };
 const samples = {};
+const customs = {}; // âm thanh người dùng nhập vào (tab Tài nguyên), thay âm cùng tên
 let samplesRequested = false;
+
+/** Tên các âm thanh trong game, để trình biên tập cho chọn âm cần thay. */
+export const SOUND_NAMES = {
+  swing: 'Vung vũ khí', heavy: 'Đòn nặng', hit: 'Đánh trúng', crit: 'Chí mạng', hurt: 'Nhân vật bị đánh', die: 'Kẻ địch chết',
+  jump: 'Nhảy', roll: 'Lăn / lướt', coin: 'Nhặt vàng', ash: 'Nhặt Tro', pickup: 'Nhặt vật phẩm', chest: 'Mở rương', crate: 'Vỡ thùng',
+  arrow: 'Bắn tên / dao', shoot: 'Kẻ địch bắn', explode: 'Nổ', heal: 'Uống bình máu', door: 'Qua cổng', roar: 'Trùm gầm', magic: 'Phép thuật',
+  clank: 'Đỡ đòn (khiên)', warn: 'Báo hiệu đòn đánh', select: 'Chọn trong menu',
+};
 
 export function loadSamples(base = 'assets/sfx/') {
   if (!ctx || samplesRequested) return;
@@ -149,19 +160,30 @@ export function loadSamples(base = 'assets/sfx/') {
       .then((buffer) => (samples[name] = buffer))
       .catch(() => {});
   }
+  for (const a of Object.values(project().assets ?? {})) {
+    if (a.kind !== 'sound' || !a.replaces) continue;
+    fetch(a.src)
+      .then((r) => r.arrayBuffer())
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => (customs[a.replaces] = { buffer, volume: a.volume ?? 1 }))
+      .catch((err) => console.error(`Không đọc được âm thanh ${a.name}`, err));
+  }
 }
 
 function playSample(name) {
-  const buffer = samples[name];
+  const custom = customs[name];
+  const buffer = custom?.buffer ?? samples[name];
   if (!buffer) return false;
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.playbackRate.value = 0.94 + Math.random() * 0.12; // đổi cao độ nhẹ để không bị lặp
   const g = ctx.createGain();
-  const dur = Math.min(SAMPLE_FILES[name], buffer.duration);
-  g.gain.setValueAtTime(0.55, t);
-  g.gain.setValueAtTime(0.55, t + dur * 0.7);
+  const dur = custom ? Math.min(4, buffer.duration) : Math.min(SAMPLE_FILES[name], buffer.duration);
+  const vol = custom ? 0.6 * custom.volume : 0.55;
+  if (custom) src.playbackRate.value = 1;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.setValueAtTime(vol, t + dur * 0.85);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(g).connect(sfxBus);
   src.start(t);

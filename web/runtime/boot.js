@@ -1,6 +1,7 @@
 // Nạp tài nguyên, tô màu lại bộ ô nền cho từng vùng đất, tạo hoạt ảnh và đồ hoạ vẽ bằng code.
 import { buildArt } from './art.js';
 import { project } from './project.js';
+import { createUserAnims, loadUserImages } from './custom.js';
 
 const KNIGHT = [
   ['k-idle', 'combat-ready-idle', 22, 24, 8, -1],
@@ -25,6 +26,7 @@ export class BootScene extends Phaser.Scene {
     for (const [key, file, fw, fh] of KNIGHT) this.load.spritesheet(key, `assets/knight/${file}.png`, { frameWidth: fw, frameHeight: fh });
     this.load.image('tiles-src', 'assets/tiles/dungeon.png');
     this.load.image('td-src', 'assets/tiles/tinydungeon.png');
+    loadUserImages(this);
     this.load.on('progress', (v) => window.dispatchEvent(new CustomEvent('tt-progress', { detail: v })));
     this.load.on('loaderror', (file) => console.error(`Không tải được ${file.src}`));
   }
@@ -68,6 +70,7 @@ export class BootScene extends Phaser.Scene {
     strip('fireball-spin', [0, 1], 10);
     strip('ash-glow', [0, 1], 6);
 
+    createUserAnims(this);
     this.registry.set('icons', icons);
     this.scene.start('game');
   }

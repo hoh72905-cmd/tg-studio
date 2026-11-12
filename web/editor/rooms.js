@@ -14,7 +14,7 @@ export const KINDS = {
   boss: 'Phòng trùm',
 };
 
-const BRUSHES = [
+export const BRUSHES = [
   { ch: '#', label: 'Tường', group: 'Địa hình', key: '1' },
   { ch: '.', label: 'Trống (tẩy)', group: 'Địa hình', key: '2' },
   { ch: '=', label: 'Bục gỗ - nhảy xuyên từ dưới', group: 'Địa hình', key: '3' },

@@ -1,19 +1,60 @@
-// Lưu các dự án game trong trình duyệt (localStorage), tự lưu khi sửa, nhập / xuất file .json.
+// Lưu các dự án game trong trình duyệt. Nội dung dự án (kể cả hình / âm thanh nhập vào) nằm trong IndexedDB
+// (chứa được hàng trăm MB); danh sách dự án nằm trong localStorage. Tự lưu khi sửa, nhập / xuất file .json.
 import { TEMPLATES } from '../runtime/defaults.js';
 import { normalizeProject } from '../runtime/project.js';
 
 const INDEX_KEY = 'tg-web.projects';
-const PROJECT_KEY = (id) => `tg-web.project.${id}`;
+const OLD_PROJECT_KEY = (id) => `tg-web.project.${id}`; // bản cũ lưu trong localStorage
 const listeners = new Set();
+const cache = new Map(); // id -> dự án (đã đọc từ IndexedDB khi khởi động)
 let current = null;
 let saveTimer = null;
 
 const uid = () => `p-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+// ---------------------------------------------------------------- IndexedDB tối giản
+let dbPromise = null;
+function db() {
+  dbPromise ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open('tg-web', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('projects');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const t = d.transaction('projects', mode);
+    const out = fn(t.objectStore('projects'));
+    t.oncomplete = () => resolve(out?.result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+const idbPut = (id, value) => tx('readwrite', (s) => s.put(value, id));
+const idbDelete = (id) => tx('readwrite', (s) => s.delete(id));
+const idbGet = (id) => tx('readonly', (s) => s.get(id));
+async function idbAll() {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const out = new Map();
+    const req = d.transaction('projects').objectStore('projects').openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return resolve(out);
+      out.set(cursor.key, cursor.value);
+      cursor.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
 function readIndex() {
   try {
     const list = JSON.parse(localStorage.getItem(INDEX_KEY) ?? '[]');
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list) ? list.filter((p) => p && p.id) : [];
   } catch {
     return [];
   }
@@ -22,7 +63,7 @@ function writeIndex(list) {
   try {
     localStorage.setItem(INDEX_KEY, JSON.stringify(list));
   } catch {
-    // bộ nhớ đầy / bị chặn
+    // bộ nhớ bị chặn
   }
 }
 
@@ -37,15 +78,13 @@ export const store = {
   get project() {
     return current;
   },
-  list: readIndex,
+  /** Danh sách dự án (mới sửa trước), kèm thể loại. */
+  list() {
+    return readIndex().filter((p) => cache.has(p.id)).map((p) => ({ ...p, genre: cache.get(p.id).genre }));
+  },
 
   open(id) {
-    let data = null;
-    try {
-      data = JSON.parse(localStorage.getItem(PROJECT_KEY(id)) ?? 'null');
-    } catch {
-      data = null;
-    }
+    const data = cache.get(id);
     if (!data) return false;
     current = normalizeProject(data);
     current.id = id;
@@ -54,13 +93,11 @@ export const store = {
     return true;
   },
 
-  /** Tạo dự án mới từ game mẫu. */
+  /** Tạo dự án mới từ game mẫu của thể loại. */
   create(name = 'Game mới của tôi', genre = 'platformer') {
     const project = structuredClone(TEMPLATES[genre] ?? TEMPLATES.platformer);
-    project.id = uid();
     project.name = name;
-    this.adopt(project);
-    return project.id;
+    return this.adopt(project);
   },
 
   /** Nhận một dự án (mới tạo / nhập từ file) và lưu nó. */
@@ -81,7 +118,8 @@ export const store = {
   },
 
   remove(id) {
-    localStorage.removeItem(PROJECT_KEY(id));
+    cache.delete(id);
+    idbDelete(id).catch(() => {});
     localStorage.removeItem(`tg-web.save.${id}`);
     writeIndex(readIndex().filter((p) => p.id !== id));
   },
@@ -95,26 +133,52 @@ export const store = {
 
   saveNow() {
     clearTimeout(saveTimer);
-    if (!current) return;
-    try {
-      localStorage.setItem(PROJECT_KEY(current.id), JSON.stringify(current));
-      const list = readIndex().filter((p) => p.id !== current.id);
-      list.unshift({ id: current.id, name: current.name, updated: Date.now() });
-      writeIndex(list);
-      this.emit('saved');
-    } catch (err) {
-      alert(`Không lưu được dự án (bộ nhớ trình duyệt đầy?): ${err.message}`);
-    }
+    if (!current) return Promise.resolve();
+    const snapshot = structuredClone(current);
+    cache.set(current.id, snapshot);
+    const list = readIndex().filter((p) => p.id !== current.id);
+    list.unshift({ id: current.id, name: current.name, updated: Date.now() });
+    writeIndex(list);
+    return idbPut(current.id, snapshot).then(
+      () => this.emit('saved'),
+      (err) => alert(`Không lưu được dự án (bộ nhớ trình duyệt đầy?): ${err?.message ?? err}`),
+    );
   },
 
-  /** Mở dự án gần nhất, hoặc tạo dự án từ game mẫu nếu chưa có. */
-  boot() {
-    const last = localStorage.getItem('tg-web.last');
-    if (last && this.open(last)) return;
-    const first = readIndex()[0];
-    if (first && this.open(first.id)) return;
+  /** Đọc bản đã lưu trong IndexedDB (để kiểm tra). */
+  readSaved: (id) => idbGet(id),
+
+  /** Mở dự án gần nhất, hoặc tạo hai game mẫu nếu chưa có. Lần đầu: chuyển dự án cũ từ localStorage sang. */
+  async boot() {
+    try {
+      for (const [id, value] of await idbAll()) cache.set(id, value);
+    } catch (err) {
+      console.error('IndexedDB không dùng được', err);
+    }
+    for (const entry of readIndex()) {
+      if (cache.has(entry.id)) continue;
+      try {
+        const old = JSON.parse(localStorage.getItem(OLD_PROJECT_KEY(entry.id)) ?? 'null');
+        if (!old) continue;
+        cache.set(entry.id, old);
+        await idbPut(entry.id, old);
+        localStorage.removeItem(OLD_PROJECT_KEY(entry.id));
+      } catch {
+        // bỏ qua dự án hỏng
+      }
+    }
+    navigator.storage?.persist?.().catch(() => {});
+    if (this.reopen()) return;
     this.create('Mê Cung Hiệp Sĩ (mẫu nhìn từ trên)', 'topdown');
     this.create('Hầm Ngục Tro Tàn (mẫu màn hình ngang)', 'platformer');
+  },
+
+  /** Mở lại dự án gần nhất còn tồn tại. */
+  reopen() {
+    const last = localStorage.getItem('tg-web.last');
+    if (last && this.open(last)) return true;
+    const first = this.list()[0];
+    return Boolean(first && this.open(first.id));
   },
 };
 

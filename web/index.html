@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TG Studio Web - xưởng làm game hành động pixel</title>
-  <meta name="description" content="Làm game nhập vai hành động màn hình ngang phong cách pixel ngay trên trình duyệt: vẽ phòng, chỉnh vùng đất, kẻ địch, vũ khí, chơi thử và xuất thành website.">
+  <title>TG Studio Web - xưởng làm game pixel</title>
+  <meta name="description" content="Xưởng làm game pixel trên trình duyệt, không cần lập trình: chọn thể loại, chỉnh nhân vật, màn chơi, kẻ địch, nhập hình và âm thanh, kiểm tra logic, chơi thử và xuất bản thành website.">
   <link rel="stylesheet" href="editor/editor.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
       <span class="logo">TG</span>
       <div>
         <strong>TG Studio Web</strong>
-        <small>Xưởng làm game pixel trên web: màn hình ngang và nhập vai nhìn từ trên</small>
+        <small>Xưởng làm game pixel trên web - không cần lập trình</small>
       </div>
     </div>
     <div class="project">
@@ -21,11 +21,17 @@
       <button id="btn-duplicate" class="btn" type="button" title="Nhân bản dự án">Nhân bản</button>
       <button id="btn-delete" class="btn danger" type="button" title="Xoá dự án khỏi trình duyệt">Xoá</button>
       <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <button id="btn-check" class="btn check" type="button" title="Kiểm tra lỗi logic của game">✅ Kiểm tra</button>
+      <button id="btn-help" class="btn" type="button" title="Hướng dẫn cho tab đang mở">❓ Trợ giúp</button>
       <span id="save-status" class="muted"></span>
     </div>
   </header>
   <nav id="tabs" class="tabs"></nav>
   <main id="panes"></main>
+  <aside id="drawer" class="drawer" hidden>
+    <div class="drawer-head"><strong id="drawer-title"></strong><button id="drawer-close" class="icon" type="button" title="Đóng">✕</button></div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
   <footer class="foot muted">
     Dự án lưu trong trình duyệt này · Hình hiệp sĩ: PixiVan (CC0) · Ô nền: RottingPixels, Kenney (CC0) · Âm thanh: SFXMint (CC0) · Phaser 3, rot.js · <a href="assets/CREDITS.md" target="_blank" rel="noopener">Ghi công</a>
   </footer>

@@ -1,8 +1,10 @@
-# TG Studio Web - xưởng làm game hành động pixel trên trình duyệt
+# TG Studio Web - xưởng làm game pixel trên trình duyệt
 
-Website để làm game **nhập vai hành động màn hình ngang, phong cách pixel**, cùng thể loại với các game roguelite
-như Dead Cells: màn chơi ghép ngẫu nhiên từ các phòng tự thiết kế, đánh nhanh, lăn né, nhiều vũ khí, chết là chơi lại
-nhưng giữ được nâng cấp. Mọi thứ chạy trong trình duyệt, không cần cài đặt. Nằm trong thư mục `web/`.
+Website để **tạo game không cần lập trình**: chọn thể loại, chỉnh nhân vật, màn chơi, kẻ địch, vũ khí bằng chuột,
+nhập hình / âm thanh của riêng bạn, kiểm tra lỗi logic, chơi thử ngay và xuất bản thành website game.
+Mọi thứ chạy trong trình duyệt, không cần cài đặt. Nằm trong thư mục `web/`.
+
+Bản đang chạy: https://tg-studio-chi.vercel.app (Vercel, phục vụ thẳng thư mục `web/` - xem `vercel.json`).
 
 ```bash
 npm install        # một lần: cài thư viện, chép Phaser + fflate vào web/vendor
@@ -12,15 +14,20 @@ npm run web:build  # tạo thư mục dist-web/ để đưa website lên mạng
 ```
 
 **Trình biên tập** (`index.html`), các tab:
+- **Bắt đầu**: thẻ chọn thể loại (có hình minh hoạ) để tạo game mới, danh sách dự án (mở, nhân bản, xoá), 5 bước làm game.
 - **Game & nhân vật**: tên, mô tả, chỉ số nhân vật chính (máu, tốc độ, lực nhảy, nhảy đôi, lăn, bình máu, vũ khí ban đầu).
 - **Phòng chơi**: vẽ phòng 24×14 ô bằng cọ (tường, bục gỗ, gai, chỗ đặt kẻ địch mặt đất / nặng / bắn xa / bay, trùm, rương, bệ vũ khí, thùng gỗ, xu, điểm xuất phát, cổng ra), xem bằng bộ ô nền thật theo màu từng vùng, kiểm tra lỗi, hoàn tác, **chơi thử ngay phòng đang vẽ**.
 - **Vùng đất**: thứ tự vùng, màu sắc (xoay màu bộ ô nền), độ dài, mật độ và loại kẻ địch, độ khó, trùm, nhạc.
 - **Kẻ địch**: 5 kiểu hành vi (thây ma cận chiến, lính khiên húc, cung thủ, dơi lao xuống, trùm 3 đòn), chỉ số, màu tô.
 - **Vũ khí & kỹ năng**: chuỗi đòn (động tác, sát thương, tốc độ, tầm, đẩy lùi, chí mạng sau lưng), kỹ năng (cung, dao ném, bom).
 - **Lò Rèn**: nâng cấp vĩnh viễn mua bằng Tro, mở khoá vũ khí.
+- **Tài nguyên**: kéo thả ảnh (sprite sheet PNG/GIF/JPG/WebP) và âm thanh (MP3/WAV/OGG) từ bên ngoài; tự cắt khung hoạt ảnh,
+  chỉnh khung / tốc độ / kích thước, gán cho nhân vật chính hoặc kẻ địch, thay từng âm thanh của game; danh sách kho tài nguyên miễn phí.
+- **Kiểm tra** (nút ✅ trên thanh trên cùng): soát lỗi làm game hỏng / không thắng được, chỗ phi logic và độ khó mất cân bằng; bấm vào lỗi để tới đúng chỗ sửa.
+- **Hướng dẫn** (tab 📖 và nút ❓ Trợ giúp theo tab đang mở): 13 phần, từ làm game đầu tiên tới xuất bản lên itch.io.
 - **Chơi thử** và **Xuất game**: tải về .zip là một website chạy độc lập (itch.io, GitHub Pages, Netlify...), kèm lưu / mở dự án dạng .json.
 
-Dự án lưu trong trình duyệt. Có hai thể loại, mỗi thể loại một game mẫu:
+Dự án lưu trong trình duyệt (IndexedDB, kèm tài nguyên đã nhập). Có hai thể loại, mỗi thể loại một game mẫu:
 - **Hành động màn hình ngang** - *Hầm Ngục Tro Tàn*: 3 vùng đất, 4 loại kẻ địch + trùm Kẻ Gác Lò, phòng tự vẽ.
 - **Nhập vai hầm ngục nhìn từ trên** - *Mê Cung Hiệp Sĩ*: hầm ngục tạo mới mỗi lần chơi bằng **rot.js**, chém theo hướng chuột, lướt né, 4 kiểu quái (lao cắn, bắn phép, dậm đất, trùm đạn xoắn ốc), chọn hình nhân vật và quái từ bộ **Kenney Tiny Dungeon**.
 

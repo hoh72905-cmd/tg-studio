@@ -1,0 +1,115 @@
+// Kiểm tra dự án: lỗi làm game hỏng / không thắng được, chỗ phi logic, độ khó mất cân bằng.
+// Mỗi mục: { level: 'error' | 'warn' | 'tip', tab, text } - tab là nơi sửa trong trình biên tập.
+import { ARCHETYPES } from '../runtime/defaults.js';
+
+const count = (grid, re) => (grid.join('').match(re) ?? []).length;
+
+export function checkProject(p) {
+  const out = [];
+  const add = (level, tab, text) => out.push({ level, tab, text });
+  const td = p.genre === 'topdown';
+  const hero = p.hero;
+
+  // ---- game & nhân vật
+  if (!String(p.name ?? '').trim()) add('warn', 'project', 'Game chưa có tên.');
+  if (!(hero.hp > 0)) add('error', 'project', 'Máu nhân vật chính phải lớn hơn 0, không thì vừa vào đã thua.');
+  if (hero.speed < 60) add('warn', 'project', `Tốc độ chạy ${hero.speed} rất chậm (mặc định 140-150): người chơi khó né đòn.`);
+  if (!td && hero.jump < 300) add('warn', 'project', `Lực nhảy ${hero.jump} thấp: nhân vật có thể không leo nổi bục cao 3 ô trong phòng mẫu (nên ≥ 330).`);
+  if (!p.weapons[hero.startWeapon]) add('error', 'project', 'Vũ khí ban đầu không tồn tại.');
+  if (!p.skills[hero.startSkill]) add('error', 'project', 'Kỹ năng ban đầu không tồn tại.');
+
+  // ---- vũ khí & kỹ năng
+  for (const [id, w] of Object.entries(p.weapons)) {
+    if (!w.combo?.length) add('error', 'weapons', `Vũ khí "${w.name}" chưa có đòn đánh nào.`);
+    else if (w.combo.every((s) => !(s.damage > 0))) add('error', 'weapons', `Vũ khí "${w.name}" không gây sát thương (mọi đòn = 0).`);
+    for (const [i, s] of (w.combo ?? []).entries()) {
+      if (s.range < 14) add('warn', 'weapons', `"${w.name}" đòn ${i + 1}: tầm đánh ${s.range} quá ngắn, khó trúng.`);
+      if (s.speed < 0.5) add('warn', 'weapons', `"${w.name}" đòn ${i + 1}: tốc độ ${s.speed} rất chậm, người chơi dễ bị đánh trước.`);
+    }
+    if (!w.name?.trim()) add('warn', 'weapons', `Vũ khí "${id}" chưa có tên.`);
+  }
+  for (const s of Object.values(p.skills)) {
+    if (!(s.damage > 0)) add('warn', 'weapons', `Kỹ năng "${s.name}" không gây sát thương.`);
+    if (s.cooldown < 0.25) add('warn', 'weapons', `Kỹ năng "${s.name}" hồi chiêu ${s.cooldown}s: bấm liên tục được, quá mạnh.`);
+  }
+
+  // ---- kẻ địch
+  const roleOf = (e) => ARCHETYPES[e.archetype]?.role;
+  for (const [id, e] of Object.entries(p.enemies)) {
+    const arch = ARCHETYPES[e.archetype];
+    if (!arch) add('error', 'enemies', `"${e.name}": kiểu hành vi không hợp lệ.`);
+    else if (arch.genre !== p.genre) add('error', 'enemies', `"${e.name}" dùng kiểu hành vi của thể loại khác - chọn lại "Kiểu hành vi".`);
+    if (!(e.hp > 0)) add('error', 'enemies', `"${e.name}": máu phải lớn hơn 0.`);
+    if (e.gold && e.gold[0] > e.gold[1]) add('warn', 'enemies', `"${e.name}": vàng ít nhất lớn hơn vàng nhiều nhất.`);
+    if (e.damage <= 0 && arch?.role !== 'boss') add('tip', 'enemies', `"${e.name}" không gây sát thương - chỉ là bao cát.`);
+    if (e.asset && !p.assets?.[e.asset]) add('warn', 'enemies', `"${e.name}" dùng hình đã bị xoá.`);
+    const used = p.biomes.some((b) => b.boss === id || (b.enemies?.[id] ?? 0) > 0);
+    if (!used) add('tip', arch?.role === 'boss' ? 'biomes' : 'biomes', `"${e.name}" chưa xuất hiện ở vùng đất nào${arch?.role === 'boss' ? ' (chọn làm "Trùm cuối vùng")' : ''}.`);
+  }
+
+  // ---- vùng đất
+  if (!p.biomes.length) add('error', 'biomes', 'Game cần ít nhất một vùng đất.');
+  const last = p.biomes.at(-1);
+  if (last && !last.boss) add('tip', 'biomes', `Vùng cuối "${last.name}" không có trùm: người chơi thắng ngay khi qua cổng ra. Thêm trùm để kết thúc kịch tính hơn.`);
+  for (const [i, b] of p.biomes.entries()) {
+    const pool = Object.entries(b.enemies ?? {}).filter(([id, w]) => w > 0 && p.enemies[id] && roleOf(p.enemies[id]) !== 'boss');
+    if (!pool.length && b.density > 0) add('warn', 'biomes', `Vùng ${i + 1} "${b.name}" chưa chọn kẻ địch nào (mục "Kẻ địch xuất hiện") - vùng sẽ trống.`);
+    if (b.boss && roleOf(p.enemies[b.boss] ?? {}) !== 'boss') add('error', 'biomes', `Vùng "${b.name}": trùm phải là kẻ địch có kiểu hành vi "Trùm".`);
+    if (!td && pool.length) {
+      const roles = new Set(pool.map(([id]) => roleOf(p.enemies[id])));
+      if (!roles.has('ground') && !roles.has('heavy')) add('warn', 'biomes', `Vùng "${b.name}" không có kẻ địch mặt đất: các chỗ đặt "e"/"b" trong phòng sẽ bỏ trống.`);
+    }
+    if (i > 0 && b.scale < p.biomes[i - 1].scale) add('tip', 'biomes', `Vùng ${i + 1} dễ hơn vùng ${i} (độ khó ${b.scale} < ${p.biomes[i - 1].scale}). Thường game khó dần về sau.`);
+  }
+
+  // ---- phòng (thể loại màn hình ngang)
+  if (!td) {
+    for (const r of p.rooms) {
+      const name = `Phòng "${r.name || r.id}"`;
+      const g = r.grid;
+      if (r.kind === 'start' && count(g, /P/g) !== 1) add('error', 'rooms', `${name}: phòng xuất phát cần đúng 1 điểm xuất phát (P).`);
+      if ((r.kind === 'exit' || r.kind === 'boss') && !count(g, /D/g)) add('error', 'rooms', `${name}: cần 1 cổng ra (D), không thì người chơi kẹt lại.`);
+      if (r.kind === 'boss' && !count(g, /B/g)) add('error', 'rooms', `${name}: phòng trùm cần vị trí trùm (B).`);
+      if (r.kind === 'combat' && !/[ebaf]/.test(g.join(''))) add('warn', 'rooms', `${name}: phòng chiến đấu chưa có kẻ địch.`);
+      if (r.biomes !== 'all' && !(r.biomes ?? []).length) add('warn', 'rooms', `${name} không thuộc vùng đất nào nên không bao giờ xuất hiện.`);
+      const floor = g[13] ?? '';
+      if (!floor.includes('#') && !g[12]?.includes('#')) add('warn', 'rooms', `${name}: hai hàng dưới cùng không có tường - người chơi có thể rơi khỏi màn.`);
+    }
+  }
+
+  // ---- lò rèn
+  for (const up of p.upgrades) {
+    if (up.unlock && !p.weapons[up.unlock] && !p.skills[up.unlock]) add('error', 'upgrades', `Nâng cấp "${up.name}" mở khoá thứ không còn tồn tại.`);
+    if (up.cost?.some((c) => c < 0)) add('error', 'upgrades', `Nâng cấp "${up.name}" có giá âm.`);
+    if (up.unlock && (up.unlock === hero.startWeapon || up.unlock === hero.startSkill)) add('tip', 'upgrades', `"${up.name}" mở khoá thứ người chơi đã có từ đầu.`);
+  }
+
+  // ---- cân bằng độ khó (ước lượng)
+  const weapon = p.weapons[hero.startWeapon];
+  const hit = weapon?.combo?.length ? weapon.combo.reduce((n, s) => n + (s.damage || 0), 0) / weapon.combo.length : 0;
+  if (hit > 0) {
+    for (const [i, b] of p.biomes.entries()) {
+      for (const [id, w] of Object.entries(b.enemies ?? {})) {
+        const e = p.enemies[id];
+        if (!e || !(w > 0) || roleOf(e) === 'boss') continue;
+        const hits = Math.ceil((e.hp * b.scale) / hit);
+        if (hits > 15) add('warn', 'enemies', `"${e.name}" ở vùng ${i + 1} cần ~${hits} nhát kiếm ban đầu mới hạ được - quá trâu, người chơi dễ chán.`);
+      }
+      if (b.boss && p.enemies[b.boss]) {
+        const hits = Math.ceil((p.enemies[b.boss].hp * b.scale) / hit);
+        if (hits > 120) add('warn', 'enemies', `Trùm "${p.enemies[b.boss].name}" cần ~${hits} nhát kiếm ban đầu - trận đánh sẽ rất dài.`);
+      }
+    }
+  }
+  for (const e of Object.values(p.enemies)) {
+    if (e.damage > 0 && hero.hp > 0 && hero.hp / e.damage < 3) add('warn', 'enemies', `"${e.name}" hạ nhân vật chính chỉ sau ${Math.ceil(hero.hp / e.damage)} đòn - rất khó.`);
+  }
+  if (hero.asset && !p.assets?.[hero.asset]) add('warn', 'project', 'Nhân vật chính dùng hình đã bị xoá.');
+  return out;
+}
+
+export const summary = (issues) => ({
+  errors: issues.filter((i) => i.level === 'error').length,
+  warns: issues.filter((i) => i.level === 'warn').length,
+  tips: issues.filter((i) => i.level === 'tip').length,
+});

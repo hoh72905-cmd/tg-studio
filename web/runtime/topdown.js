@@ -5,6 +5,7 @@ import { GameScene } from './game.js';
 import { input } from './input.js';
 import { makeRng } from './levelgen.js';
 import { project } from './project.js';
+import { faceTo, userSprite } from './custom.js';
 
 const ROT = window.ROT;
 const FLOORS = [48, 48, 48, 48, 48, 49, 50, 51];
@@ -56,7 +57,7 @@ class TdPlayer {
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
     this.body.body.setSize(10, 8).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y + 4, 12, 5, 0x000000, 0.35).setDepth(18);
-    this.sprite = scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite).setOrigin(0.5, 0.92);
+    this.sprite = (userSprite(scene, hero.asset, x, y, 16) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite)).setOrigin(0.5, 0.92);
     this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.2, 0.8);
     this.facing = 1;
     this.aim = 0;
@@ -177,7 +178,7 @@ class TdPlayer {
   }
 
   afterimage() {
-    const ghost = this.scene.add.image(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame.name).setOrigin(0.5, 0.92).setFlipX(this.sprite.flipX).setTint(0x9fdcff).setAlpha(0.5).setDepth(this.sprite.depth - 0.01);
+    const ghost = this.scene.add.image(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame.name).setOrigin(0.5, 0.92).setFlipX(this.sprite.flipX).setScale(this.sprite.scaleX, this.sprite.scaleY).setTint(0x9fdcff).setAlpha(0.5).setDepth(this.sprite.depth - 0.01);
     this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
   }
 
@@ -187,7 +188,7 @@ class TdPlayer {
     const bob = moving && this.state === 'normal' ? Math.abs(Math.sin(this.walk)) * 1.5 : 0;
     const x = Math.round(this.x);
     const y = Math.round(this.feet);
-    this.sprite.setPosition(x, y - bob).setFlipX(this.facing < 0).setDepth(20 + y * 0.001);
+    faceTo(this.sprite.setPosition(x, y - bob), this.facing).setDepth(20 + y * 0.001);
     this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1600 * (this.facing || 1) : 0);
     this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
     this.shadow.setPosition(x, y);
@@ -296,7 +297,10 @@ class TdEnemy {
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
     this.body.body.setSize(this.boss ? 22 : this.big ? 14 : 10, this.boss ? 14 : 8).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y, this.boss ? 28 : this.big ? 18 : 12, this.boss ? 9 : 5, 0x000000, 0.35).setDepth(18);
-    this.sprite = scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setOrigin(0.5, 0.92).setScale(this.boss ? 2.2 : this.big ? 1.4 : 1);
+    const mul = this.boss ? 2.2 : this.big ? 1.4 : 1;
+    this.sprite = userSprite(scene, def.asset, x, y, 16 * mul) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setScale(mul);
+    this.sprite.setOrigin(0.5, 0.92);
+    this.baseScale = this.sprite.scaleX;
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;
     this.restoreTint();
     this.state = 'idle';
@@ -376,7 +380,7 @@ class TdEnemy {
     const x = Math.round(this.x);
     const y = Math.round(this.feet);
     const hop = Math.hypot(body.velocity.x, body.velocity.y) > 10 ? Math.abs(Math.sin(this.t * 12)) * 1.5 : 0;
-    this.sprite.setPosition(x, y - hop).setFlipX(this.facing < 0).setDepth(20 + y * 0.001);
+    faceTo(this.sprite.setPosition(x, y - hop), this.facing).setDepth(20 + y * 0.001);
     this.shadow.setPosition(x, y);
   }
 
@@ -492,10 +496,10 @@ const BEHAVIOR = {
     if (e.state === 'windup') {
       body.setVelocity(0, 0);
       e.flashWarn();
-      e.sprite.setScale(1.4 + (0.6 - e.timer) * 0.3);
+      e.sprite.setScale(e.baseScale * (1 + (0.6 - e.timer) * 0.2));
       if (e.timer <= 0) {
         e.restoreTint();
-        e.sprite.setScale(1.4);
+        e.sprite.setScale(e.baseScale);
         e.scene.fx.shake(0.012, 200);
         e.scene.fx.burst('dust', e.x, e.feet, 20);
         sfx('heavy');

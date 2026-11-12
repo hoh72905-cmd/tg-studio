@@ -23,7 +23,15 @@ export function normalizeProject(input) {
     biomes: Array.isArray(p.biomes) && p.biomes.length ? p.biomes : d.biomes,
     rooms: Array.isArray(p.rooms) && p.rooms.length ? p.rooms : d.rooms,
     upgrades: Array.isArray(p.upgrades) ? p.upgrades : d.upgrades,
+    assets: isObj(p.assets) ? p.assets : {},
   };
+  // tài nguyên nhập từ ngoài (hình / âm thanh, dạng data URL); bỏ chỗ trỏ tới tài nguyên đã xoá
+  for (const [id, a] of Object.entries(out.assets)) {
+    if (!isObj(a) || typeof a.src !== 'string' || !['image', 'sound'].includes(a.kind)) delete out.assets[id];
+  }
+  const imageOk = (id) => out.assets[id]?.kind === 'image';
+  if (out.hero.asset && !imageOk(out.hero.asset)) out.hero.asset = null;
+  for (const e of Object.values(out.enemies)) if (e.asset && !imageOk(e.asset)) e.asset = null;
   for (const biome of out.biomes) {
     biome.id ??= `biome-${Math.random().toString(36).slice(2, 7)}`;
     biome.tint ??= { hue: 0, sat: 1, bright: 1 };

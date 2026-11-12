@@ -1,6 +1,7 @@
 // Kẻ địch theo 5 kiểu hành vi (archetype). Mọi đòn đánh đều có báo trước (dấu "!" + chớp đỏ) để người chơi né được.
 import { sfx } from './audio.js';
 import { project } from './project.js';
+import { faceTo, userSprite } from './custom.js';
 
 const SIZE = {
   shambler: [12, 20],
@@ -28,7 +29,9 @@ export class Enemy {
     this.body.body.setSize(w, h);
     this.body.body.setMaxVelocityY(600);
     if (this.arch === 'bat') this.body.body.setAllowGravity(false);
-    this.sprite = scene.add.sprite(x, y, this.arch, 0).setOrigin(0.5, 1).setDepth(this.boss ? 26 : 25);
+    const custom = userSprite(scene, def.asset, x, y, h * 1.25);
+    this.custom = Boolean(custom); // hình nhập vào: một hoạt ảnh lặp cho mọi trạng thái
+    this.sprite = (custom ?? scene.add.sprite(x, y, this.arch, 0)).setOrigin(0.5, 1).setDepth(this.boss ? 26 : 25);
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;
     this.restoreTint();
     this.facing = Math.random() < 0.5 ? -1 : 1;
@@ -41,7 +44,9 @@ export class Enemy {
     this.active = !this.boss;
     this.cycle = 0;
     this.hitThisAttack = false;
-    if (this.arch === 'bat') this.sprite.play('bat-fly');
+    if (this.custom) {
+      // giữ hoạt ảnh của hình nhập vào
+    } else if (this.arch === 'bat') this.sprite.play('bat-fly');
     else if (!this.boss) this.sprite.play(`${this.arch}-idle`);
     else this.sprite.play('warden-idle');
   }
@@ -72,9 +77,11 @@ export class Enemy {
     this.hitThisAttack = false;
   }
   anim(key) {
+    if (this.custom) return;
     if (this.sprite.anims.currentAnim?.key !== key || !this.sprite.anims.isPlaying) this.sprite.play(key, true);
   }
   frame(i) {
+    if (this.custom) return;
     this.sprite.anims.stop();
     this.sprite.setFrame(i);
   }
@@ -132,7 +139,7 @@ export class Enemy {
       AI[this.arch](this, dt, player);
     }
     this.sprite.setPosition(Math.round(this.x), Math.round(this.feet + (this.arch === 'bat' ? 2 : 0)));
-    this.sprite.setFlipX(this.facing < 0);
+    faceTo(this.sprite, this.facing);
   }
 
   /** Nhận sát thương. Trả về sát thương thực sự (khiên có thể chặn bớt). */
@@ -282,7 +289,7 @@ const AI = {
       if (Math.abs(dx) < 70 && e.groundAhead(-e.facing) && !e.wallAhead(-e.facing)) {
         body.setVelocityX(-e.facing * e.speed);
         e.anim('archer-walk');
-        e.sprite.setFlipX(e.facing < 0);
+        faceTo(e.sprite, e.facing);
       } else if (e.cooldown <= 0) {
         e.setState('aim', 0.75);
         e.telegraph(30);

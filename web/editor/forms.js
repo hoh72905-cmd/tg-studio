@@ -1,6 +1,7 @@
 // Các bảng chỉnh sửa: nhân vật chính, vùng đất, kẻ địch, vũ khí & kỹ năng, nâng cấp.
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
+import { animCanvas, imageOptions } from './assets.js';
 import { bound, card, field, h, row } from './ui.js';
 
 const MODES = { minor: 'Thứ (u buồn)', dorian: 'Dorian (bí ẩn)', phrygian: 'Phrygian (căng thẳng)' };
@@ -79,11 +80,16 @@ export function heroPanel(host, project, changed) {
       card('Thể loại', h('p', {}, GENRES[p.genre] ?? p.genre), h('p', { class: 'muted' }, 'Thể loại chọn khi tạo dự án (ô chọn dự án ở trên cùng → Dự án mới).')),
       card('Nhân vật chính',
         p.genre === 'topdown'
-          ? h('div', {}, h('p', { class: 'muted' }, 'Chọn hình nhân vật (bộ Kenney Tiny Dungeon, CC0):'), tilePicker(TD_CHARACTERS, hero.sprite, (i) => {
+          ? h('div', {}, h('p', { class: 'muted' }, 'Chọn hình nhân vật (bộ Kenney Tiny Dungeon, CC0):'), tilePicker(TD_CHARACTERS, hero.asset ? -1 : hero.sprite, (i) => {
             hero.sprite = i;
+            hero.asset = null;
             changed('hero');
             heroPanel(host, project, changed);
-          }))
+          }),
+          h('div', { class: 'tint' },
+            hero.asset && p.assets[hero.asset] ? animCanvas(p.assets[hero.asset], 64) : null,
+            h('div', { class: 'grow' }, field('Hoặc dùng hình bạn nhập vào (tab 🖼 Tài nguyên)', bound(hero, 'asset', () => (changed('hero'), heroPanel(host, project, changed)), { options: imageOptions(p, '(không - dùng hình Kenney ở trên)'), parse: (v) => v || null }))),
+          ))
           : h('div', { class: 'hero-preview' }, h('img', { src: 'assets/knight/combat-ready-idle.png', alt: '' }), h('span', { class: 'muted' }, 'Hiệp sĩ (bộ hình CC0 của PixiVan) - có đủ chạy, nhảy, lăn, 3 đòn chém, trúng đòn.')),
         row(
           field('Tên nhân vật', bound(hero, 'name', changed)),
@@ -253,9 +259,10 @@ export function enemiesPanel(host, project, changed) {
         e.gold = [goldMin.v, Math.max(goldMin.v, goldMax.v)];
         changed('enemies');
       };
+      const custom = e.asset && project.assets?.[e.asset];
       detail.append(
         card(e.name,
-          h('div', { class: 'tint' }, preview, h('div', { class: 'grow' },
+          h('div', { class: 'tint' }, custom ? animCanvas(custom, 72) : preview, h('div', { class: 'grow' },
             field('Tên', bound(e, 'name', () => (changed('enemies'), redraw()))),
             field('Kiểu hành vi', bound(e, 'archetype', () => (paint(), changed('enemies'), redraw()), { options: Object.fromEntries(Object.entries(ARCHETYPES).filter(([, v]) => v.genre === project.genre).map(([k, v]) => [k, v.label])) })),
             project.genre === 'topdown' && h('div', { class: 'field' }, h('span', {}, 'Hình'), tilePicker(TD_CREATURES, e.sprite, (i) => {
@@ -264,6 +271,7 @@ export function enemiesPanel(host, project, changed) {
               changed('enemies');
               redraw();
             })),
+            field('Hình nhập vào (tab 🖼 Tài nguyên)', bound(e, 'asset', () => (changed('enemies'), redraw()), { options: imageOptions(project), parse: (v) => v || null })),
             field('Màu tô (trắng = giữ nguyên)', bound(e, 'tint', () => (paint(), changed('enemies')), { type: 'color' })),
           )),
           h('div', { class: 'grid3' },
