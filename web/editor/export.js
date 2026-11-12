@@ -8,7 +8,7 @@ export const GAME_FILES = [
   'runtime/main.js', 'runtime/boot.js', 'runtime/game.js', 'runtime/player.js', 'runtime/enemies.js', 'runtime/levelgen.js',
   'runtime/art.js', 'runtime/audio.js', 'runtime/input.js', 'runtime/save.js', 'runtime/project.js', 'runtime/defaults.js',
   'runtime/fx.js', 'runtime/ui.js', 'runtime/ui.css',
-  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js', 'runtime/rules.js',
+  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js', 'runtime/rules.js', 'runtime/dungeon.js',
   'vendor/phaser.min.js', 'vendor/fflate.js',
   'vendor/rot.min.js',
   'assets/tiles/tinydungeon.png',

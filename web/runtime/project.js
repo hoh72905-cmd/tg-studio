@@ -39,6 +39,14 @@ export function normalizeProject(input) {
     biome.id ??= `biome-${Math.random().toString(36).slice(2, 7)}`;
     biome.tint ??= { hue: 0, sat: 1, bright: 1 };
     if (!THEMES[biome.theme]) biome.theme = 'dungeon';
+    // bản đồ vẽ tay: các hàng cùng độ dài, kích thước hợp lệ
+    if (isObj(biome.map) && Array.isArray(biome.map.rows) && biome.map.rows.length) {
+      const rows = biome.map.rows.slice(0, 120).map((r) => String(r).replace(/[^#.=^veba fBcWkoPDS]/g, '.').replace(/ /g, '.'));
+      const w = Math.max(8, Math.min(240, Math.max(...rows.map((r) => r.length))));
+      biome.map = { rows: rows.map((r) => r.padEnd(w, '.').slice(0, w)) };
+      if (biome.map.rows.length < 8) biome.map.rows.push(...Array(8 - biome.map.rows.length).fill('#'.repeat(w)));
+    } else delete biome.map;
+    biome.useMap = Boolean(biome.useMap && biome.map);
     biome.enemies = isObj(biome.enemies) ? Object.fromEntries(Object.entries(biome.enemies).filter(([id]) => out.enemies[id])) : {};
     biome.cols = Math.max(3, Math.min(12, Math.round(biome.cols ?? 6)));
     biome.density ??= 0.6;

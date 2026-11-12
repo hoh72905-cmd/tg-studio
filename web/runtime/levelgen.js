@@ -124,16 +124,65 @@ function carve(grid, ox, oy, conn) {
 /**
  * Tạo một màn chơi cho vùng `biomeIndex`. Trả về lưới ký tự, danh sách vật thể cần sinh, sơ đồ phòng.
  */
+/** Vùng đất dùng bản đồ vẽ tay (tab Bản đồ → Vẽ cả bản đồ). */
+export const usesHandMap = (biome) => Boolean(biome?.useMap && biome.map?.rows?.length);
+
+/** Bản đồ vẽ tay: lưới ký tự giống phòng chơi, chia ô 24×14 để làm bản đồ nhỏ và đánh thức trùm. */
+function handLevel(biome, rng) {
+  const rows = biome.map.rows;
+  const H = rows.length;
+  const W = rows[0].length;
+  const cols = Math.ceil(W / CW);
+  const rws = Math.ceil(H / CH);
+  const grid = rows.map((r) => [...r].map((ch) => ('#.=^v'.includes(ch) ? ch : '.')));
+  const cells = [];
+  const cellAt = (c, r) => cells.find((x) => x.c === c && x.r === r);
+  for (let r = 0; r < rws; r++) for (let c = 0; c < cols; c++) cells.push({ c, r, kind: 'combat', conn: { L: c > 0, R: c < cols - 1, U: r > 0, D: r < rws - 1 } });
+  const spawns = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if ('#.=^v'.includes(ch)) return;
+    const cell = cellAt(Math.floor(x / CW), Math.floor(y / CH));
+    if (ch === 'P') cell.kind = 'start';
+    if (ch === 'D' && cell.kind !== 'boss') cell.kind = 'exit';
+    if (ch === 'B') cell.kind = 'boss';
+    spawns.push({ mark: ch, x: x * 16 + 8, y: (y + 1) * 16, room: cell, cx: x, cy: y });
+  }));
+  // thiếu điểm xuất phát / cổng: tự đặt ở ô trống đầu / cuối để màn vẫn chơi được
+  const open = (fromEnd) => {
+    const xs = [...Array(W).keys()];
+    for (const x of fromEnd ? xs.reverse() : xs) for (let y = H - 2; y > 0; y--) if (grid[y][x] === '.' && grid[y + 1][x] !== '.') return { x, y };
+    return { x: 1, y: 1 };
+  };
+  if (!spawns.some((s) => s.mark === 'P')) {
+    const o = open(false);
+    spawns.push({ mark: 'P', x: o.x * 16 + 8, y: (o.y + 1) * 16, room: cellAt(Math.floor(o.x / CW), Math.floor(o.y / CH)), cx: o.x, cy: o.y });
+  }
+  const doorSpot = spawns.find((s) => s.mark === 'D') ?? (() => {
+    const o = open(true);
+    const s = { mark: 'D', x: o.x * 16 + 8, y: (o.y + 1) * 16, room: cellAt(Math.floor(o.x / CW), Math.floor(o.y / CH)), cx: o.x, cy: o.y };
+    spawns.push(s);
+    return s;
+  })();
+  // vùng có trùm nhưng chưa vẽ ô B: đặt trùm cạnh cổng
+  if (biome.boss && !spawns.some((s) => s.mark === 'B')) {
+    doorSpot.room.kind = 'boss';
+    spawns.push({ mark: 'B', x: Math.max(24, doorSpot.x - 48), y: doorSpot.y, room: doorSpot.room, cx: doorSpot.cx, cy: doorSpot.cy, auto: true });
+  }
+  if (biome.boss) doorSpot.room.kind = 'boss';
+  return { grid, W, H, cols, rws, rooms: cells, spawns };
+}
+
 export function generateLevel(biomeIndex, seed) {
   const biome = project().biomes[biomeIndex];
   const rng = makeRng(seed);
-  const cols = biome.cols;
-  const { cells } = layoutRooms(rng, cols, Boolean(biome.boss));
-  const W = cols * CW;
-  const H = ROWS * CH;
-  const grid = Array.from({ length: H }, () => Array(W).fill('#'));
-  const spawns = [];
-  const rooms = [];
+  const hand = usesHandMap(biome) ? handLevel(biome, rng) : null;
+  const cols = hand ? hand.cols : biome.cols;
+  const { cells } = hand ? { cells: [] } : layoutRooms(rng, cols, Boolean(biome.boss));
+  const W = hand ? hand.W : cols * CW;
+  const H = hand ? hand.H : ROWS * CH;
+  const grid = hand ? hand.grid : Array.from({ length: H }, () => Array(W).fill('#'));
+  const spawns = hand ? hand.spawns : [];
+  const rooms = hand ? hand.rooms : [];
 
   for (const row of cells) {
     for (const cell of row) {
@@ -171,14 +220,14 @@ export function generateLevel(biomeIndex, seed) {
   };
   for (const s of spawns) {
     // ký hiệu nằm trong vùng đã bị khoét làm lối đi thì bỏ
-    if (grid[s.cy][s.cx] !== '.') continue;
-    const combatRoom = s.room.kind === 'combat' || s.room.kind === 'exit';
+    if (!hand && grid[s.cy][s.cx] !== '.') continue;
+    const combatRoom = hand || s.room.kind === 'combat' || s.room.kind === 'exit';
     switch (s.mark) {
       case 'P':
         entities.push({ type: 'player', x: s.x, y: s.y });
         break;
       case 'D':
-        entities.push({ type: 'door', x: s.x, y: s.y, boss: s.room.kind === 'boss' });
+        entities.push({ type: 'door', x: s.x, y: s.y, boss: s.room.kind === 'boss' || (hand && Boolean(biome.boss)) });
         break;
       case 'S':
         entities.push({ type: 'shrine', x: s.x, y: s.y });
@@ -193,7 +242,7 @@ export function generateLevel(biomeIndex, seed) {
         entities.push({ type: 'altar', x: s.x, y: s.y });
         break;
       case 'k':
-        if (rng.chance(0.8)) entities.push({ type: 'crate', x: s.x, y: s.y });
+        if (hand || rng.chance(0.8)) entities.push({ type: 'crate', x: s.x, y: s.y });
         break;
       case 'o':
         entities.push({ type: 'coin', x: s.x, y: s.y - 6 });
@@ -202,7 +251,7 @@ export function generateLevel(biomeIndex, seed) {
       case 'b':
       case 'a':
       case 'f': {
-        const odds = { e: biome.density + 0.2, b: biome.density + 0.1, a: biome.density, f: biome.density * 0.8 }[s.mark];
+        const odds = hand ? 1 : { e: biome.density + 0.2, b: biome.density + 0.1, a: biome.density, f: biome.density * 0.8 }[s.mark];
         if (!combatRoom || !rng.chance(Math.min(1, odds))) break;
         const roles = { e: ['ground', 'heavy'], b: ['heavy'], a: ['ranged'], f: ['flying'] }[s.mark];
         const kind = pickRole(roles, ['ground', 'heavy']);
@@ -220,7 +269,7 @@ export function generateLevel(biomeIndex, seed) {
     }
   }
 
-  return { grid, width: W, height: H, entities, rooms, cols, rows: ROWS, biome, rng };
+  return { grid, width: W, height: H, entities, rooms, cols, rows: hand ? hand.rws : ROWS, biome, rng, hand: Boolean(hand) };
 }
 
 // ---------------------------------------------------------------- chuyển lưới ký tự thành ô của bộ tileset

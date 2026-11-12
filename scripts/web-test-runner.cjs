@@ -312,6 +312,29 @@ app.whenReady().then(async () => {
     await js(`[...document.querySelectorAll('.pane-rooms .btn')].find((b) => b.textContent.includes('Chơi thử phòng')).click(), true`);
     await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game').mode === 'playing')`), 20000, 'chơi thử phòng');
     check('Chơi thử riêng một phòng (màn rút gọn)', (await frameOf('play.html?embed').executeJavaScript(`TG_GAME.scene.getScene('game').level.cols`)) === 3 && (await js(`!!document.querySelector('.pane-play .banner')`)));
+    // vẽ cả bản đồ (màn hình ngang)
+    await js(`TG_EDITOR.show('rooms'), true`);
+    await sleep(200);
+    await js(`(document.querySelector('[data-map-mode="hand"]').click(), true)`);
+    await sleep(200);
+    await js(`(document.querySelector('#map-new-random').click(), true)`);
+    await sleep(400);
+    check('Vẽ cả bản đồ: tạo bản đồ ngẫu nhiên để sửa', await js(`(() => { const b = TG_EDITOR.store.project.biomes[0]; return b.useMap && b.map.rows.length >= 14 && b.map.rows.join('').includes('P') && !!document.querySelector('.map-canvas'); })()`));
+    const mr = await rectOf('.map-canvas');
+    await js(`(document.querySelector('[data-map-brush="#"]').click(), true)`);
+    mouse('mouseMove', mr.x + 30, mr.y + 30);
+    mouse('mouseDown', mr.x + 30, mr.y + 30);
+    mouse('mouseMove', mr.x + 90, mr.y + 30);
+    mouse('mouseUp', mr.x + 90, mr.y + 30);
+    await sleep(200);
+    check('Vẽ bằng chuột trên bản đồ + hoàn tác được', await js(`!document.querySelector('#map-undo').disabled || TG_EDITOR.store.canUndo`));
+    await shot('00c1-mapdraw');
+    await js(`(document.querySelector('#map-play').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'chơi bản đồ vẽ tay');
+    await sleep(600);
+    check('Chơi thử bản đồ vẽ tay (màn hình ngang)', await frameOf('play.html?embed').executeJavaScript(`TG_GAME.scene.getScene('game').level.hand === true && !(window.TG_ERRORS ?? []).length`));
+    await js(`(() => { TG_EDITOR.store.project.biomes[0].useMap = false; TG_EDITOR.store.changed('map'); TG_EDITOR.show('rooms'); document.querySelector('[data-map-mode="rooms"]').click(); return true; })()`);
+    await sleep(200);
     // ================= Thể loại nhìn từ trên (hầm ngục rot.js) =================
     const platformerId = await js(`TG_EDITOR.store.project.id`);
     await js(`(() => { window.prompt = () => 'Hầm Ngục Thử'; const s = document.querySelector('#project-select'); s.value = '__new:topdown'; s.dispatchEvent(new Event('change')); })()`);
@@ -415,6 +438,16 @@ app.whenReady().then(async () => {
     await sleep(1500);
     check('Trùm thức dậy khi vào phòng', await tdj(`${tds}.boss.active`));
     await shot('00k-td-boss');
+    // vẽ cả bản đồ (nhìn từ trên)
+    await js(`TG_EDITOR.show('rooms'), true`);
+    await sleep(200);
+    await js(`(document.querySelector('#map-new-random').click(), true)`);
+    await sleep(300);
+    await js(`(document.querySelector('#map-play').click(), true)`);
+    await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'chơi hầm ngục vẽ tay');
+    await sleep(600);
+    check('Vẽ cả bản đồ + chơi thử (nhìn từ trên)', await frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.level.hand === true && s.enemies.length > 0 && !!s.door && !(window.TG_ERRORS ?? []).length; })()`));
+    await shot('00k2-td-mapdraw-play');
     await js(`TG_EDITOR.store.open(${JSON.stringify(platformerId)}), true`);
     await sleep(300);
 

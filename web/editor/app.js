@@ -14,6 +14,7 @@ import { projectsPanel } from './projects.js';
 import { aiPanel } from './ai-panel.js';
 import { checkServerAI } from './ai.js';
 import { createRoomEditor } from './rooms.js';
+import { mapPanel } from './mapdraw.js';
 import { download, store } from './store.js';
 import { h } from './ui.js';
 import { themePreview } from './forms.js';
@@ -52,6 +53,7 @@ const checkButton = $('#btn-check');
 let tab = localStorage.getItem('tg-web.tab') || 'home';
 let playOverride = null;
 let playStage = null; // chơi thử một màn của chiến dịch
+let playNote = null; // câu giải thích khi chơi thử một phần game
 let drawerMode = null; // 'help' | 'check'
 let guideFocus = null;
 
@@ -94,11 +96,15 @@ const tabButtons = () => [...nav.querySelectorAll('.tab')];
 
 const changed = (reason) => store.changed(reason);
 let roomsBuilt = false;
-const makeRoomEditor = () => createRoomEditor(paneEls.rooms, {
+let mapMode = localStorage.getItem('tg-web.mapMode') || 'rooms';
+const roomsBar = h('div', { class: 'map-modes' });
+const roomsBody = h('div', { class: 'pane-body' });
+const makeRoomEditor = () => createRoomEditor(roomsBody, {
   getProject: () => store.project,
   onChange: () => changed('rooms'),
   onPlayRoom: (room) => {
     playOverride = testProjectForRoom(room);
+    playNote = null;
     show('play');
   },
 });
@@ -136,14 +142,27 @@ function render(id) {
     if (r === 'name') renderProjects();
   });
   else if (id === 'rooms') {
-    if (p.genre === 'topdown') {
-      el.replaceChildren(h('section', { class: 'main wide' }, h('section', { class: 'card' },
-        h('h3', {}, 'Hầm ngục tạo tự động'),
-        h('p', {}, 'Thể loại nhìn từ trên tạo hầm ngục mới mỗi lần chơi bằng thư viện mã nguồn mở rot.js: phòng nối với nhau bằng hành lang, quái vật, rương, thùng gỗ và bệ vũ khí được rải ngẫu nhiên, phòng xa nhất có cửa xuống tầng (hoặc trùm ở tầng cuối).'),
-        h('p', { class: 'muted' }, 'Chỉnh độ rộng hầm ngục, mật độ quái và trùm ở tab Vùng đất. Muốn tự vẽ từng phòng, hãy tạo dự án thể loại màn hình ngang.'),
-        h('button', { class: 'btn', type: 'button', onclick: () => show('biomes') }, 'Mở tab Vùng đất →'),
-      )));
+    // tab Bản đồ: (màn hình ngang) phòng ghép ngẫu nhiên hoặc vẽ cả bản đồ; (nhìn từ trên) vẽ cả bản đồ
+    const td = p.genre === 'topdown';
+    const hand = td || mapMode === 'hand';
+    roomsBar.replaceChildren(
+      ...(td ? [h('span', { class: 'muted small' }, 'Hầm ngục nhìn từ trên: mặc định tạo tự động mỗi lần chơi - hoặc vẽ cả bản đồ cho từng vùng dưới đây.')] : [
+        h('button', { type: 'button', class: `seg${hand ? '' : ' active'}`, 'data-map-mode': 'rooms', onclick: () => ((mapMode = 'rooms'), localStorage.setItem('tg-web.mapMode', 'rooms'), render('rooms')) }, '🧩 Phòng ghép ngẫu nhiên'),
+        h('button', { type: 'button', class: `seg${hand ? ' active' : ''}`, 'data-map-mode': 'hand', onclick: () => ((mapMode = 'hand'), localStorage.setItem('tg-web.mapMode', 'hand'), render('rooms')) }, '🗺 Vẽ cả bản đồ'),
+        h('span', { class: 'muted small' }, hand ? 'Tự vẽ toàn bộ màn chơi của một vùng đất.' : 'Vẽ các mẫu phòng 24×14 - game ghép ngẫu nhiên thành bản đồ mới mỗi lần chơi.'),
+      ]),
+    );
+    el.replaceChildren(roomsBar, roomsBody);
+    if (hand) {
       roomsBuilt = false;
+      mapPanel(roomsBody, p, changed, { onPlay: (bi) => {
+        const t = structuredClone(p);
+        t.biomes = [{ ...t.biomes[bi], useMap: true }];
+        t.campaign.enabled = false;
+        playOverride = t;
+        playNote = `Đang chơi thử bản đồ vẽ tay của vùng "${p.biomes[bi].name}". `;
+        show('play');
+      } });
     } else {
       if (!roomsBuilt) {
         roomEditor = makeRoomEditor();
@@ -286,7 +305,7 @@ function renderPlay(el) {
   }
   store.saveNow();
   const s = summary(issues());
-  const note = playOverride ? h('div', { class: 'banner' }, 'Đang chơi thử một phòng (màn rút gọn). ', h('button', { class: 'btn small', type: 'button', onclick: () => ((playOverride = null), renderPlay(el)) }, 'Chơi cả game')) : null;
+  const note = playOverride ? h('div', { class: 'banner' }, playNote ?? 'Đang chơi thử một phòng (màn rút gọn). ', h('button', { class: 'btn small', type: 'button', onclick: () => ((playOverride = null), (playNote = null), renderPlay(el)) }, 'Chơi cả game')) : null;
   const errorNote = s.errors ? h('div', { class: 'banner bad' }, `Game có ${s.errors} lỗi có thể làm hỏng lượt chơi. `, h('button', { class: 'btn small', type: 'button', onclick: openCheck }, 'Xem lỗi')) : null;
   const stageQuery = playStage ? `&stage=${encodeURIComponent(playStage)}` : '';
   playStage = null;

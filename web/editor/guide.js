@@ -166,7 +166,12 @@ export const SECTIONS = [
   {
     id: 'rooms', title: '4. Bản đồ: vẽ phòng chơi bằng chuột', tab: 'rooms',
     body: () => [
-      p('Chỉ có ở thể loại màn hình ngang. Mỗi phòng là lưới 24×14 ô. Game ghép nhiều phòng thành một bản đồ ngẫu nhiên và tự khoét lối đi giữa các phòng (khung vàng nét đứt).'),
+      p('Tab có hai cách làm bản đồ (chọn ở thanh trên cùng của tab):'),
+      ul(
+        [b('🧩 Phòng ghép ngẫu nhiên '), '(màn hình ngang): vẽ các mẫu phòng 24×14, game ghép thành bản đồ mới mỗi lần chơi.'],
+        [b('🗺 Vẽ cả bản đồ '), '(cả hai thể loại): tự vẽ toàn bộ màn chơi của một vùng đất, tới 240×120 ô. Bắt đầu từ "🎲 Bản đồ ngẫu nhiên để sửa tiếp" hoặc "Khung trống"; công cụ bút, đường thẳng, tô hình chữ nhật, đổ đầy; phóng to; hoàn tác. Bật "Dùng bản đồ vẽ tay khi chơi vùng này" để game dùng bản đồ của bạn. Ô kiểm tra báo thiếu điểm xuất phát / cổng ra / trùm và kiểm tra có đường đi từ P tới D.'],
+      ),
+      p('Phòng ghép: mỗi phòng là lưới 24×14 ô. Game ghép nhiều phòng thành một bản đồ ngẫu nhiên và tự khoét lối đi giữa các phòng (khung vàng nét đứt).'),
       ul(
         [b('Chuột trái: '), 'vẽ bằng cọ đang chọn (kéo để vẽ liên tục).'],
         [b('Chuột phải: '), 'xoá ô về trống.'],

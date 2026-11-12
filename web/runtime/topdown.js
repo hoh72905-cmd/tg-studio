@@ -3,12 +3,12 @@
 import { playMusic, sfx } from './audio.js';
 import { GameScene } from './game.js';
 import { input } from './input.js';
-import { makeRng } from './levelgen.js';
+import { makeRng, usesHandMap } from './levelgen.js';
+import { generateDungeon, handDungeon } from './dungeon.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
 import { rules } from './rules.js';
 
-const ROT = window.ROT;
 const FLOORS = [48, 48, 48, 48, 48, 49, 50, 51];
 const WALL_FACE = [40, 40, 57, 58, 59];
 const WALL_TOP = 0;
@@ -22,33 +22,6 @@ const TAU = Math.PI * 2;
 const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 // ---------------------------------------------------------------- tạo hầm ngục
-function generateDungeon(biomeIndex, seed) {
-  const biome = project().biomes[biomeIndex];
-  const W = 34 + biome.cols * 6;
-  const H = 24 + biome.cols * 3;
-  ROT.RNG.setSeed(seed);
-  const digger = new ROT.Map.Digger(W, H, { roomWidth: [5, 11], roomHeight: [4, 8], corridorLength: [2, 7], dugPercentage: Math.min(0.55, 0.3 + biome.cols * 0.025) });
-  const grid = Array.from({ length: H }, () => Array(W).fill('#'));
-  digger.create((x, y, wall) => {
-    if (!wall) grid[y][x] = '.';
-  });
-  const rooms = digger.getRooms().map((r) => ({
-    x1: r.getLeft(), x2: r.getRight(), y1: r.getTop(), y2: r.getBottom(),
-    cx: Math.floor((r.getLeft() + r.getRight()) / 2), cy: Math.floor((r.getTop() + r.getBottom()) / 2),
-  }));
-  const start = rooms[0];
-  let exit = rooms[rooms.length - 1];
-  let best = -1;
-  for (const r of rooms) {
-    const d = Math.hypot(r.cx - start.cx, r.cy - start.cy);
-    if (d > best) {
-      best = d;
-      exit = r;
-    }
-  }
-  return { grid, width: W, height: H, rooms, start, exit, biome };
-}
-
 // ---------------------------------------------------------------- nhân vật chính
 class TdPlayer {
   constructor(scene, x, y) {
@@ -623,7 +596,7 @@ export class TopdownScene extends GameScene {
     this.spawnSpots = [];
     const biome = project().biomes[index];
     const seed = attract ? Math.floor(Math.random() * 1e9) : this.run.seed + index * 1013;
-    const level = generateDungeon(index, seed);
+    const level = usesHandMap(biome) ? handDungeon(biome) : generateDungeon(index, seed);
     this.level = level;
     this.levelRng = makeRng(seed + 7);
     const rng = this.levelRng;
@@ -685,7 +658,8 @@ export class TopdownScene extends GameScene {
 
     // lối ra / trùm
     const bossId = biome.boss && project().enemies[biome.boss] ? biome.boss : null;
-    const door = this.add.image(px(exit.cx), px(exit.cy), tilesKey, DOOR_TILE).setDepth(7);
+    const doorAt = level.door ?? exit;
+    const door = this.add.image(px(doorAt.cx), px(doorAt.cy), tilesKey, DOOR_TILE).setDepth(7);
     const glow = this.add.image(door.x, door.y, 'glow').setScale(3).setAlpha(0.3).setTint(0xffbf5a).setBlendMode('ADD').setDepth(6);
     this.objects.push(door, glow);
     this.door = { sprite: door, locked: Boolean(bossId) };
@@ -705,16 +679,46 @@ export class TopdownScene extends GameScene {
     });
     if (!doorRef.locked) door.setTint(0xffe0a0);
 
-    // đài phun nước ở phòng đầu: lời dặn
-    const fountain = this.add.image(px(start.cx), px(start.y1) - 2, tilesKey, FOUNTAIN).setDepth(7);
-    this.objects.push(fountain);
-    this.interactables.push({ x: fountain.x, y: fountain.y + 8, label: 'Đọc lời dặn', use: () => this.toast('Chuột để ngắm, J/chuột trái chém, K/chuột phải bắn, Space/L lướt né. Tro chỉ giữ lại khi xuống tầng.') });
+    // đài phun nước ở phòng đầu: lời dặn (bản đồ vẽ tay: không tự đặt)
+    if (!level.hand) {
+      const fountain = this.add.image(px(start.cx), px(start.y1) - 2, tilesKey, FOUNTAIN).setDepth(7);
+      this.objects.push(fountain);
+      this.interactables.push({ x: fountain.x, y: fountain.y + 8, label: 'Đọc lời dặn', use: () => this.toast('Chuột để ngắm, J/chuột trái chém, K/chuột phải bắn, Space/L lướt né. Tro chỉ giữ lại khi xuống tầng.') });
+    }
 
     if (!attract) this.player = new TdPlayer(this, px(start.cx), px(start.cy));
 
     // quái vật theo trọng số của vùng đất
     const weights = Object.fromEntries(Object.entries(biome.enemies).filter(([id, w]) => w > 0 && project().enemies[id] && project().enemies[id].archetype !== 'td-boss'));
     let altarRoom = null;
+    if (level.hand) {
+      // bản đồ vẽ tay: đặt đúng chỗ người vẽ chọn; quái chọn theo vai trò của ký hiệu
+      const ROLE_OF = { e: ['td-chaser', 'td-tank'], b: ['td-tank'], a: ['td-shooter'], f: ['td-chaser'] };
+      const pickFor = (ch) => {
+        const pool = Object.fromEntries(Object.entries(weights).filter(([id]) => ROLE_OF[ch].includes(project().enemies[id].archetype)));
+        const use = Object.keys(pool).length ? pool : weights;
+        return Object.keys(use).length ? rng.weighted(use) : null;
+      };
+      for (const m of level.markers) {
+        const x = px(m.x);
+        const y = px(m.y);
+        if (ROLE_OF[m.ch]) {
+          const id = pickFor(m.ch);
+          if (!id) continue;
+          this.enemies.push(new TdEnemy(this, id, x, y, biome.scale));
+          this.spawnSpots.push({ x, y });
+        } else if (m.ch === 'c') this.addChest(x, y, tilesKey);
+        else if (m.ch === 'k') this.crates.create(x, y, tilesKey, BARREL).setDepth(8).refreshBody();
+        else if (m.ch === 'W') this.spawnItem(x, y);
+        else if (m.ch === 'o') this.addPickup('gold', x, y, { value: 3 });
+      }
+      if (bossId) {
+        const boss = new TdEnemy(this, bossId, px(level.bossAt.x), px(level.bossAt.y) - (level.markers.some((m) => m.ch === 'B') ? 0 : 24), biome.scale);
+        boss.room = exit;
+        this.boss = boss;
+        this.enemies.push(boss);
+      }
+    }
     level.rooms.forEach((room, i) => {
       if (room === start) return;
       const area = (room.x2 - room.x1 + 1) * (room.y2 - room.y1 + 1);

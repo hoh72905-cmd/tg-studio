@@ -2,6 +2,7 @@
 // Mỗi mục: { level: 'error' | 'warn' | 'tip', tab, text } - tab là nơi sửa trong trình biên tập.
 import { ARCHETYPES } from '../runtime/defaults.js';
 import { LIBRARY_BY_ID } from '../runtime/library.js';
+import { checkMap } from './mapdraw.js';
 
 const hasImage = (p, id) => Boolean(p.assets?.[id] || (String(id).startsWith('lib:') && LIBRARY_BY_ID[id.slice(4)]));
 
@@ -63,6 +64,12 @@ export function checkProject(p) {
       if (!roles.has('ground') && !roles.has('heavy')) add('warn', 'biomes', `Vùng "${b.name}" không có kẻ địch mặt đất: các chỗ đặt "e"/"b" trong phòng sẽ bỏ trống.`);
     }
     if (i > 0 && b.scale < p.biomes[i - 1].scale) add('tip', 'biomes', `Vùng ${i + 1} dễ hơn vùng ${i} (độ khó ${b.scale} < ${p.biomes[i - 1].scale}). Thường game khó dần về sau.`);
+  }
+
+  // ---- bản đồ vẽ tay
+  for (const b of p.biomes) {
+    if (!b.useMap || !b.map) continue;
+    for (const [lv, text] of checkMap(p, b)) add(lv === 'error' && /đường/.test(text) ? 'error' : 'warn', 'rooms', `Bản đồ vẽ tay "${b.name}": ${text}`);
   }
 
   // ---- phòng (thể loại màn hình ngang)

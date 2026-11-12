@@ -398,3 +398,16 @@ body[data-tab="play"] .preview-dock { display: none; }
   .ctx-actions { margin-left: 0; }
   .ctx-progress { min-width: 0; }
 }
+
+/* ===== tab Bản đồ: chế độ + vẽ cả bản đồ ===== */
+.pane-rooms { flex-direction: column; }
+.pane-rooms > .pane-body { flex: 1; min-height: 0; display: flex; }
+.map-modes { display: flex; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.seg { appearance: none; font: inherit; font-weight: 700; font-size: 13px; color: var(--muted); background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+.seg.active { color: #1b0f08; background: linear-gradient(135deg, var(--accent), var(--accent3)); border-color: transparent; }
+.map-main { gap: 4px; }
+.map-stage { overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: #0b0812; max-height: calc(100vh - 330px); }
+.map-canvas { display: block; cursor: crosshair; touch-action: none; outline: none; image-rendering: pixelated; }
+.map-swatch { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 11px; font-weight: 800; color: #120d1b; flex: none; border: 1px solid rgba(255, 255, 255, 0.15); }
+.map-empty { max-width: 720px; }
+.num { width: 76px; }
