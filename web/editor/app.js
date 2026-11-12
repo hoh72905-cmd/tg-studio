@@ -7,6 +7,7 @@ import { guidePanel, sectionsForTab } from './guide.js';
 import { spritePanel } from './sprite.js';
 import { campaignPanel } from './campaign.js';
 import { wizardPanel } from './wizard.js';
+import { libraryPanel } from './library.js';
 import { homePanel } from './home.js';
 import { createRoomEditor } from './rooms.js';
 import { download, store } from './store.js';
@@ -17,6 +18,7 @@ const TABS = [
   ['wizard', '✨ Trợ lý tạo game'],
   ['project', '🎮 Game & nhân vật'],
   ['sprite', '🎨 Xưởng nhân vật'],
+  ['library', '📚 Thư viện'],
   ['rooms', '🧱 Bản đồ'],
   ['biomes', '🌋 Vùng đất'],
   ['campaign', '🗺 Chiến dịch'],
@@ -113,6 +115,7 @@ function render(id) {
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
   else if (id === 'sprite') spritePanel(el, p, changed);
+  else if (id === 'library') libraryPanel(el, p, changed, { go: show });
   else if (id === 'wizard') wizardPanel(el, { onCreate: (project) => {
     store.adopt(project);
     renderProjects();
@@ -355,7 +358,7 @@ store.on((reason) => {
 });
 
 // ---------------------------------------------------------------- chế độ đơn giản / nâng cao
-const SIMPLE_TABS = new Set(['home', 'wizard', 'project', 'sprite', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
+const SIMPLE_TABS = new Set(['home', 'wizard', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
 let mode = localStorage.getItem('tg-web.mode') || 'simple';
 const modeButton = $('#btn-mode');
 function applyMode() {

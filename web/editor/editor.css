@@ -282,3 +282,22 @@ kbd { background: #0d0914; border: 1px solid var(--border); border-bottom-width:
 .project { gap: 6px; }
 @media (max-width: 1500px) { .brand small { display: none; } }
 @media (max-width: 1360px) { .project select { min-width: 160px; max-width: 200px; } }
+
+/* ===== thư viện ===== */
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.lib-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; transition: transform 0.15s, border-color 0.15s; }
+.lib-card:hover { transform: translateY(-2px); border-color: rgba(255, 179, 107, 0.5); }
+.lib-stage { display: grid; place-items: center; height: 100px; border-radius: 10px; background: radial-gradient(circle at 50% 80%, rgba(255, 179, 107, 0.12), transparent 60%), repeating-conic-gradient(#1b1428 0 25%, #140f1f 0 50%) 0 0 / 16px 16px; }
+.lib-stage .asset-anim { background: transparent; border: 0; }
+.lib-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.lib-tags span { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--muted); }
+.lib-used { color: var(--ok); font-size: 11.5px; }
+.lib-use { font-size: 12.5px; padding: 5px 7px; }
+.lib-part { image-rendering: pixelated; }
+.lib-parts { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; margin: 10px 0 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; max-height: 320px; overflow-y: auto; }
+.lib-parts .lib-part { background: var(--panel2); border-radius: 6px; padding: 2px; }
+.showcase { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 10px 0 18px; }
+.showcase-item { appearance: none; aspect-ratio: 1; display: grid; place-items: center; background: repeating-conic-gradient(#1b1428 0 25%, #140f1f 0 50%) 0 0 / 16px 16px; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; transition: transform 0.12s, border-color 0.12s; }
+.showcase-item:hover { transform: scale(1.06); border-color: var(--accent); }
+.theme-grid.wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-bottom: 8px; }
+.theme-card.static { cursor: default; }

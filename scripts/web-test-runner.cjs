@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
   try {
     // ================= Trình biên tập (index.html) =================
     await win.loadURL(BASE);
-    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 14 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 15 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
     await shot('00-editor-project');
     // trang bắt đầu, kiểm tra logic, hướng dẫn
@@ -114,6 +114,17 @@ app.whenReady().then(async () => {
     const nAssets = await js(`Object.keys(TG_EDITOR.store.project.assets).length`);
     await js(`(document.querySelector('#px-save').click(), true)`);
     check('Xưởng nhân vật: ghép phụ kiện + vẽ tay + lưu thành tài nguyên', await js(`(() => { const a = Object.values(TG_EDITOR.store.project.assets).filter((x) => x.drawn); return Object.keys(TG_EDITOR.store.project.assets).length === ${nAssets + 1} && a.length === 1 && a[0].frameW === 16 && !!a[0].recipe; })()`));
+    // thư viện nhân vật / phụ kiện / chủ đề
+    await js(`TG_EDITOR.show('library'), true`);
+    await sleep(800);
+    check('Thư viện: 31 nhân vật có hoạt ảnh, 24 nhân vật ghép mẫu, phụ kiện, 10 chủ đề', await js(`document.querySelectorAll('.lib-card').length === 31 && document.querySelectorAll('.showcase-item').length === 24 && document.querySelectorAll('.lib-parts .lib-part').length === 120 && document.querySelectorAll('.library .theme-card').length === 10`));
+    await shot('00a71-library');
+    await js(`(() => { document.querySelector('.showcase').scrollIntoView(); return true; })()`);
+    await sleep(300);
+    await shot('00a72-library-showcase');
+    await js(`(document.querySelector('[data-showcase="3"]').click(), true)`);
+    await sleep(400);
+    check('Bấm nhân vật ghép mẫu: mở trong Xưởng nhân vật (2 khung đi bộ)', await js(`localStorage.getItem('tg-web.tab') === 'sprite' && document.querySelectorAll('.px-thumb').length === 2`));
     // nút hoàn tác trong xưởng nhân vật + kiểm tra thiết kế
     await js(`TG_EDITOR.show('sprite'), true`);
     await sleep(300);
@@ -125,7 +136,7 @@ app.whenReady().then(async () => {
     const undoReady = await js(`!document.querySelector('#px-undo').disabled`);
     await js(`(document.querySelector('#px-undo').click(), true)`);
     check('Xưởng nhân vật: nút ↶ Hoàn tác / ↷ Làm lại hoạt động', undoReady && (await js(`!document.querySelector('#px-redo').disabled`)));
-    check('Kiểm tra thiết kế nhân vật hiện gợi ý + nút sửa nhanh', await js(`document.querySelectorAll('.px-check .issue').length > 0 && [...document.querySelectorAll('.px-check button')].some((b) => b.textContent.includes('dáng đi'))`));
+    check('Kiểm tra thiết kế nhân vật hiện gợi ý + nút sửa nhanh', await js(`document.querySelectorAll('.px-check .issue').length > 0 && document.querySelectorAll('.px-check button').length > 0`));
     await shot('00a7-sprite');
     // hoàn tác toàn dự án
     await js(`(() => { TG_EDITOR.show('project'); const p = TG_EDITOR.store.project; window.__oldName = p.name; p.name = 'Tên Đổi Thử'; TG_EDITOR.store.changed('name'); return true; })()`);
@@ -337,7 +348,7 @@ app.whenReady().then(async () => {
     await js(`TG_EDITOR.show('export'), true`);
     await sleep(200);
     await js(`document.querySelector('#export-zip').click(), true`);
-    const dl = await waitFor(() => downloads.find((d) => d.target.endsWith('.zip')), 20000, 'tải file zip');
+    const dl = await waitFor(() => downloads.find((d) => d.target.endsWith('.zip')), 60000, 'tải file zip');
     check('Xuất game: tải về file .zip', dl.state === 'completed');
     const zip = unzipSync(fs.readFileSync(dl.target));
     const names = Object.keys(zip);

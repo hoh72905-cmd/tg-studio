@@ -80,9 +80,20 @@ function composeRecipe(recipe, w, hgt) {
   return ctx.getImageData(0, 0, w, hgt);
 }
 
-export function randomRecipe() {
-  const pick = (k, chance = 1) => (Math.random() < chance ? PARTS[k].items[Math.floor(Math.random() * PARTS[k].items.length)] : null);
+export function randomRecipe(rng = Math.random) {
+  const pick = (k, chance = 1) => (rng() < chance ? PARTS[k].items[Math.floor(rng() * PARTS[k].items.length)] : null);
   return { body: pick('body'), legs: pick('legs'), feet: pick('feet'), torso: pick('torso'), beard: pick('beard', 0.25), hair: pick('hair', 0.85), hat: pick('hat', 0.4), shield: pick('shield', 0.35), weapon: pick('weapon', 0.7) };
+}
+
+/** Mở một nhân vật ghép sẵn (từ tab Thư viện) trong Xưởng nhân vật: 2 khung đi bộ, chưa lưu. */
+export function openRecipeInStudio(recipe, name = 'Nhân vật ghép') {
+  doc = newDoc(16, 16, name);
+  doc.recipe = structuredClone(recipe);
+  const base = composeRecipe(doc.recipe, 16, 16);
+  const up = new ImageData(16, 16);
+  for (let y = 1; y < 16; y++) up.data.set(base.data.subarray(y * 64, (y + 1) * 64), (y - 1) * 64);
+  doc.frames = [base, up];
+  doc.dirty = true;
 }
 
 export function spritePanel(host, project, changed, { onAssign } = {}) {

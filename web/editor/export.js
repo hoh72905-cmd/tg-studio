@@ -27,12 +27,18 @@ export const slugify = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
 export async function buildGameZip(project, onProgress) {
   const files = {};
   let done = 0;
-  for (const path of GAME_FILES) {
-    const response = await fetch(path, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Không đọc được ${path}`);
-    files[path] = new Uint8Array(await response.arrayBuffer());
-    onProgress?.(++done / (GAME_FILES.length + 2));
-  }
+  // tải song song (8 file một lúc) cho nhanh, nhất là khi website chạy trên mạng
+  const queue = [...GAME_FILES];
+  const worker = async () => {
+    while (queue.length) {
+      const path = queue.shift();
+      const response = await fetch(path, { cache: 'no-cache' });
+      if (!response.ok) throw new Error(`Không đọc được ${path}`);
+      files[path] = new Uint8Array(await response.arrayBuffer());
+      onProgress?.(++done / (GAME_FILES.length + 2));
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
   const page = await (await fetch('play.html', { cache: 'no-store' })).text();
   files['index.html'] = strToU8(page.replace('<title>Game</title>', `<title>${escapeHtml(project.name)}</title>`));
   files['game.json'] = strToU8(JSON.stringify(project, null, 2));
