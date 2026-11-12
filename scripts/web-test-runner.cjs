@@ -249,6 +249,16 @@ app.whenReady().then(async () => {
     await js(`(document.querySelector('[data-ai-template="monster"]').click(), true)`);
     await sleep(150);
     check('AI vẽ giúp: bấm mẫu câu điền sẵn yêu cầu có chỗ [ngoặc] để thay', await js(`(() => { const t = document.querySelector('#px-ai-prompt'); return t.value.includes('[loài vật]') && document.querySelector('#px-ai-kind').value === 'monster' && t.selectionEnd > t.selectionStart; })()`));
+    await js(`(document.querySelector('[data-ai-template="frame"]').click(), true)`);
+    await sleep(150);
+    check('AI vẽ giúp: mẫu "Khung hoạt ảnh tiếp theo" chọn kết quả là khung mới', await js(`document.querySelector('#px-ai-where').value === 'frame' && document.querySelector('#px-ai-prompt').value.startsWith('Khung tiếp theo')`));
+    await js(`TG_EDITOR.show('ai'), true`);
+    await sleep(300);
+    await js(`(document.querySelector('[data-ai-tpl="game"]').click(), true)`);
+    await sleep(150);
+    check('Trợ lý AI: mọi ô có mẫu câu [ngoặc vuông] để thay, chọn sẵn chỗ đầu tiên', await js(`(() => { const t = document.querySelector('#ai-game-prompt'); return t.value.includes('[nhân vật chính]') && t.value.slice(t.selectionStart, t.selectionEnd) === '[nhân vật chính]' && document.querySelectorAll('[data-ai-tpl]').length >= 6; })()`));
+    await js(`TG_EDITOR.show('sprite'), true`);
+    await sleep(200);
     // hoàn tác toàn dự án
     await js(`(() => { TG_EDITOR.show('project'); const p = TG_EDITOR.store.project; window.__oldName = p.name; p.name = 'Tên Đổi Thử'; TG_EDITOR.store.changed('name'); return true; })()`);
     await sleep(900);
@@ -353,6 +363,13 @@ app.whenReady().then(async () => {
       const pxErr = await js(`document.querySelector('.px-ai .warn')?.textContent ?? ''`);
       check('AI vẽ pixel trong Xưởng nhân vật (hình mới, sửa tay được)', !pxErr && (await js(`document.querySelectorAll('.px-thumb').length === 1`)), pxErr);
       await shot('00a7c-ai-pixel');
+      await js(`(() => { const t = document.querySelector('#px-ai-prompt'); document.querySelector('[data-ai-template="frame"]').click(); return true; })()`);
+      await sleep(200);
+      await js(`(() => { const t = document.querySelector('#px-ai-prompt'); t.value = 'Khung tiếp theo: slime nảy lên, thân dẹt lại'; t.dispatchEvent(new Event('input')); document.querySelector('#px-ai-run').click(); return true; })()`);
+      await waitFor(() => js(`document.querySelectorAll('.px-thumb').length === 2 || !!document.querySelector('.px-ai .warn')`), 90000, 'AI vẽ khung tiếp theo');
+      const frErr = await js(`document.querySelector('.px-ai .warn')?.textContent ?? ''`);
+      check('AI vẽ khung hoạt ảnh tiếp theo dựa trên khung đang mở', !frErr && (await js(`document.querySelectorAll('.px-thumb').length === 2`)), frErr);
+      await shot('00a7d-ai-frame');
       await shot('00b61-ai-limits');
       check('AI tạo nhân vật (ghép phụ kiện) và thêm làm kẻ địch', !charErr && (await js(`Object.keys(TG_EDITOR.store.project.enemies).length`)) === nEn + 1, charErr);
       await js(`(() => { const t = document.querySelector('#ai-game-prompt'); t.value = 'mèo ninja giải cứu thành phố khỏi robot'; t.dispatchEvent(new Event('input')); document.querySelector('[data-ai-run="game"]').click(); return true; })()`);

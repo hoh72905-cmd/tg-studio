@@ -4,7 +4,7 @@ import { PARTS, PARTS_IMAGE, PART_ORDER } from '../runtime/parts.js';
 import { animCanvas, assetInfo } from './assets.js';
 import { aiPixel } from './ai-gen.js';
 import { aiReady } from './ai.js';
-import { bound, card, field, h, row } from './ui.js';
+import { bound, card, field, h, row, slotsOk } from './ui.js';
 
 // Bảng màu Endesga 32 (dùng tự do) + trong suốt
 const PALETTE = ['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622', '#feae34', '#fee761', '#63c74d', '#3e8948', '#265c42', '#193c3e', '#124e89', '#0099db', '#2ce8f5', '#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569'];
@@ -87,6 +87,7 @@ const AI_TEMPLATES = [
   ['🎩 Phụ kiện', 'part', '[Mũ / kiếm / khiên / áo giáp] bằng [chất liệu] màu [màu], có [hoa văn]'],
   ['🌳 Đồ vật', 'object', '[Cây / đuốc / rương / cột đá] cho bối cảnh [rừng / hầm ngục / thành phố], màu [màu]'],
   ['✨ Sửa hình đang vẽ', 'edit', 'Thêm [mũ / áo choàng / vũ khí] màu [màu] cho nhân vật, giữ nguyên phần còn lại'],
+  ['🚶 Khung hoạt ảnh tiếp theo', 'frame', 'Khung tiếp theo: nhân vật [bước chân trái lên / giơ kiếm chém / nhảy lên], giữ nguyên màu và kích thước'],
 ];
 const aiState = { prompt: '', kind: 'character', size: 16, where: 'new', busy: false, msg: '' };
 
@@ -721,7 +722,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     });
     const useTemplate = (kind, text) => {
       aiState.prompt = text;
-      if (kind === 'edit') aiState.where = 'edit';
+      if (kind === 'edit' || kind === 'frame') aiState.where = kind;
       else {
         aiState.kind = kind;
         if (aiState.where === 'edit') aiState.where = 'new';
@@ -743,9 +744,9 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
       h('div', { class: 'chips' }, ...AI_TEMPLATES.map(([label, kind, text]) => h('button', { type: 'button', class: 'chip', 'data-ai-template': kind, title: text, onclick: () => useTemplate(kind, text) }, label))),
       ta,
       h('small', { class: 'muted' }, 'Thay chữ trong [ngoặc vuông] bằng ý của bạn (phím Tab để nhảy tới chỗ tiếp theo).'),
-      aiState.where === 'edit' ? null : field('Vẽ gì', sel('kind', { character: 'Nhân vật', monster: 'Quái vật', part: 'Phụ kiện (16×16)', object: 'Đồ vật / trang trí' }, 'px-ai-kind')),
-      aiState.where === 'edit' || aiState.kind === 'part' ? null : field('Cỡ', sel('size', { 16: '16×16', 24: '24×24', 32: '32×32' }, 'px-ai-size')),
-      field('Kết quả', sel('where', { new: 'Hình mới', frame: 'Thêm thành khung mới', edit: 'Sửa hình đang vẽ theo yêu cầu' }, 'px-ai-where')),
+      aiState.where !== 'new' ? null : field('Vẽ gì', sel('kind', { character: 'Nhân vật', monster: 'Quái vật', part: 'Phụ kiện (16×16)', object: 'Đồ vật / trang trí' }, 'px-ai-kind')),
+      aiState.where !== 'new' || aiState.kind === 'part' ? null : field('Cỡ', sel('size', { 16: '16×16', 24: '24×24', 32: '32×32' }, 'px-ai-size')),
+      field('Kết quả', sel('where', { new: 'Hình mới', frame: 'Thêm khung hoạt ảnh tiếp theo (dựa trên khung đang mở)', edit: 'Sửa hình đang vẽ theo yêu cầu' }, 'px-ai-where')),
       h('button', { type: 'button', class: 'btn primary small', id: 'px-ai-run', disabled: aiState.busy, onclick: runAI }, aiState.busy ? '⏳ AI đang vẽ…' : '✨ AI vẽ'),
       aiState.msg ? h('small', { class: aiState.msg.startsWith('✓') ? 'ok-line' : 'warn' }, aiState.msg) : h('small', { class: 'muted' }, 'Vẽ xong là hình bình thường: vẽ đè, tẩy, thêm khung, đổi màu thoải mái.'),
     );
@@ -754,7 +755,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     const text = aiState.prompt.trim();
     if (!aiReady()) return alert('Chưa kết nối AI - mở tab 🤖 Trợ lý AI để kiểm tra.');
     if (!text) return document.querySelector('#px-ai-prompt')?.focus();
-    if (/\[[^\]]*\]/.test(text) && !confirm('Còn chỗ [trong ngoặc vuông] chưa thay. Vẫn vẽ?')) return;
+    if (!slotsOk(text)) return;
     const where = aiState.where;
     if (where === 'edit' && (doc.w > 32 || doc.h > 32)) return alert('AI chỉ sửa được hình tối đa 32×32. Đổi cỡ hình nhỏ lại trước.');
     if (where === 'new' && aiState.kind !== 'part' && doc.dirty && !doc.partSlot && !confirm('Hình đang vẽ chưa lưu. AI vẽ hình mới sẽ thay hình này - tiếp tục?')) return;
@@ -763,7 +764,11 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     render();
     try {
       const kind = aiState.kind;
-      const r = await aiPixel(text, { size: kind === 'part' ? 16 : aiState.size, kind, base: where === 'edit' ? doc.frames[doc.frame] : null });
+      // khung mới: AI vẽ tiếp dựa trên khung đang mở (giữ nhân vật, đổi dáng) - hình trống thì vẽ mới
+      const cur = doc.frames[doc.frame];
+      const hasArt = cur.data.some((v, i) => i % 4 === 3 && v > 0);
+      const useBase = where === 'edit' || (where === 'frame' && hasArt && doc.w <= 32 && doc.h <= 32);
+      const r = await aiPixel(where === 'frame' && useBase ? `Vẽ khung hoạt ảnh TIẾP THEO của chính nhân vật này (cùng màu, cùng cỡ, chỉ đổi dáng): ${text}` : text, { size: kind === 'part' ? 16 : aiState.size, kind, base: useBase ? cur : null });
       if (where === 'edit') {
         snapshot();
         doc.frames[doc.frame] = r.image;

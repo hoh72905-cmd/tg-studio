@@ -46,3 +46,26 @@ export function bound(obj, key, onChange, { type = 'text', min, max, step, optio
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', {}, label), control, hint && h('small', { class: 'muted' }, hint));
 export const row = (...children) => h('div', { class: 'row' }, ...children);
 export const card = (title, ...children) => h('section', { class: 'card' }, title && h('h3', {}, title), ...children);
+
+// ---------------------------------------------------------------- mẫu câu có chỗ [ ... ] để thay (dùng cho các ô AI)
+/** Phím Tab trong ô nhập: chọn chỗ [ ... ] tiếp theo để gõ đè (Shift+Tab: từ đầu). */
+export function slotKeys(el) {
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const i = el.value.indexOf('[', e.shiftKey ? 0 : el.selectionEnd);
+    const j = i >= 0 ? el.value.indexOf(']', i) : -1;
+    if (i < 0 || j < 0) return;
+    e.preventDefault();
+    el.setSelectionRange(i, j + 1);
+  });
+  return el;
+}
+/** Chọn chỗ [ ... ] đầu tiên để người dùng gõ đè ngay. */
+export function selectFirstSlot(el) {
+  if (!el) return;
+  el.focus();
+  const i = el.value.indexOf('[');
+  if (i >= 0) el.setSelectionRange(i, el.value.indexOf(']', i) + 1);
+}
+/** Còn chỗ [ ... ] chưa thay? Hỏi trước khi gửi cho AI. */
+export const slotsOk = (text) => !/\[[^\]]*\]/.test(text) || confirm('Còn chỗ [trong ngoặc vuông] chưa thay bằng ý của bạn. Vẫn gửi cho AI?');

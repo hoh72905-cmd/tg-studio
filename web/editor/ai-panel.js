@@ -7,11 +7,20 @@ import { aiBiome, aiCharacter, aiChat, aiGame, aiReview, aiRules, aiStory, enemy
 import { themePreview } from './forms.js';
 import { SECTIONS } from './guide.js';
 import { composeRecipe, openFramesInStudio } from './sprite.js';
-import { h } from './ui.js';
+import { h, slotKeys, selectFirstSlot, slotsOk } from './ui.js';
 
 const results = {}; // giữ kết quả gần nhất của từng thẻ khi chuyển tab
 const busy = {};
 const prompts = {};
+/** Mẫu câu cho từng tính năng AI: thay chữ trong [ngoặc vuông] bằng ý của mình. */
+const TEMPLATES = {
+  game: ['Một [nhân vật chính] phải [mục tiêu] ở [bối cảnh], kẻ thù là [phản diện]', 'Game [đi cảnh / hầm ngục] về [chủ đề], cảm giác [vui nhộn / u tối / căng thẳng], trùm cuối là [trùm]'],
+  char: ['Nhân vật [nghề nghiệp] mặc [trang phục] màu [màu], tóc [kiểu tóc], cầm [vũ khí]', 'Vẽ pixel: quái vật [loài vật] màu [màu], có [đặc điểm nổi bật]'],
+  biome: ['[Nơi chốn] vào lúc [thời điểm trong ngày], có [loại quái vật], không khí [cảm giác]'],
+  rules: ['Người chơi phải [mục tiêu] trong khi [thử thách], mỗi khi [sự kiện] thì [phần thưởng / hình phạt]'],
+  story: ['Cốt truyện [vui / buồn / bí ẩn], nhân vật chính [tính cách], phản diện muốn [âm mưu], kết thúc [có hậu / bất ngờ]'],
+  chat: ['Làm sao để [việc muốn làm] trong TG Studio?'],
+};
 /** Điền sẵn mô tả cho một tính năng AI (ví dụ từ trang chủ). */
 export const prefillAI = (id, text) => (prompts[id] = text);
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -132,11 +141,12 @@ export function aiPanel(host, { store, changed, show, adopt }) {
   const ready = aiReady();
 
   /** Một thẻ tính năng AI. run(prompt) -> kết quả; view(result) -> nút xem trước / áp dụng. */
-  const feature = (id, icon, title, desc, { placeholder, examples = [], run, view, needPrompt = true, button = '✨ Tạo bằng AI' }) => {
+  const feature = (id, icon, title, desc, { placeholder, examples = [], templates = TEMPLATES[id] ?? [], run, view, needPrompt = true, button = '✨ Tạo bằng AI' }) => {
     const ta = needPrompt ? h('textarea', { rows: 2, placeholder, id: `ai-${id}-prompt` }) : null;
     if (ta) {
       ta.value = prompts[id] ?? '';
       ta.addEventListener('input', () => (prompts[id] = ta.value));
+      slotKeys(ta);
     }
     const out = h('div', { class: 'ai-result', id: `ai-${id}-result` });
     const r = results[id];
@@ -148,6 +158,10 @@ export function aiPanel(host, { store, changed, show, adopt }) {
       busy[id] = true;
       redraw();
       try {
+        if (needPrompt && !slotsOk(ta.value)) {
+          busy[id] = false;
+          return redraw();
+        }
         results[id] = await run(needPrompt ? ta.value.trim() : '');
       } catch (err) {
         results[id] = { error: err.message };
@@ -158,7 +172,12 @@ export function aiPanel(host, { store, changed, show, adopt }) {
     return h('section', { class: `card ai-card${busy[id] ? ' busy' : ''}`, 'data-ai': id },
       h('div', { class: 'ai-card-head' }, h('span', { class: 'ai-icon' }, icon), h('div', {}, h('h3', {}, title), h('p', { class: 'muted small' }, desc))),
       ta,
-      examples.length ? h('div', { class: 'chips' }, ...examples.map((ex) => h('button', { type: 'button', class: 'chip', onclick: () => ((prompts[id] = ex), redraw()) }, ex))) : null,
+      ta && templates.length ? h('div', { class: 'chips' }, h('span', { class: 'muted small' }, '📝 Mẫu câu:'), ...templates.map((t) => h('button', { type: 'button', class: 'chip tpl', 'data-ai-tpl': id, title: 'Điền mẫu câu rồi thay chữ trong [ngoặc vuông] (phím Tab nhảy tới chỗ tiếp theo)', onclick: () => {
+        prompts[id] = t;
+        redraw();
+        selectFirstSlot(document.querySelector(`#ai-${id}-prompt`));
+      } }, t.replace(/\[([^\]]*)\]/g, '[…]')))) : null,
+      examples.length ? h('div', { class: 'chips' }, h('span', { class: 'muted small' }, 'Ví dụ:'), ...examples.map((ex) => h('button', { type: 'button', class: 'chip', onclick: () => ((prompts[id] = ex), redraw()) }, ex))) : null,
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn primary', disabled: busy[id], 'data-ai-run': id, onclick: go }, busy[id] ? '⏳ AI đang nghĩ…' : button),
         r && !r.error ? h('button', { type: 'button', class: 'btn small', onclick: () => (delete results[id], redraw()) }, 'Xoá kết quả') : null,

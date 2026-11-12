@@ -8,7 +8,7 @@ import { assetFromFrames, walkFrames } from './ai-panel.js';
 import { animCanvas, assetInfo, importFiles, LIBRARY_DND } from './assets.js';
 import { themePreview } from './forms.js';
 import { composeRecipe, openAssetInStudio } from './sprite.js';
-import { bound, card, field, h, row } from './ui.js';
+import { bound, card, field, h, row, slotKeys, slotsOk } from './ui.js';
 
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const ICON = { sword: '🗡', spear: '🔱', daggers: '⚔', hammer: '🔨', bow: '🏹', knives: '🔪', bomb: '💣' };
@@ -152,7 +152,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
   }
 
   // ---------------------------------------------------------------- AI tạo nhân vật chính
-  const aiInput = h('input', { type: 'text', placeholder: 'Ví dụ: nữ hiệp sĩ tóc đỏ, giáp bạc, cầm kiếm', class: 'grow', id: 'hero-ai-desc' });
+  const aiInput = slotKeys(h('input', { type: 'text', placeholder: 'Ví dụ: nữ hiệp sĩ tóc đỏ, giáp bạc, cầm kiếm', class: 'grow', id: 'hero-ai-desc' }));
   const aiBox = h('div', { class: 'studio-ai' },
     h('strong', {}, '🤖 AI tạo nhân vật chính'),
     h('div', { class: 'chips' }, ...['Hiệp sĩ [màu] giáp [chất liệu], cầm [vũ khí]', 'Pháp sư [màu áo] râu dài, cầm gậy [phép]', 'Vẽ pixel: ninja [màu] đeo mặt nạ [con vật]'].map((t) => h('button', { type: 'button', class: 'chip', title: 'Dùng mẫu câu này rồi thay chữ trong [ngoặc]', onclick: () => {
@@ -164,6 +164,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
     h('div', { class: 'row tight-row' }, aiInput, h('button', { type: 'button', class: 'btn primary small', disabled: aiBusy, onclick: async () => {
       if (!aiReady()) return go?.('ai');
       if (!aiInput.value.trim()) return aiInput.focus();
+      if (!slotsOk(aiInput.value)) return;
       aiBusy = true;
       aiMsg = '';
       redraw();

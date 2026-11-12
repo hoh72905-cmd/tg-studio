@@ -12,7 +12,7 @@ import { aiReady } from './ai.js';
 import { aiMap } from './ai-gen.js';
 import { LIBRARY_DND, animCanvas, assetInfo, imageAssets, imageOptions } from './assets.js';
 import { MAP_PRESETS, proceduralMap } from './mapgen.js';
-import { bound, field, h, row } from './ui.js';
+import { bound, field, h, row, selectFirstSlot, slotKeys, slotsOk } from './ui.js';
 
 /** Cọ cơ bản theo thể loại: [ký hiệu, tên, màu, phím tắt]. */
 const BASE = {
@@ -852,6 +852,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const aiInput = h('textarea', { rows: 2, placeholder: td ? 'Ví dụ: hầm ngục có câu đố công tắc, cửa xuống tầng bị khoá, vài vũng dung nham' : 'Ví dụ: leo tháp cao có thang và bục di chuyển, cổng cuối cần chìa khoá', id: 'map-ai-prompt' });
   aiInput.value = state.aiPrompt;
   aiInput.addEventListener('input', () => (state.aiPrompt = aiInput.value));
+  slotKeys(aiInput);
   const props$ = h('aside', { class: 'side right map-props' },
     grid ? inspector : null,
     h('h3', {}, 'Vùng đất này'),
@@ -869,11 +870,18 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     h('div', { class: 'studio-ai' },
       h('strong', {}, '🤖 Mô tả bản đồ cho AI'),
       aiInput,
+      h('div', { class: 'chips' }, h('span', { class: 'muted small' }, '📝 Mẫu câu:'), ...[td ? 'Hầm ngục [mê cung / nhiều phòng / hang động] có [công tắc, chìa khoá, dung nham, nước...], quái [ít / nhiều], cửa xuống tầng [bị khoá / mở sẵn]' : 'Bản đồ [leo tháp / hang động / đồng bằng] có [thang, bục di chuyển, công tắc, cổng khoá...], quái [ít / nhiều], kết thúc bằng [trùm / cổng khoá]']
+        .map((t) => h('button', { type: 'button', class: 'chip tpl', 'data-map-tpl': '1', onclick: () => {
+          state.aiPrompt = t;
+          redraw();
+          selectFirstSlot(document.querySelector('#map-ai-prompt'));
+        } }, t.replace(/\[([^\]]*)\]/g, '[…]')))),
       h('div', { class: 'chips' }, ...(td ? ['Hầm cơ quan có công tắc và chìa khoá', 'Hang dung nham nhiều cổng dịch chuyển', 'Mê cung ngập nước'] : ['Tháp cao có thang và gạch vỡ', 'Hồ nước có bục trôi và biển báo', 'Lâu đài cơ quan cổng khoá'])
         .map((ex) => h('button', { type: 'button', class: 'chip', onclick: () => ((state.aiPrompt = ex), redraw()) }, ex))),
       h('button', { type: 'button', class: 'btn primary small', id: 'map-ai-run', disabled: state.aiBusy, onclick: async () => {
         if (!aiReady()) return go?.('ai');
         if (!aiInput.value.trim()) return aiInput.focus();
+        if (!slotsOk(aiInput.value)) return;
         state.aiBusy = true;
         state.aiMsg = '';
         redraw();
