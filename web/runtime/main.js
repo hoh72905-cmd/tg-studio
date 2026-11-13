@@ -52,6 +52,9 @@ async function loadProject() {
 }
 
 const data = await loadProject();
+// game mở từ link người khác gửi có mã tự viết: hỏi trước khi chạy (mã chạy cùng trang với dự án của người xem)
+if (!embedded && location.hash.startsWith('#p=') && Object.keys(data?.code?.files ?? {}).length
+  && !confirm('Game này có mã tự viết (Xưởng mã). Chỉ chạy mã nếu bạn tin người gửi link.\n\nOK = chạy cả mã · Huỷ = chơi không chạy mã')) data.code = { ...data.code, files: {} };
 const project = setProject(data);
 document.title = project.name;
 loadSave();

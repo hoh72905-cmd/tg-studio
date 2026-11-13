@@ -1,5 +1,6 @@
 // Trình biên tập TG Studio Web: trang bắt đầu, các tab chỉnh sửa, tài nguyên, kiểm tra, chơi thử, xuất game, hướng dẫn.
 import { assetsPanel } from './assets.js';
+import { clearCodeRuntime, codeIssues, codeMessage, codePanel } from './code.js';
 import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
@@ -39,6 +40,7 @@ const TABS = [
   ['weapons', '⚔ Vũ khí & kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
   ['assets', '🖼 Tài nguyên'],
+  ['code', '💻 Xưởng mã (lập trình)'],
   ['rules', '🧪 Thể loại & luật chơi'],
   ['play', '▶ Chơi thử'],
   ['export', '⬇ Xuất game'],
@@ -92,6 +94,7 @@ const GROUPS = [
   ['④ Kẻ địch', ['enemies']],
   ['⑤ Nội dung', ['campaign', 'weapons', 'upgrades']],
   ['⑥ Hoàn thiện', ['play', 'export', 'guide']],
+  ['⑦ Lập trình', ['code']],
   ['Nâng cao', ['assets']],
 ];
 /** Các bước làm game (thanh bước dưới thanh "Đang làm game"). */
@@ -230,6 +233,11 @@ function render(id) {
   else if (id === 'weapons') weaponsPanel(el, p, changed);
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
+  else if (id === 'code') {
+    const open = codeOpen;
+    codeOpen = null;
+    codePanel(el, p, changed, { go: show, open, onPlay: () => ((playOverride = null), (playNote = null), show('play')) });
+  }
   else if (id === 'sprite') spritePanel(el, p, changed);
   else if (id === 'rules') rulesPanel(el, p, changed, { header: (redraw) => genreHeader(p, { replace: (q) => store.replace(q), changed, onTest: testGenre, redraw, go: show }) });
   else if (id === 'projects') projectsPanel(el, { store, actions: homeActions, onChange: renderProjects });
@@ -316,7 +324,7 @@ function removeProject(id) {
 // ---------------------------------------------------------------- kiểm tra logic
 const LEVEL = { error: '❌', warn: '⚠', tip: '💡' };
 let checkTimer = null;
-const issues = () => checkProject(store.project);
+const issues = () => [...checkProject(store.project), ...codeIssues(store.project)];
 function updateCheckBadge() {
   const s = summary(issues());
   checkButton.classList.toggle('bad', s.errors > 0);
@@ -391,6 +399,7 @@ function renderPlay(el) {
   const errorNote = s.errors ? h('div', { class: 'banner bad' }, `Game có ${s.errors} lỗi có thể làm hỏng lượt chơi. `, h('button', { class: 'btn small', type: 'button', onclick: openCheck }, 'Xem lỗi')) : null;
   const stageQuery = playStage ? `&stage=${encodeURIComponent(playStage)}` : '';
   playStage = null;
+  clearCodeRuntime(); // lỗi mã của lần chơi trước
   frame = h('iframe', { class: 'play-frame', src: `play.html?embed=1${stageQuery}&t=${Date.now()}`, title: 'Chơi thử', allow: 'fullscreen; gamepad; autoplay' });
   frame.addEventListener('load', () => frame.contentWindow?.focus());
   el.replaceChildren(
@@ -398,7 +407,7 @@ function renderPlay(el) {
       h('strong', {}, store.project.name),
       h('span', { class: 'muted' }, store.project.genre === 'topdown'
         ? 'Bấm vào khung game: WASD đi, chuột ngắm, J/chuột trái chém, K/chuột phải bắn, Space lướt, Q bình máu, E tương tác, Esc tạm dừng.'
-        : 'Bấm vào khung game rồi dùng bàn phím: A/D đi, Space nhảy, J chém, K kỹ năng, L lăn, Q bình máu, E tương tác, Esc tạm dừng.'),
+        : 'Bấm vào khung game rồi dùng bàn phím: A/D đi, Space nhảy, giữ S (↓) nhảy xuống bục, J chém, K kỹ năng, L lăn, Q bình máu, E lấy đồ / tương tác, Esc tạm dừng.'),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn', type: 'button', onclick: () => renderPlay(el) }, '↻ Chơi lại'),
       h('button', { class: 'btn', type: 'button', onclick: () => frame.requestFullscreen?.() }, '⛶ Toàn màn hình'),
@@ -418,6 +427,22 @@ for (const type of ['keydown', 'keyup']) {
     if (type === 'keydown') frame.focus();
   });
 }
+// mở Xưởng mã tại một file (nút "</> Mã" ở các tab khác)
+let codeOpen = null;
+window.addEventListener('tg-open-code', (e) => {
+  codeOpen = e.detail;
+  show('code');
+});
+// lỗi mã / tg.log gửi về từ khung chơi thử
+window.addEventListener('message', (e) => {
+  if (e.data?.type !== 'tg-code' || (e.source !== frame?.contentWindow && e.source !== dockFrame?.contentWindow)) return;
+  codeMessage(e.data);
+  if (e.data.kind === 'error' && tab === 'play' && !paneEls.play.querySelector('.code-error-banner')) {
+    paneEls.play.querySelector('.play-bar')?.after(h('div', { class: 'banner bad code-error-banner' },
+      `⚠ Mã ${e.data.path}${e.data.line ? ` dòng ${e.data.line}` : ''} bị lỗi khi chạy: ${e.data.message} `,
+      h('button', { class: 'btn small', type: 'button', onclick: () => ((codeOpen = e.data.path), show('code')) }, 'Mở Xưởng mã')));
+  }
+});
 window.addEventListener('message', (e) => {
   if (e.data?.type !== 'tg-ready') return;
   if (frame && e.source === frame.contentWindow) frame.contentWindow.postMessage({ type: 'tg-project', project: playOverride ?? store.project }, '*');
@@ -572,7 +597,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------- chế độ đơn giản / nâng cao
-const SIMPLE_TABS = new Set(['home', 'projects', 'wizard', 'ai', 'rules', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide']);
+const SIMPLE_TABS = new Set(['home', 'projects', 'wizard', 'ai', 'rules', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide', 'code']);
 let mode = localStorage.getItem('tg-web.mode') || 'simple';
 const modeButton = $('#btn-mode');
 function applyMode() {

@@ -2,6 +2,8 @@
 import { DIGIT_ORDER } from './art.js';
 import { save } from './save.js';
 
+const BUILTIN = ['sparks', 'blood', 'dust', 'embers', 'magic'];
+
 export class Fx {
   constructor(scene) {
     this.scene = scene;
@@ -15,7 +17,32 @@ export class Fx {
   }
 
   burst(kind, x, y, count = 8) {
-    this[kind]?.explode(count, x, y);
+    (this.custom?.[kind] ?? (BUILTIN.includes(kind) ? this[kind] : null))?.explode(count, x, y);
+  }
+
+  /**
+   * Hiệu ứng hạt tự tạo (file fx/<tên>.js trong Xưởng mã):
+   * { colors: ['#7ae0ff', '#ffffff'], speed: [20, 90], life: 600, gravity: -40, size: [1.5, 0], glow: true, fade: true, angle: [0, 360] }
+   */
+  define(name, cfg) {
+    this.custom ??= {};
+    this.custom[name]?.destroy();
+    const pair = (v, d) => (Array.isArray(v) ? v : v == null ? d : [v, v]);
+    const [smin, smax] = pair(cfg.speed, [30, 120]);
+    const [a0, a1] = pair(cfg.angle, [0, 360]);
+    const [z0, z1] = pair(cfg.size, [1.2, 0]);
+    const colors = (Array.isArray(cfg.colors) ? cfg.colors : [cfg.colors ?? cfg.color ?? '#ffffff']).map((c) => parseInt(String(c).replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0xffffff);
+    this.custom[name] = this.scene.add.particles(0, 0, 'px', {
+      emitting: false,
+      lifespan: Math.max(50, Number(cfg.life) || 500),
+      speed: { min: Number(smin) || 0, max: Number(smax) || 0 },
+      angle: { min: Number(a0) || 0, max: Number(a1) || 360 },
+      scale: { start: Number(z0) || 1, end: Number(z1) || 0 },
+      alpha: cfg.fade === false ? 1 : { start: 1, end: 0 },
+      gravityY: Number(cfg.gravity) || 0,
+      tint: colors,
+      blendMode: cfg.glow ? 'ADD' : 'NORMAL',
+    }).setDepth(41);
   }
 
   shake(intensity = 0.006, duration = 120) {

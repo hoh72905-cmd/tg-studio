@@ -9,7 +9,8 @@ import { goalText, rules } from './rules.js';
 import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
-import { Player } from './player.js';
+import { CORE, Player } from './player.js';
+import { createScripts, resetCore } from './scripting.js';
 import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
 import { persist, save, unlockedPool, upgradeLevel } from './save.js';
@@ -105,6 +106,9 @@ export class GameScene extends Phaser.Scene {
     this.run.stage = stage;
     if (stage) this.run.biome = biomeIndexOf(stage);
     this.mode = 'playing';
+    // mã tự viết (Xưởng mã): dịch lại mỗi lượt chơi, thông số lõi về mặc định trước
+    resetCore();
+    this.scripts = createScripts(this);
     save.best.runs++;
     persist();
     this.buildLevel(this.run.biome);
@@ -114,6 +118,8 @@ export class GameScene extends Phaser.Scene {
   attract() {
     this.mode = 'menu';
     this.run = this.newRun();
+    this.scripts = null; // màn nền của menu không chạy mã
+    resetCore();
     this.buildLevel(0, { attract: true });
   }
 
@@ -139,7 +145,7 @@ export class GameScene extends Phaser.Scene {
     this.objectiveType = o?.type ?? 'exit';
     this.emitObjective();
     // luật chơi sáng tạo
-    if (!this.topdown) this.physics.world.gravity.y = GRAVITY * (R.gravity || 1);
+    if (!this.topdown) this.physics.world.gravity.y = (CORE.gravity || GRAVITY) * (R.gravity || 1);
     this.ruleState = { counters: {}, clock: 0, lowFired: false, lastHp: this.run.hp, speedUntil: 0, slowUntil: 0, second: 0 };
     this.setDarkness(R.darkness);
     this.fireRule('area');
@@ -237,6 +243,7 @@ export class GameScene extends Phaser.Scene {
   }
   /** Một sự kiện xảy ra: chạy các quy tắc "Khi ... thì ..." khớp (mỗi N lần). */
   fireRule(event) {
+    if (['gold', 'lowhp', 'boss', 'switch', 'key'].includes(event)) this.scripts?.emit(event === 'switch' ? 'lever' : event); // 'switch' là từ khoá JS: hàm mã tên lever
     const st = this.ruleState;
     if (!st) return;
     for (const [i, t] of (rules().triggers ?? []).entries()) {
@@ -299,7 +306,7 @@ export class GameScene extends Phaser.Scene {
   /** Tốc độ chạy của nhân vật theo luật (và hiệu ứng chạy nhanh). */
   heroSpeedMul() {
     const st = this.ruleState;
-    return (rules().heroSpeed || 1) * (st && performance.now() < st.speedUntil ? 1.5 : 1);
+    return (rules().heroSpeed || 1) * (st && performance.now() < st.speedUntil ? 1.5 : 1) * (this.scripts?.speedMul ?? 1);
   }
   /** Gọi thêm kẻ địch ở các chỗ đặt kẻ địch ban đầu, xa nhân vật (đợt quái / quy tắc). */
   spawnExtra(count) {
@@ -401,6 +408,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   finish(victory) {
+    this.scripts?.emit('finish', victory);
     this.mode = victory ? 'victory' : 'dead';
     const run = this.run;
     if (victory) save.best.wins++;
@@ -455,6 +463,7 @@ export class GameScene extends Phaser.Scene {
 
   // ================================================================ dựng màn chơi
   clearLevel() {
+    this.scripts?.clearLevel();
     this.tweens.killAll();
     this.time.removeAllEvents();
     for (const c of this.colliders) c.destroy();
@@ -549,6 +558,7 @@ export class GameScene extends Phaser.Scene {
     this.emit('biome', { index, name: biome.name, total: project().biomes.length });
     this.setupObjective();
     this.updateRoom(true);
+    this.scripts?.levelStart();
   }
 
   spawnEntity(e, biomeIndex, attract) {
@@ -677,11 +687,17 @@ export class GameScene extends Phaser.Scene {
         this.interactables = this.interactables.filter((i) => i !== item);
         sfx('pickup');
         this.toast(`Đã lấy ${def.name}: ${def.desc}`);
-        // đặt lại món cũ chỗ đó để có thể đổi ý
-        if (previous) this.spawnItem(x, y + 4, { kind, id: previous });
+        // đặt món cũ xuống bên cạnh (phía xa người chơi) để có thể đổi ý - không hiện lại đúng chỗ vừa lấy
+        if (previous && previous !== id) {
+          const side = Math.sign(x - (this.player?.x ?? x)) || 1;
+          const nx = [x + side * 22, x - side * 22, x].find((px) => !this.solidAt(px, y - 6)) ?? x;
+          const old = this.spawnItem(nx, y + 4, { kind, id: previous });
+          if (old) old.readyAt = this.time.now + 700;
+        }
       },
     };
     this.interactables.push(item);
+    return item;
   }
 
   // ================================================================ vật phẩm rơi
@@ -793,6 +809,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   useSkill(player, skill) {
+    if (this.scripts?.useSkill(this.run.skill, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
     const dmg = Math.round(skill.damage * this.skillMul());
     const dir = player.facing;
     const angle = dir > 0 ? 0 : Math.PI;
@@ -877,13 +894,14 @@ export class GameScene extends Phaser.Scene {
       this.fx.number(enemy.x, enemy.y - 14, applied, 'gold');
       this.player.onDealDamage(applied);
     }
-    for (const crate of [...this.crates.getChildren()]) if (Phaser.Math.Distance.Between(x, y, crate.x, crate.y) < 46) this.breakCrate(crate);
+    for (const crate of [...(this.crates?.getChildren() ?? [])]) if (Phaser.Math.Distance.Between(x, y, crate.x, crate.y) < 46) this.breakCrate(crate);
   }
 
   onEnemyKilled(enemy) {
     const run = this.run;
     run.kills++;
     run.xp = (run.xp ?? 0) + xpFor(enemy.def, enemy.boss);
+    this.scripts?.enemyDie(enemy);
     const R = rules();
     if (R.lifesteal > 0) run.hp = Math.min(run.maxHp, run.hp + R.lifesteal);
     if (R.explode && !enemy.boss) this.time.delayedCall(120, () => this.mode === 'playing' && this.explode(enemy.x, enemy.y, 18));
@@ -1052,6 +1070,8 @@ export class GameScene extends Phaser.Scene {
     player.update(dt);
     this.mech?.update(dt);
     this.keepInWorld(player);
+    this.scripts?.update(dt);
+    if (this.mode !== 'playing' || !this.player) return;
     const cam = this.cameras.main;
     const view = new Phaser.Geom.Rectangle(cam.scrollX - 160, cam.scrollY - 120, 480 + 320, 270 + 240);
     for (const enemy of this.enemies) {
@@ -1061,6 +1081,7 @@ export class GameScene extends Phaser.Scene {
         else enemy.body.body.setVelocityX(0);
         continue;
       }
+      if (this.scripts?.enemyUpdate(enemy, dt)) continue; // mã của kẻ địch tự điều khiển khung này
       enemy.update(dt, player);
     }
     this.enemies = this.enemies.filter((e) => !e.dead || e.sprite.active);
@@ -1082,8 +1103,9 @@ export class GameScene extends Phaser.Scene {
 
     // tương tác (rương, bệ vũ khí, cổng)
     let nearest = null;
-    let best = 24;
+    let best = 28;
     for (const it of this.interactables) {
+      if (it.readyAt && this.time.now < it.readyAt) continue; // món vừa đặt xuống: chờ chút mới nhặt lại được
       const d = Math.hypot(it.x - player.x, it.y - player.y);
       if (d < best) {
         best = d;
@@ -1094,7 +1116,10 @@ export class GameScene extends Phaser.Scene {
       this.prompted = nearest;
       this.emit('prompt', nearest ? nearest.label : null);
     }
-    if (nearest && input.pressed('interact')) nearest.use();
+    if (nearest && input.pressed('interact')) {
+      nearest.use();
+      this.scripts?.emit('interact', nearest.label ?? '');
+    }
 
     // nhìn trước theo hướng chạy
     if (!this.topdown) cam.followOffset.x = Phaser.Math.Linear(cam.followOffset.x, -player.facing * 34, 0.04);

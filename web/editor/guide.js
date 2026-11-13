@@ -312,6 +312,30 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'code', title: '9b. Xưởng mã: lập trình cơ chế bằng mã (AI viết giúp)', tab: 'code',
+    body: () => [
+      p('Tab 💻 Xưởng mã cho bạn can thiệp sâu bằng mã JavaScript: mỗi phần của game có một file mã riêng - toàn game, nhân vật chính, từng vùng đất, từng kẻ địch, từng kỹ năng, từng ô cơ chế bản đồ, hiệu ứng hạt và thông số lõi (trọng lực, nhảy, lăn...).'),
+      h('h4', {}, 'Cách viết'),
+      ul(
+        ['Khai báo các ', b('hàm sự kiện'), ' - game tự gọi đúng lúc: start (đầu màn), update (mỗi khung hình), kill (hạ quái), hurt (bị đánh - trả về số mới để đổi sát thương), jump, attack, skill...'],
+        ['Mọi điều khiển đi qua đối tượng ', b('tg'), ': tg.player.hp, tg.shoot({...}), tg.spawn(...), tg.explode(...), tg.fx(...), tg.toast(...), tg.every(10, ...). Danh sách đầy đủ ở cột phải (bấm để chèn), gõ "tg." để hiện gợi ý.'],
+        ['Kẻ địch: trả về ', b('true'), ' trong update để tự điều khiển hoàn toàn (tắt hành vi có sẵn).'],
+        ['Kỹ năng: hàm use chạy khi bấm K. "＋ Kỹ năng mới bằng mã" tạo kỹ năng hoàn toàn mới.'],
+        ['Ô cơ chế: "＋ Ô cơ chế mới" tạo ô ký hiệu 1-9 (tên, màu, ô đặc) - vẽ lên bản đồ ở nhóm cọ "🧩 Ô tự tạo", hành vi viết ở touch / use / update.'],
+        ['Cơ chế có sẵn (bệ nhún, dung nham, nước, biển báo, tim, dịch chuyển) và kỹ năng có sẵn viết lại được: bắt đầu từ mã tương đương chạy y hệt rồi sửa. Nút "📄 Mã gốc" mở mã thật của engine để xem.'],
+      ),
+      h('h4', {}, 'AI hỗ trợ & gỡ lỗi'),
+      ul(
+        ['✨ AI viết mã: mô tả cơ chế bằng tiếng Việt, AI viết đúng lệnh của game; xem lại rồi "✔ Dùng mã này", sửa tay tiếp.'],
+        ['🩺 AI sửa lỗi: gửi mã + lỗi cho AI sửa. 💡 AI giải thích: đọc mã cho người mới.'],
+        ['Lỗi cú pháp báo ngay theo dòng (kèm giải thích tiếng Việt). Lỗi khi chơi hiện trong khung chơi thử và bảng "⚠ Lỗi khi chơi" (bấm để tới dòng). tg.log(...) in giá trị ra bảng "🖨 In ra".'],
+        ['Mã lỗi không làm game đứng: chỉ hàm lỗi bị bỏ qua. Vòng lặp vô hạn tự bị dừng.'],
+      ),
+      tip('Game gửi qua link có mã tự viết sẽ hỏi người chơi trước khi chạy mã. Mã đi theo file .json và game xuất ra.'),
+      go('code'),
+    ],
+  },
+  {
     id: 'check', title: '10. Kiểm tra logic và cân bằng', tab: 'play',
     body: () => [
       p('Nút ✅ trên thanh trên cùng tự kiểm tra dự án mỗi khi bạn sửa, chia ba mức:'),

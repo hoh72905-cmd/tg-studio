@@ -193,6 +193,7 @@ class TdPlayer {
     this.stateTime = 0;
     this.hitDone = false;
     this.queued = false;
+    this.scene.scripts?.emit('attack', this.combo % weapon.combo.length);
     sfx(this.step.damage >= 25 ? 'heavy' : 'swing');
   }
   useSkill() {
@@ -227,7 +228,8 @@ class TdPlayer {
   }
   hurt(amount, fromX, { trap = false, fromY } = {}) {
     if (this.state === 'dead' || this.iframes > 0 || (this.state === 'roll' && !trap)) return false;
-    const dmg = Math.round(amount);
+    const dmg = Math.round(this.scene.scripts?.hurtAmount(Math.round(amount)) ?? amount); // mã: hàm hurt có thể đổi sát thương
+    if (dmg <= 0) return false;
     this.run.hp -= dmg;
     this.rally = Math.min(this.rally + Math.round(dmg * 0.75), this.run.maxHp);
     this.rallyTimer = 2.5;
@@ -294,6 +296,7 @@ class TdEnemy {
     this.cycle = 0;
     this.wander = { x: 0, y: 0 };
     this.t = Math.random() * 10;
+    scene.scripts?.enemySpawn(this);
   }
   // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
   get x() {
@@ -376,6 +379,7 @@ class TdEnemy {
 
   takeHit(amount, { fromX, fromY, knock = 100, stun = 0 } = {}) {
     if (this.dead) return 0;
+    amount = this.scene.scripts?.enemyHit(this, amount) ?? amount; // mã của kẻ địch: hàm hit đổi sát thương
     this.hp -= amount;
     const a = Math.atan2(this.y - (fromY ?? this.scene.player?.y ?? this.y), this.x - fromX);
     const weight = this.boss ? 0.08 : this.big ? 0.35 : 1;
@@ -770,6 +774,7 @@ export class TopdownScene extends GameScene {
     this.emit('biome', { index, name: biome.name, total: project().biomes.length });
     this.setupObjective();
     this.updateRoom(true);
+    this.scripts?.levelStart();
   }
 
   addChest(x, y, tilesKey) {
@@ -827,6 +832,7 @@ export class TopdownScene extends GameScene {
   }
 
   useSkill(player, skill) {
+    if (this.scripts?.useSkill(this.run.skill, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
     const dmg = Math.round(skill.damage * this.skillMul());
     const a = player.aim;
     const x = player.x + Math.cos(a) * 8;

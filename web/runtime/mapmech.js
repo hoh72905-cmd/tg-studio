@@ -21,7 +21,11 @@ export const MECHANICS = {
   h: { name: 'Tim hồi máu', icon: '❤', color: '#ff5470', genre: 'both', desc: 'Nhặt để hồi máu.' },
   A: { name: 'Trang trí hình động', icon: '✨', color: '#8affc1', genre: 'both', desc: 'Hình động trang trí (người dân, cây, đuốc...), không va chạm. Kéo hình từ thư viện thả vào bản đồ.', props: [['sprite', 'Hình', 'sprite', ''], ['size', 'Chiều cao (px)', 'number', 0, { min: 0, max: 96 }], ['flip', 'Quay sang trái', 'checkbox', false]] },
 };
-export const MECH_CHARS = Object.keys(MECHANICS).join('');
+/** Ô cơ chế tự tạo (Xưởng mã): tên, màu, ô đặc đặt trong project.code.tiles, hành vi viết bằng mã tile/<số>.js. */
+export const CUSTOM_TILES = '123456789';
+/** Thông số chung của ô tự tạo (mã đọc bằng cell.props.value / cell.props.text). */
+export const CUSTOM_TILE_PROPS = [['value', 'Giá trị (số)', 'number', 0, { min: -9999, max: 9999 }], ['text', 'Chữ', 'text', '']];
+export const MECH_CHARS = Object.keys(MECHANICS).join('') + CUSTOM_TILES;
 /** Mọi ký hiệu hợp lệ của bản đồ vẽ tay. */
 export const MAP_CHARS = `#.=^vebafBcWkoPDS${MECH_CHARS}`;
 /** Ký hiệu kẻ địch có thể chọn loại cụ thể (props.kind). */
@@ -32,7 +36,7 @@ export const propsKey = (x, y) => `${x},${y}`;
 /** Thông số của một ô (có giá trị mặc định). */
 export function cellProps(map, x, y, ch) {
   const own = map?.props?.[propsKey(x, y)] ?? {};
-  const def = Object.fromEntries((MECHANICS[ch]?.props ?? []).map(([k, , , d]) => [k, d]));
+  const def = Object.fromEntries((MECHANICS[ch]?.props ?? (CUSTOM_TILES.includes(ch) ? CUSTOM_TILE_PROPS : [])).map(([k, , , d]) => [k, d]));
   return { ...def, ...own };
 }
 /** Làm sạch thông số: chỉ giữ ô có ký hiệu cần thông số, giá trị hợp lệ. */
@@ -43,7 +47,7 @@ export function cleanProps(rows, props) {
     const [x, y] = key.split(',').map(Number);
     const ch = rows[y]?.[x];
     if (!ch || !val || typeof val !== 'object') continue;
-    const allowed = new Set([...(MECHANICS[ch]?.props ?? []).map((p) => p[0]), ...(ENEMY_MARKS.includes(ch) || ch === 'B' ? ['kind'] : [])]);
+    const allowed = new Set([...(MECHANICS[ch]?.props ?? (CUSTOM_TILES.includes(ch) ? CUSTOM_TILE_PROPS : [])).map((p) => p[0]), ...(ENEMY_MARKS.includes(ch) || ch === 'B' ? ['kind'] : [])]);
     const keep = Object.fromEntries(Object.entries(val).filter(([k, v]) => allowed.has(k) && ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 300) : v]));
     if (Object.keys(keep).length) out[key] = keep;
   }

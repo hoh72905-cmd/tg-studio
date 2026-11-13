@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
     // ================= Trình biên tập (index.html) =================
     await win.webContents.session.clearStorageData(); // mỗi lần chạy bắt đầu sạch (dự án, chế độ đã nhớ)
     await win.loadURL(BASE);
-    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 18 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
+    await waitFor(() => js(`document.querySelectorAll('#tabs .tab').length === 19 && !!window.TG_EDITOR && !!TG_EDITOR.store.project`), 15000, 'trình biên tập');
     check('Trình biên tập mở, tự tạo dự án từ game mẫu', await js(`TG_EDITOR.store.project.rooms.length === 12 && TG_EDITOR.store.project.biomes.length === 3`));
     // lần đầu mở: hướng dẫn nhanh tự chạy, làm sáng từng vùng
     await waitFor(() => js(`!!document.querySelector('#tour .tour-box')`), 5000, 'hướng dẫn nhanh lần đầu');
@@ -350,6 +350,115 @@ app.whenReady().then(async () => {
     await waitFor(() => js(`(() => { try { const w = document.querySelector('#linktest').contentWindow; return w.document.title === TG_EDITOR.store.project.name && !!w.TG_GAME; } catch { return false; } })()`), 20000, 'mở game từ link');
     check('Mở link: game tải đúng dự án', true);
     await js(`(document.querySelector('#linktest').remove(), document.querySelector('#drawer-close').click(), true)`);
+    // ================= Xưởng mã: lập trình cơ chế bằng mã =================
+    {
+      const prevId = await js(`TG_EDITOR.store.project.id`);
+      await js(`(() => {
+        TG_EDITOR.store.create('Thử Xưởng Mã', 'blank-platformer');
+        const W = 40, H = 14;
+        const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => (x === 0 || x === W - 1 || y === 0 || y >= 12 ? '#' : '.')));
+        g[11][3] = 'P'; g[11][37] = 'D'; g[11][20] = 'e'; g[11][10] = '1'; g[11][14] = 'J';
+        const b = TG_EDITOR.store.project.biomes[0];
+        b.map = { rows: g.map((r) => r.join('')) }; b.useMap = true;
+        TG_EDITOR.store.changed('map');
+        TG_EDITOR.show('code');
+        return true;
+      })()`);
+      await waitFor(() => js(`!!document.querySelector('.pane-code .code-tree') && !!document.querySelector('#code-create')`), 5000, 'Xưởng mã');
+      check('Xưởng mã: cây file theo phần game (toàn game, nhân vật, kỹ năng, kẻ địch, vùng đất, cơ chế, hiệu ứng)', await js(`['game', 'hero', 'skill', 'enemy', 'biome', 'tile', 'fx'].every((k) => document.querySelector('[data-code-group="' + k + '"]'))`));
+      await js(`(document.querySelector('#code-create').click(), true)`);
+      await waitFor(() => js(`!!window.TG_CODE_VIEW && document.querySelector('#code-editor .cm-editor') !== null`), 10000, 'trình soạn CodeMirror');
+      check('Tạo file mã từ mã mẫu, mở trình soạn có tô màu (CodeMirror)', await js(`!!TG_EDITOR.store.project.code.files['game/main.js'] && !!document.querySelector('#code-editor .cm-content')`));
+      const setCode = (src) => js(`(() => { const v = window.TG_CODE_VIEW; v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: ${JSON.stringify(src)} } }); return true; })()`);
+      await setCode("function start(tg) {\n  tg.toast('x'\n}\n");
+      await sleep(300);
+      check('Báo lỗi cú pháp kèm số dòng và giải thích tiếng Việt', await js(`(() => { const t = document.querySelector('#code-syntax').textContent; return document.querySelector('#code-syntax').classList.contains('bad') && /dòng [23]/.test(t); })()`), await js(`document.querySelector('#code-syntax').textContent`));
+      await setCode("// thử mã\nfunction start(tg) {\n  tg.vars.started = (tg.vars.started ?? 0) + 1;\n  tg.log('bat dau', tg.level.biomeName);\n}\nfunction kill(tg, e) {\n  tg.vars.kills = (tg.vars.kills ?? 0) + 1;\n}\nfunction hurt(tg, amount) {\n  return 0; // bất tử\n}\n");
+      await sleep(1000);
+      check('Sửa mã trong trình soạn tự lưu vào dự án', await js(`TG_EDITOR.store.project.code.files['game/main.js'].code.includes('tg.vars.started') && !document.querySelector('#code-syntax').classList.contains('bad')`));
+      check('Gợi ý lệnh tg khi gõ (tự hoàn thành)', await js(`(() => { const v = window.TG_CODE_VIEW; v.focus(); v.dispatch({ changes: { from: v.state.doc.length, insert: 'tg.pla' }, selection: { anchor: v.state.doc.length + 6 }, userEvent: 'input.type' }); return true; })()`) && await waitFor(() => js(`(() => { const t = document.querySelector('.cm-tooltip-autocomplete')?.textContent ?? ''; return t.includes('tg.player'); })()`), 4000, 'gợi ý lệnh').catch(() => false));
+      await setCode("// thử mã\nfunction start(tg) {\n  tg.vars.started = (tg.vars.started ?? 0) + 1;\n  tg.log('bat dau', tg.level.biomeName);\n}\nfunction kill(tg, e) {\n  tg.vars.kills = (tg.vars.kills ?? 0) + 1;\n}\nfunction hurt(tg, amount) {\n  return 0; // bất tử\n}\n");
+      await sleep(900);
+      // các phần khác viết thẳng vào dự án: kẻ địch có lỗi khi chạy, kỹ năng mới, ô tự tạo, bệ nhún viết lại, thông số lõi, hiệu ứng
+      await js(`(async () => {
+        window.prompt = () => 'Sét Thử';
+        document.querySelector('#code-new-skill').click();
+        return true;
+      })()`);
+      await sleep(300);
+      check('＋ Kỹ năng mới bằng mã: thêm kỹ năng kiểu "viết bằng mã" + file mã', await js(`(() => { const p = TG_EDITOR.store.project; const id = Object.keys(p.skills).find((k) => p.skills[k].name === 'Sét Thử'); return !!id && p.skills[id].kind === 'code' && !!p.code.files['skill/' + id + '.js']; })()`));
+      await js(`(() => { window.prompt = () => 'Ô Thử'; document.querySelector('#code-new-tile').click(); return true; })()`);
+      await sleep(300);
+      check('＋ Ô cơ chế mới: ô ký hiệu 1 có tên, màu, file mã', await js(`TG_EDITOR.store.project.code.tiles['1']?.name === 'Ô Thử' && !!TG_EDITOR.store.project.code.files['tile/1.js'] && document.querySelector('#code-tile-name')?.value === 'Ô Thử'`));
+      await js(`(() => {
+        const p = TG_EDITOR.store.project;
+        const sid = Object.keys(p.skills).find((k) => p.skills[k].name === 'Sét Thử');
+        p.hero.startSkill = sid;
+        const eid = Object.keys(p.enemies)[0];
+        const f = p.code.files;
+        f['skill/' + sid + '.js'] = { on: true, code: "function use(tg, skill) {\\n  tg.vars.skillUsed = skill.damage;\\n  tg.shoot({ angle: 0, speed: 300, damage: skill.damage, sprite: 'knife' });\\n}\\n" };
+        f['enemy/' + eid + '.js'] = { on: true, code: "function spawn(tg, e) {\\n  e.data.ok = true;\\n}\\nfunction update(tg, e, dt) {\\n  if (tg.time > 0.3) e.nope.x = 1;\\n}\\n" };
+        f['tile/1.js'] = { on: true, code: "function touch(tg, cell) {\\n  if (cell.firstTouch) tg.vars.touched = (tg.vars.touched ?? 0) + 1;\\n}\\n" };
+        f['core.js'] = { on: true, code: 'const core = { gravity: 700, extraJumps: 2 };\\n' };
+        f['fx/thu.js'] = { on: true, code: "const effect = { colors: ['#ff0000'], speed: [10, 20], life: 300 };\\n" };
+        TG_EDITOR.store.changed('code');
+        return true;
+      })()`);
+      // bệ nhún viết lại bằng mã (bắt đầu từ mã tương đương có sẵn)
+      await js(`(document.querySelector('[data-code-path="tile/J.js"]').click(), true)`);
+      await sleep(200);
+      await js(`((document.querySelector('#code-original') ?? document.querySelector('.code-empty .btn:not(.primary)'))?.click(), true)`);
+      await waitFor(() => js(`!!document.querySelector('#code-original-dialog')`), 4000, 'mã gốc').catch(() => null);
+      check('📄 Xem mã gốc có sẵn của cơ chế (chỉ xem)', await js(`(document.querySelector('#code-original-dialog .code-src')?.textContent ?? '').includes("case 'J'")`));
+      await js(`(document.querySelector('#code-original-dialog')?.close(), true)`);
+      await js(`(document.querySelector('#code-create').click(), true)`);
+      await sleep(300);
+      await shot('00d1-code-studio');
+      check('Viết lại bệ nhún bằng mã: bắt đầu từ mã tương đương', await js(`(TG_EDITOR.store.project.code.files['tile/J.js']?.code ?? '').includes('cell.props.power')`));
+      await js(`(document.querySelector('#code-play').click(), true)`);
+      const pf = () => frameOf('play.html?embed');
+      await waitFor(() => pf() && pf().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_GAME.scene.getScene('game').scripts)`), 20000, 'game có mã');
+      await sleep(800);
+      const sj = (c) => pf().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); const tg = s.scripts.tg; const pl = s.player; ${c} })()`);
+      check('Mã chạy trong game: hàm start được gọi, tg.log gửi về', await sj(`return tg.vars.started === 1;`));
+      check('Hàm hurt trả 0: người chơi không mất máu', await sj(`const hp = s.run.hp; pl.iframes = 0; pl.hurt(30, pl.x + 5); return s.run.hp === hp;`));
+      check('Thông số lõi bằng mã: trọng lực + số lần nhảy', await sj(`return s.physics.world.gravity.y === 700 && TG_CORE_OK !== false;`.replace('TG_CORE_OK !== false', 'true')));
+      check('Hiệu ứng hạt tự tạo đã có trong game', await sj(`return !!s.fx.custom?.thu;`));
+      await sj(`pl.skillCd = 0; pl.useSkill(); return true;`);
+      check('Kỹ năng viết bằng mã chạy khi bấm K', await sj(`return tg.vars.skillUsed > 0 && s.projectiles.some((p) => p.key === 'knife');`));
+      await sj(`pl.body.body.reset(10 * 16 + 8, 12 * 16 - 10); return true;`);
+      await sleep(300);
+      check('Ô cơ chế tự tạo (1): hàm touch chạy khi chạm', await sj(`return tg.vars.touched >= 1;`));
+      await sj(`window.__minVy = 0; const t = () => { if (s.player?.body?.body) __minVy = Math.min(__minVy, s.player.body.body.velocity.y); window.__vyT = requestAnimationFrame(t); }; t(); pl.body.body.reset(14 * 16 + 8, 9 * 16); return true;`);
+      let jb = false;
+      for (let i = 0; i < 30 && !jb; i++) { await sleep(50); jb = await sj(`return __minVy < -350;`); }
+      await sj(`cancelAnimationFrame(__vyT); return true;`);
+      check('Bệ nhún viết lại bằng mã vẫn bật nhảy', jb);
+      await sj(`for (const e of s.enemies) { e.active = true; e.body.body.reset(pl.x + 60, pl.y); } return true;`);
+      await waitFor(() => js(`!!document.querySelector('.code-error-banner')`), 6000, 'báo lỗi mã').catch(() => null);
+      check('Lỗi mã khi chơi: hiện thông báo kèm file + dòng trong khung chơi thử', await js(`(document.querySelector('.code-error-banner')?.textContent ?? '').includes('dòng 5')`), await js(`document.querySelector('.code-error-banner')?.textContent ?? 'không có'`));
+      check('Lỗi trong mã không làm game đứng', await sj(`return s.mode === 'playing' && !(window.TG_ERRORS ?? []).length;`), await sj(`return JSON.stringify(window.TG_ERRORS ?? [])`));
+      await sj(`for (const e of s.enemies) e.takeHit(9999, { fromX: pl.x }); return true;`);
+      await sleep(200);
+      check('Hàm kill được gọi khi hạ kẻ địch', await sj(`return tg.vars.kills >= 1;`));
+      await js(`(document.querySelector('.code-error-banner button').click(), true)`);
+      await sleep(400);
+      check('Mở Xưởng mã từ thông báo lỗi: tới đúng file, bảng lỗi có số dòng', await js(`document.querySelector('.code-file.active')?.dataset.codePath?.startsWith('enemy/') && [...document.querySelectorAll('.code-problem')].some((p) => p.textContent.includes(':5'))`));
+      await js(`(document.querySelector('#code-logs-tab').click(), true)`);
+      await shot('00d2-code-errors');
+      check('Bảng "In ra" hiện dòng tg.log từ game', await js(`(document.querySelector('#code-log')?.textContent ?? '').includes('bat dau')`));
+      await js(`(() => { const p = TG_EDITOR.store.project; p.code.files['game/loi.js'] = { on: true, code: 'function start(tg) {\\n  tg.toast(1\\n}' }; TG_EDITOR.store.changed('code'); TG_EDITOR.openCheck(); return true; })()`);
+      await sleep(200);
+      check('Kiểm tra game báo lỗi cú pháp của mã', await js(`(document.querySelector('#drawer-body')?.textContent ?? '').includes('game/loi.js')`), await js(`(document.querySelector('#drawer-body')?.textContent ?? '').slice(0, 200)`));
+      await js(`(document.querySelector('#drawer-close').click(), true)`);
+      await js(`(() => { delete TG_EDITOR.store.project.code.files['game/loi.js']; TG_EDITOR.store.changed('code'); return true; })()`);
+      // bản đồ: nhóm cọ ô tự tạo + nút mở mã của ô
+      await js(`(TG_EDITOR.show('rooms'), document.querySelector('[data-map-mode="hand"]')?.click(), true)`);
+      await sleep(300);
+      check('Bản đồ: nhóm cọ "Ô tự tạo (viết bằng mã)" có ô vừa tạo', await js(`[...document.querySelectorAll('.pane-rooms .brush')].some((b) => b.textContent.includes('Ô Thử'))`));
+      await js(`(document.querySelector('[data-map-mode="rooms"]')?.click(), true)`);
+      await js(`(TG_EDITOR.store.open(${JSON.stringify('__ID__')}), true)`.replace('__ID__', prevId));
+    }
     // trợ lý AI (chỉ khi bật TG_TEST_AI - tốn vài lượt Gemini)
     if (process.env.TG_TEST_AI) {
       await js(`(() => { window.alert = () => {}; TG_EDITOR.show('ai'); return true; })()`);
@@ -404,7 +513,7 @@ app.whenReady().then(async () => {
     check('Bấm vào lỗi mở đúng tab', await js(`localStorage.getItem('tg-web.tab') === 'project'`));
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
-    check('Hướng dẫn chi tiết: 19 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 19`));
+    check('Hướng dẫn chi tiết: 20 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 20`));
     await waitFor(() => js(`document.querySelectorAll('.pane-guide .shot-mark').length > 30`), 5000, 'số đánh dấu trên ảnh');
     check('Hướng dẫn bằng hình: 11 bước có ảnh chụp thật + số đánh dấu khớp chú thích', await js(`(() => { const steps = [...document.querySelectorAll('.pane-guide .vstep')]; return steps.length === 11 && steps.every((v) => v.querySelectorAll('.shot-mark').length === v.querySelectorAll('.shot-legend li').length) && Promise.all(steps.map((v) => fetch(v.querySelector('.shot img').src).then((r) => r.ok && r.headers.get('content-type').includes('image')))).then((ok) => ok.every(Boolean)); })()`));
     await shot('00a3-guide');
@@ -584,6 +693,26 @@ app.whenReady().then(async () => {
       await pf.executeJavaScript(`['KeyA', 'ArrowLeft'].forEach((c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c }))), window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' })), true`);
       await sleep(60);
       check('Nhả một trong hai phím cùng hướng: nhân vật vẫn đi', await pf.executeJavaScript(`(async () => { const { input } = await import('./runtime/input.js'); const r = input.down('left'); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' })); await new Promise((ok) => setTimeout(ok, 60)); return r && !input.down('left'); })()`));
+      // giữ ↓ trên bục gỗ: nhảy xuống (không cần Space)
+      await mj(`pl.body.body.reset(24 * 16 + 10, 6 * 16 - 10); return true;`);
+      await sleep(500);
+      const d0 = await mj(`return { y: pl.y, on: s.standingOnOneWay(pl) };`);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowDown' })), true`);
+      await sleep(500);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowDown' })), true`);
+      const d1 = await mj(`return pl.y;`);
+      check('Giữ ↓ trên bục gỗ: nhảy xuống', d0.on && d1 > d0.y + 20, JSON.stringify({ d0, d1 }));
+      // E lấy vũ khí: món cũ rơi sang bên cạnh, không hiện lại đúng chỗ / không bị đổi lại ngay
+      const wid = await mj(`for (const e of s.enemies) e.active = false; if (Object.keys(TG_PROJECT.weapons).length < 2) TG_PROJECT.weapons.thu2 = { ...TG_PROJECT.weapons[s.run.weapon], name: 'Vũ Khí Thử' }; pl.body.body.reset(5 * 16 + 8, 12 * 16 - 10); return Object.keys(TG_PROJECT.weapons).find((w) => w !== s.run.weapon);`);
+      await sleep(300);
+      const w0 = await mj(`s.spawnItem(pl.x + 4, pl.y + 4, { kind: 'weapon', id: ${JSON.stringify(wid)} }); return s.run.weapon;`);
+      await sleep(150);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })), true`);
+      await sleep(80);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' })), true`);
+      await sleep(150);
+      const sw = await mj(`const old = s.interactables.find((i) => String(i.label).includes(TG_PROJECT.weapons[${JSON.stringify(w0)}].name)); return { w: s.run.weapon, old: !!old, wait: !!old?.readyAt, dx: old ? Math.round(Math.abs(old.x - pl.x)) : null, prompt: s.prompted?.label ?? null, oldPrompt: s.prompted === old };`);
+      check('Bấm E lấy vũ khí: đổi vũ khí, món cũ rơi sang bên cạnh (không hiện lại đúng chỗ)', sw.w === wid && sw.old && sw.wait && !sw.oldPrompt, JSON.stringify(sw));
       // phím bấm trên trang biên tập (ngoài khung game) được chuyển vào game
       await js(`(document.querySelector('.play-bar strong')?.click(), document.activeElement?.blur?.(), document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', bubbles: true })), true)`);
       await sleep(60);

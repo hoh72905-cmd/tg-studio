@@ -1,6 +1,6 @@
 // Dự án game đang chạy. Trình biên tập gửi dự án vào (chơi thử), bản xuất đọc từ game.json.
 import { TEMPLATES } from './defaults.js';
-import { MAP_CHARS, cleanProps } from './mapmech.js';
+import { CUSTOM_TILES, MAP_CHARS, cleanProps } from './mapmech.js';
 import { LIBRARY_BY_ID } from './library.js';
 import { THEMES } from './themes.js';
 import { GOALS, RULE_DEFAULTS, TRIGGER_ACTIONS, TRIGGER_EVENTS } from './rules.js';
@@ -10,6 +10,23 @@ let current = structuredClone(TEMPLATES.platformer);
 export const project = () => current;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/** Đường dẫn file hợp lệ của Xưởng mã. */
+export const CODE_PATH = /^(core\.js|hero\.js|(game|biome|enemy|skill|tile|fx)\/[^/\\\s]{1,48}\.js)$/;
+/** Mã tự viết: { files: { 'game/main.js': { code, on } }, tiles: { '1': { name, color, solid, label } } }. */
+function normalizeCode(c) {
+  const files = {};
+  for (const [path, f] of Object.entries(isObj(c?.files) ? c.files : {})) {
+    if (!CODE_PATH.test(path) || !isObj(f) || typeof f.code !== 'string') continue;
+    files[path] = { code: f.code.slice(0, 100_000), on: f.on !== false };
+  }
+  const tiles = {};
+  for (const [ch, t] of Object.entries(isObj(c?.tiles) ? c.tiles : {})) {
+    if (!CUSTOM_TILES.includes(ch) || !isObj(t)) continue;
+    tiles[ch] = { name: String(t.name ?? `Ô ${ch}`).slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#8affc1', solid: Boolean(t.solid), label: String(t.label ?? '').slice(0, 40) };
+  }
+  return { files, tiles };
+}
 
 /** Bổ sung phần thiếu từ dự án mặc định để dự án cũ / sửa tay vẫn chạy được. */
 export function normalizeProject(input) {
@@ -29,6 +46,7 @@ export function normalizeProject(input) {
     upgrades: Array.isArray(p.upgrades) ? p.upgrades : d.upgrades,
     assets: isObj(p.assets) ? p.assets : {},
   };
+  out.code = normalizeCode(p.code);
   // tài nguyên nhập từ ngoài (hình / âm thanh, dạng data URL); bỏ chỗ trỏ tới tài nguyên đã xoá
   for (const [id, a] of Object.entries(out.assets)) {
     if (!isObj(a) || typeof a.src !== 'string' || !['image', 'sound'].includes(a.kind)) delete out.assets[id];

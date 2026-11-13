@@ -263,7 +263,7 @@ export function createUI(root, game, { embedded = false } = {}) {
             ['E', 'Mở rương, lấy vũ khí, xuống tầng'], ['Esc', 'Tạm dừng'],
           ]
           : [
-            ['A D / ← →', 'Di chuyển'], ['Space / W / ↑', 'Nhảy (bấm thêm lần nữa trên không để nhảy đôi)'], ['S + Space', 'Xuống qua bục gỗ'],
+            ['A D / ← →', 'Di chuyển'], ['Space / W / ↑', 'Nhảy (bấm thêm lần nữa trên không để nhảy đôi)'], ['Giữ S / ↓ (hoặc S + Space)', 'Nhảy xuống qua bục gỗ'],
             ['J / chuột trái', 'Chém (bấm liên tục để ra chuỗi đòn)'], ['K / chuột phải', 'Kỹ năng phụ'], ['L / Shift', 'Lăn né: không bị trúng đòn khi đang lăn'],
             ['Q', 'Uống bình máu'], ['E', 'Mở rương, lấy vũ khí, đi qua cổng'], ['Esc', 'Tạm dừng'],
           ]).map(([k, v]) => h('div', { class: 'tt-key-row' }, h('kbd', {}, k), h('span', {}, v))),

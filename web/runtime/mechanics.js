@@ -129,6 +129,11 @@ export function buildMechanics(scene, list) {
   for (const m of list) {
     const { ch, x, y } = m;
     const p = m.props ?? {};
+    // ô tự tạo (1-9) hoặc cơ chế có sẵn đã viết lại bằng mã (tile/<ký hiệu>.js): mã điều khiển
+    if (scene.scripts?.ownsTile(ch)) {
+      scene.scripts.addTile(m);
+      continue;
+    }
     switch (ch) {
       case 's': {
         const sprite = keep(scene.add.image(cx(x), bottom(y), 'm-lever0').setOrigin(0.5, 1).setDepth(6));

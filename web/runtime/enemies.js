@@ -51,6 +51,7 @@ export class Enemy {
     } else if (this.arch === 'bat') this.sprite.play('bat-fly');
     else if (!this.boss) this.sprite.play(`${this.arch}-idle`);
     else this.sprite.play('warden-idle');
+    scene.scripts?.enemySpawn(this);
   }
 
   // vị trí an toàn: sau khi thân vật lý bị huỷ (chết) vẫn trả về vị trí cuối cùng
@@ -156,6 +157,7 @@ export class Enemy {
   /** Nhận sát thương. Trả về sát thương thực sự (khiên có thể chặn bớt). */
   takeHit(amount, { fromX, knock = 100, stun = 0, crit = false } = {}) {
     if (this.dead) return 0;
+    amount = this.scene.scripts?.enemyHit(this, amount) ?? amount; // mã của kẻ địch: hàm hit đổi sát thương
     let dmg = amount;
     const fromFront = Math.sign(fromX - this.x) === this.facing;
     if (this.arch === 'brute' && fromFront && ['idle', 'walk', 'recover', 'chase'].includes(this.state) && this.stun <= 0) {

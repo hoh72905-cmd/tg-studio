@@ -198,6 +198,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
         h('div', { class: 'row tight-row' },
           h('button', { type: 'button', class: 'btn primary', id: 'hero-test', onclick: () => onTest?.() }, '▶ Thử nhân vật này'),
           h('button', { type: 'button', class: 'btn', onclick: () => go?.('sprite') }, '🎨 Vẽ nhân vật mới'),
+          h('button', { type: 'button', class: 'btn', 'data-open-code': 'hero.js', title: 'Viết mã cho nhân vật: giáp, kỹ năng bị động, chiêu đặc biệt... (AI viết giúp)', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: 'hero.js' })) }, p.code?.files?.['hero.js'] ? '</> Sửa mã nhân vật' : '</> Viết mã nhân vật'),
           hero.asset ? h('button', { type: 'button', class: 'btn', id: 'hero-edit-art', title: 'Mở hình nhân vật trong Xưởng để vẽ đè, tẩy, thêm khung', onclick: async () => (await openAssetInStudio(p, hero.asset)) && go?.('sprite') }, '✏ Sửa tay hình này') : null,
         ),
         h('h3', {}, 'Đổi hình nhân vật'),

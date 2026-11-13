@@ -5,16 +5,9 @@ import { input } from './input.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
 
-const ACCEL_GROUND = 1600;
-const ACCEL_AIR = 1000;
-const COYOTE = 0.1;
-const BUFFER = 0.13;
-const ROLL_TIME = 0.36;
-const ROLL_IFRAMES = 0.3;
-const ROLL_COOLDOWN = 0.18;
-const HURT_IFRAMES = 0.9;
-const MAX_FALL = 520;
-const RALLY_TIME = 2.5;
+/** Thông số lõi của nhân vật màn hình ngang. File "Thông số lõi" trong Xưởng mã đổi được (scripting.js đặt lại mỗi lượt chơi). */
+export const CORE_DEFAULTS = { gravity: 1000, accelGround: 1600, accelAir: 1000, coyote: 0.1, jumpBuffer: 0.13, rollTime: 0.36, rollInvincible: 0.3, rollCooldown: 0.18, hurtInvincible: 0.9, maxFall: 520, rallyTime: 2.5, extraJumps: 1 };
+export const CORE = { ...CORE_DEFAULTS };
 
 export class Player {
   constructor(scene, x, y) {
@@ -22,7 +15,7 @@ export class Player {
     this.run = scene.run;
     this.body = scene.physics.add.image(x, y - 9, 'px').setVisible(false);
     this.body.body.setSize(10, 18);
-    this.body.body.setMaxVelocityY(MAX_FALL);
+    this.body.body.setMaxVelocityY(CORE.maxFall);
     // nhân vật chính: hiệp sĩ có sẵn (11 động tác) hoặc hình bất kỳ (thư viện / tự vẽ / AI) - "chế độ hình tuỳ chọn"
     const custom = project().hero.asset ? userSprite(scene, project().hero.asset, x, y, 24, { min: 16, max: 44 }) : null;
     this.custom = Boolean(custom);
@@ -105,12 +98,12 @@ export class Player {
 
     const grounded = this.grounded;
     if (grounded) {
-      this.coyote = COYOTE;
+      this.coyote = CORE.coyote;
       this.jumps = 0;
       if (!this.wasGrounded && body.velocity.y >= 0) this.scene.fx.burst('dust', this.x, this.feet, 4);
     } else this.coyote = Math.max(0, this.coyote - dt);
     this.wasGrounded = grounded;
-    if (input.pressed('jump')) this.buffer = BUFFER;
+    if (input.pressed('jump')) this.buffer = CORE.jumpBuffer;
     else this.buffer = Math.max(0, this.buffer - dt);
 
     if (this.state === 'dead') {
@@ -126,7 +119,7 @@ export class Player {
       if (dir) this.facing = dir;
       this.state = 'roll';
       this.stateTime = 0;
-      this.iframes = Math.max(this.iframes, ROLL_IFRAMES);
+      this.iframes = Math.max(this.iframes, CORE.rollInvincible);
       this.play('k-roll', false);
       sfx('roll');
       this.scene.fx.burst('dust', this.x, this.feet, 6);
@@ -134,9 +127,9 @@ export class Player {
 
     if (this.state === 'roll') {
       body.setVelocityX(this.facing * hero.rollSpeed * (this.run.boons.swift ? 1.15 : 1));
-      if (this.stateTime >= ROLL_TIME) {
+      if (this.stateTime >= CORE.rollTime) {
         this.state = 'normal';
-        this.rollCd = ROLL_COOLDOWN;
+        this.rollCd = CORE.rollCooldown;
       }
     } else if (this.state === 'hurt') {
       if (this.stateTime > 0.28) this.state = 'normal';
@@ -148,19 +141,27 @@ export class Player {
     } else {
       // ---- di chuyển bình thường
       const target = dir * this.speed;
-      const accel = grounded ? ACCEL_GROUND : ACCEL_AIR;
+      const accel = grounded ? CORE.accelGround : CORE.accelAir;
       const vx = body.velocity.x;
       body.setVelocityX(Math.abs(target - vx) <= accel * dt ? target : vx + Math.sign(target - vx) * accel * dt);
       if (dir) this.facing = dir;
 
+      // giữ ↓ (S) khi đứng trên bục gỗ: nhảy xuống (không cần bấm thêm Space)
+      if (grounded && input.down('down') && !this.climbing && this.scene.standingOnOneWay(this)) {
+        this.downHeld = (this.downHeld ?? 0) + dt;
+        if (this.downHeld >= 0.15) {
+          this.dropUntil = this.scene.time.now + 250;
+          this.downHeld = 0;
+        }
+      } else this.downHeld = 0;
       if (this.buffer > 0) {
         if (input.down('down') && grounded && this.scene.standingOnOneWay(this)) {
           this.dropUntil = this.scene.time.now + 250;
           this.buffer = 0;
         } else if (this.coyote > 0) {
           this.jump(hero.jump);
-        } else if (hero.doubleJump && this.jumps < 2) {
-          this.jumps = 2;
+        } else if (hero.doubleJump && this.jumps < 1 + Math.max(0, CORE.extraJumps | 0)) {
+          this.jumps = Math.max(2, this.jumps + 1); // CORE.extraJumps: số lần nhảy thêm trên không
           this.jump(hero.jump * 0.88);
           this.scene.fx.burst('magic', this.x, this.feet, 6);
         }
@@ -189,6 +190,7 @@ export class Player {
     this.buffer = 0;
     if (this.jumps === 0) this.jumps = 1;
     sfx('jump');
+    this.scene.scripts?.emit('jump');
   }
 
   syncSprite() {
@@ -228,6 +230,7 @@ export class Player {
     this.state = 'attack';
     this.stateTime = 0;
     this.step = step;
+    this.scene.scripts?.emit('attack', this.combo % weapon.combo.length);
     this.hitDone = false;
     this.queued = false;
     if (this.custom) this.attackDur = 0.34 / Math.max(0.3, step.speed); // hình tuỳ chọn: đòn chém tính theo thời gian
@@ -335,11 +338,12 @@ export class Player {
   hurt(amount, fromX, { trap = false } = {}) {
     if (this.state === 'dead' || this.iframes > 0) return false;
     if (this.state === 'roll' && !trap) return false;
-    const dmg = Math.round(amount);
+    const dmg = Math.round(this.scene.scripts?.hurtAmount(Math.round(amount)) ?? amount); // mã: hàm hurt có thể đổi sát thương
+    if (dmg <= 0) return false;
     this.run.hp -= dmg;
     this.rally = Math.min(this.rally + Math.round(dmg * 0.75), this.run.maxHp);
-    this.rallyTimer = RALLY_TIME;
-    this.iframes = HURT_IFRAMES;
+    this.rallyTimer = CORE.rallyTime;
+    this.iframes = CORE.hurtInvincible;
     const dir = Math.sign(this.x - fromX) || -this.facing;
     this.body.body.setVelocity(dir * 170, -170);
     this.scene.fx.number(this.x, this.y - 14, dmg, 'red');

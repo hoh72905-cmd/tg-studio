@@ -9,7 +9,10 @@ import { bound, card, field, h, row } from './ui.js';
 
 const MODES = { minor: 'Thứ (u buồn)', dorian: 'Dorian (bí ẩn)', phrygian: 'Phrygian (căng thẳng)' };
 const ICON_NAMES = { sword: 'Kiếm', spear: 'Thương', daggers: 'Đao đôi', hammer: 'Búa' };
-const SKILL_KINDS = { bow: 'Bắn tên thẳng', knives: 'Ném 3 dao hình quạt', bomb: 'Ném bom nổ lan' };
+const SKILL_KINDS = { bow: 'Bắn tên thẳng', knives: 'Ném 3 dao hình quạt', bomb: 'Ném bom nổ lan', code: '✍ Viết bằng mã (Xưởng mã)' };
+/** Nút mở Xưởng mã tại file mã của một phần. */
+const codeButton = (path, label) => h('button', { class: 'btn', type: 'button', 'data-open-code': path, title: 'Viết mã cho phần này ở Xưởng mã (AI viết giúp)', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: path })) }, label);
+
 const ANIMS = { 'k-attack-1': 'Chém ngang', 'k-attack-2': 'Chém vòng', 'k-attack-3': 'Đâm thẳng' };
 const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'muc';
 const uniqueId = (base, taken) => {
@@ -245,6 +248,7 @@ export function biomesPanel(host, project, changed) {
         row(
           h('button', { class: 'btn', type: 'button', onclick: () => move(-1) }, '↑ Lên trước'),
           h('button', { class: 'btn', type: 'button', onclick: () => move(1) }, '↓ Xuống sau'),
+          codeButton(`biome/${b.id}.js`, project.code?.files?.[`biome/${b.id}.js`] ? '</> Sửa mã vùng đất' : '</> Viết mã cho vùng đất'),
           remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá vùng'),
         ),
       );
@@ -355,7 +359,7 @@ export function enemiesPanel(host, project, changed, { onTest } = {}) {
             field('Vàng nhiều nhất', bound(goldMax, 'v', setGold, { type: 'number', min: 0 })),
           ),
           h('p', { class: 'muted' }, ARCHETYPES[e.archetype]?.role === 'boss' ? 'Trùm: chọn ở mục Vùng đất → "Trùm cuối vùng", và vẽ ô B trong phòng trùm.' : 'Thêm kẻ địch vào vùng đất ở mục Vùng đất → "Kẻ địch xuất hiện".'),
-          remove && row(h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kẻ địch')),
+          row(codeButton(`enemy/${item.id}.js`, project.code?.files?.[`enemy/${item.id}.js`] ? '</> Sửa mã hành vi' : '</> Viết mã hành vi riêng'), remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kẻ địch')),
         ),
         ),
       );
@@ -422,13 +426,13 @@ export function weaponsPanel(host, project, changed) {
         ));
       } else {
         detail.append(card(d.name,
-          row(field('Tên', bound(d, 'name', relabel)), field('Kiểu', bound(d, 'kind', (k) => ((d.icon = d.kind), relabel()), { options: SKILL_KINDS }))),
+          row(field('Tên', bound(d, 'name', relabel)), field('Kiểu', bound(d, 'kind', () => ((d.icon = d.kind === 'code' ? (SKILL_KINDS[d.icon] && d.icon !== 'code' ? d.icon : 'bow') : d.kind), relabel()), { options: SKILL_KINDS }))),
           field('Mô tả', bound(d, 'desc', changed)),
           row(
             field('Sát thương', bound(d, 'damage', changed, { type: 'number', min: 0, max: 999 })),
             field('Hồi chiêu (giây)', bound(d, 'cooldown', changed, { type: 'number', min: 0.1, max: 30, step: 0.05 })),
           ),
-          remove && row(h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kỹ năng')),
+          row(codeButton(`skill/${it.id}.js`, project.code?.files?.[`skill/${it.id}.js`] ? '</> Sửa mã kỹ năng' : d.kind === 'code' ? '</> Viết mã kỹ năng' : '</> Viết lại bằng mã'), remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá kỹ năng')),
         ));
       }
     },

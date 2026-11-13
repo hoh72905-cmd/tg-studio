@@ -7,7 +7,7 @@ import { setProject } from '../runtime/project.js';
 import { generateDungeon } from '../runtime/dungeon.js';
 import { THEMES } from '../runtime/themes.js';
 import { LIBRARY } from '../runtime/library.js';
-import { ENEMY_MARKS, MECHANICS, cellProps, mechFor, propsKey } from '../runtime/mapmech.js';
+import { CUSTOM_TILES, CUSTOM_TILE_PROPS, ENEMY_MARKS, MECHANICS, cellProps, mechFor, propsKey } from '../runtime/mapmech.js';
 import { aiReady } from './ai.js';
 import { aiMap } from './ai-gen.js';
 import { LIBRARY_DND, animCanvas, assetInfo, imageAssets, imageOptions } from './assets.js';
@@ -28,12 +28,22 @@ const BASE = {
   },
 };
 const TERRAIN_MECH = '~LHx';
+/** Cơ chế có sẵn viết lại được bằng mã (có mã tương đương để bắt đầu). */
+const CODE_TILES = 'JL~NhT';
 const THING_MECH = 'NhA';
 /** Các nhóm cọ hiện ở cột trái. */
-function brushGroups(genre) {
+/** Ô cơ chế tự tạo trong Xưởng mã (ký hiệu 1-9): như một cơ chế, hành vi do mã quyết định. */
+const customTile = (project, ch) => {
+  const t = project.code?.tiles?.[ch];
+  return t && CUSTOM_TILES.includes(ch) ? { name: t.name, icon: '🧩', color: t.color, desc: `Ô cơ chế tự tạo${t.solid ? ' (ô đặc)' : ''} - hành vi viết bằng mã ở Xưởng mã (file tile/${ch}.js).`, props: CUSTOM_TILE_PROPS } : null;
+};
+const openCode = (path) => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: path }));
+function brushGroups(genre, project) {
   const b = BASE[genre];
   const mech = mechFor(genre).map(([ch, m]) => [ch, `${m.icon} ${m.name}`, m.color]);
+  const custom = Object.keys(project?.code?.tiles ?? {}).map((ch) => customTile(project, ch)).filter(Boolean);
   return [
+    ['🧩 Ô tự tạo (viết bằng mã)', Object.keys(project?.code?.tiles ?? {}).filter((ch) => customTile(project, ch)).map((ch, i) => [ch, `🧩 ${custom[i].name}`, custom[i].color])],
     ['Địa hình', [...b.terrain, ...mech.filter(([ch]) => TERRAIN_MECH.includes(ch))]],
     ['Cơ chế (công tắc, cổng, dịch chuyển...)', mech.filter(([ch]) => !TERRAIN_MECH.includes(ch) && !THING_MECH.includes(ch))],
     ['Đồ vật', [...b.things, ...mech.filter(([ch]) => THING_MECH.includes(ch))]],
@@ -49,7 +59,7 @@ const BRUSH_DND = 'text/x-tg-brush';
 const ENEMY_DND = 'text/x-tg-enemy';
 const ZOOMS = { 8: 'Nhỏ', 12: 'Vừa', 16: 'To', 22: 'Rất to' };
 const ROLE_MARK = { shambler: 'e', brute: 'b', archer: 'a', bat: 'f', 'td-chaser': 'e', 'td-tank': 'b', 'td-shooter': 'a' };
-const state = { biome: 0, brush: '#', tool: 'pen', zoom: 12, undo: [], redo: [], aiPrompt: '', aiBusy: false, aiMsg: '', sel: null, region: null, clip: null, openGroups: { 0: true, 1: true, 2: true, 3: true } };
+const state = { biome: 0, brush: '#', tool: 'pen', zoom: 12, undo: [], redo: [], aiPrompt: '', aiBusy: false, aiMsg: '', sel: null, region: null, clip: null, openGroups: { 1: true, 2: true, 3: true, 4: true } };
 
 /** Bản đồ trắng: khung tường, sàn ở dưới (màn hình ngang) hoặc phòng kín (nhìn từ trên), có sẵn P và D. */
 export function blankMap(genre, w, hh) {
@@ -118,6 +128,11 @@ export function checkMap(project, biome) {
   if (biome.boss && !count('B')) out.push(['warn', 'Vùng có trùm nhưng chưa vẽ ô trùm (B) - trùm sẽ đứng cạnh cổng.']);
   if (count('B') && !biome.boss) out.push(['warn', 'Có ô trùm (B) nhưng vùng chưa chọn trùm (bảng bên phải) - ô này bỏ trống.']);
   if (!/[ebaf]/.test(all)) out.push(['warn', 'Chưa có chỗ đặt kẻ địch (e / b / a' + (td ? '' : ' / f') + ').']);
+  for (const ch of CUSTOM_TILES) {
+    if (!all.includes(ch)) continue;
+    if (!project.code?.tiles?.[ch]) out.push(['error', `Có ô "${ch}" nhưng chưa tạo ô cơ chế ${ch} trong Xưởng mã - ô này sẽ trống.`]);
+    else if (!project.code?.files?.[`tile/${ch}.js`]?.code?.trim()) out.push(['tip', `Ô "${project.code.tiles[ch].name}" chưa có mã - mới chỉ là ô màu${project.code.tiles[ch].solid ? ' đặc' : ''}. Mở Xưởng mã để viết hành vi.`]);
+  }
   // cơ chế
   const cells = (ch) => rows.flatMap((r, y) => [...r].map((c, x) => (c === ch ? { x, y, p: cellProps(biome.map, x, y, ch) } : null)).filter(Boolean));
   const swCh = new Set(cells('s').map((c) => Number(c.p.ch)));
@@ -199,7 +214,8 @@ function thumb(project, id, onLoad) {
 export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const redraw = () => mapPanel(host, project, changed, { onPlay, go });
   const td = project.genre === 'topdown';
-  const groups = brushGroups(td ? 'topdown' : 'platformer');
+  const groups = brushGroups(td ? 'topdown' : 'platformer', project);
+  const mechOf = (ch) => MECHANICS[ch] ?? customTile(project, ch);
   const brushes = groups.flatMap(([, list]) => list);
   state.biome = Math.min(state.biome, project.biomes.length - 1);
   const biome = project.biomes[state.biome];
@@ -381,7 +397,8 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
       ctx.lineWidth = 1;
     }
     const m = MECHANICS[ch];
-    if (m) {
+    if (CUSTOM_TILES.includes(ch)) label(ch, '#120d1b', 0.6);
+    else if (m) {
       label(m.icon, '#120d1b', 0.6);
       if (ch === 's' || ch === 'T') corner(pr().ch);
     } else label(ch);
@@ -497,7 +514,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     }
     paintAll();
   };
-  const hasProps = (ch) => Boolean(MECHANICS[ch]?.props?.length) || ENEMY_MARKS.includes(ch);
+  const hasProps = (ch) => Boolean(mechOf(ch)?.props?.length) || ENEMY_MARKS.includes(ch);
   const select = (x, y) => {
     state.sel = inside(x, y) ? { x, y } : null;
     renderInspector();
@@ -763,7 +780,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     }
     const ch = grid[s.y][s.x];
     const key = propsKey(s.x, s.y);
-    const m = MECHANICS[ch];
+    const m = mechOf(ch);
     const cur = cellProps({ props }, s.x, s.y, ch);
     const setProp = (k, v) => {
       snapshot();
@@ -824,6 +841,8 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
         } }, '🗑 Xoá ô này'),
         !TERRAIN.includes(ch) ? h('button', { type: 'button', class: 'btn small', title: 'Dùng làm cọ để đặt thêm', onclick: () => ((state.brush = ch), (state.tool = 'pen'), redraw()) }, '✏ Đặt thêm') : null,
       ) : null,
+      m && (CUSTOM_TILES.includes(ch) || CODE_TILES.includes(ch)) ? h('button', { type: 'button', class: 'btn small', 'data-open-code': `tile/${ch}.js`, onclick: () => openCode(`tile/${ch}.js`) },
+        CUSTOM_TILES.includes(ch) ? '</> Sửa mã của ô này' : project.code?.files?.[`tile/${ch}.js`] ? '</> Sửa mã cơ chế này' : '</> Viết lại cơ chế này bằng mã') : null,
     );
   }
 
@@ -940,7 +959,8 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     return b;
   }));
   const groupBox = ([title, list], i) => {
-    const d = h('details', { class: 'brush-box', open: state.openGroups[i] }, h('summary', {}, title), h('div', { class: 'brushes' }, ...list.map(brushButton)));
+    const extra = i === 0 ? h('button', { type: 'button', class: 'btn small', id: 'map-new-code-tile', onclick: () => openCode('tile/new') }, '＋ Tạo ô cơ chế mới bằng mã') : null;
+    const d = h('details', { class: 'brush-box', open: state.openGroups[i] ?? (i !== 0 || list.length > 0) }, h('summary', {}, title), h('div', { class: 'brushes' }, ...list.map(brushButton)), list.length || i !== 0 ? null : h('p', { class: 'muted small' }, 'Tự tạo cơ chế mới (băng trơn, bẫy nổ, gió đẩy...) và viết hành vi bằng mã - AI viết giúp.'), extra);
     d.addEventListener('toggle', () => (state.openGroups[i] = d.open));
     return d;
   };
