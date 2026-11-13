@@ -165,7 +165,13 @@ function testCurrent() {
 }
 
 function show(id) {
+  // rời tab Chơi thử: tắt hẳn game (không chạy ngầm, không phát nhạc)
+  if (id !== 'play' && frame) {
+    paneEls.play.replaceChildren();
+    frame = null;
+  }
   tab = id;
+  syncDock();
   // ghi nhớ các bước đã ghé (cho thanh bước)
   const step = STEPS.find((st) => st.tabs.includes(id));
   if (step && store.project && !store.project.meta?.visited?.[step.id]) {
@@ -400,6 +406,17 @@ function renderPlay(el) {
     ...[note, errorNote].filter(Boolean),
     h('div', { class: 'play-wrap' }, frame),
   );
+}
+// lỡ bấm ra ngoài khung game (nút, thanh công cụ): phím chơi vẫn điều khiển game, không cuộn trang / bấm lại nút "Chơi lại"
+const GAME_KEYS = /^(Arrow|Key[ADWSZXCJKLVQHEFP]$|Space$|Shift)/;
+for (const type of ['keydown', 'keyup']) {
+  document.addEventListener(type, (e) => {
+    if (tab !== 'play' || !frame?.contentWindow || !GAME_KEYS.test(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]') || drawerMode) return;
+    e.preventDefault();
+    frame.contentWindow.dispatchEvent(new KeyboardEvent(type, { code: e.code, key: e.key, repeat: e.repeat }));
+    if (type === 'keydown') frame.focus();
+  });
 }
 window.addEventListener('message', (e) => {
   if (e.data?.type !== 'tg-ready') return;
@@ -681,12 +698,20 @@ function reloadDock() {
   dockFrame = h('iframe', { class: 'play-frame dock-play', src: `play.html?embed=1&preview=1&t=${Date.now()}`, title: 'Xem trước', allow: 'fullscreen; gamepad; autoplay' });
   dock.querySelector('.dock-frame').replaceChildren(dockFrame);
 }
+// đang ở tab Chơi thử thì khung xem trước bị ẩn: dừng nó để hai game không chạy cùng lúc (gây giật)
+function syncDock() {
+  if (!dockOpen) return;
+  if (tab === 'play') {
+    if (dockFrame) dock.querySelector('.dock-frame').replaceChildren();
+    dockFrame = null;
+  } else if (!dockFrame) reloadDock();
+}
 function toggleDock() {
   dockOpen = !dockOpen;
   localStorage.setItem('tg-web.split', dockOpen ? '1' : '0');
   dock.hidden = !dockOpen;
   document.body.classList.toggle('split', dockOpen);
-  if (dockOpen) reloadDock();
+  if (dockOpen) syncDock();
   else {
     dock.querySelector('.dock-frame').replaceChildren();
     dockFrame = null;
@@ -753,7 +778,6 @@ await store.boot();
 if (dockOpen) {
   dock.hidden = false;
   document.body.classList.add('split');
-  reloadDock();
 }
 renderContext();
 applyMode();

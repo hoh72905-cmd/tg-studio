@@ -14,8 +14,12 @@ const KEYMAP = {
   KeyE: 'interact', KeyF: 'interact',
   Escape: 'pause', KeyP: 'pause',
 };
-// W / ↑ cũng là nhảy (thói quen của nhiều người chơi)
-const ALSO = { up: 'jump' };
+// W / ↑ cũng là nhảy (thói quen của nhiều người chơi).
+// Phím nhảy thật (Space, Z, nút A, nút cảm ứng) có thêm hành động 'jumpkey' để phân biệt với ↑:
+// leo thang (giữ ↑) vẫn bấm Space để nhảy ra được, game nhìn từ trên vừa đi lên vừa bấm Space để lướt.
+const ALSO = { up: ['jump'], jump: ['jumpkey'] };
+const MOUSE = { mouse0: 'attack', mouse2: 'skill' };
+const withExtra = (action) => (action ? [action, ...(ALSO[action] ?? [])] : []);
 
 // Tay cầm chuẩn: A nhảy, B lăn, X chém, Y kỹ năng, LB tương tác, RB bình máu, Start tạm dừng
 const PAD = { 0: 'jump', 1: 'roll', 2: 'attack', 3: 'skill', 4: 'interact', 5: 'heal', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
@@ -31,6 +35,8 @@ class Input {
     this.enabled = true;
     this.lastDevice = 'keyboard';
 
+    this.held = new Set(); // phím / nút chuột đang giữ (mã nguồn), để nhả một phím không xoá hành động của phím khác
+
     window.addEventListener('keydown', (e) => {
       const action = KEYMAP[e.code];
       if (!action) return;
@@ -38,24 +44,29 @@ class Input {
       if (action !== 'pause' || document.activeElement === document.body || document.activeElement?.closest?.('#game-wrap')) e.preventDefault();
       this.lastDevice = 'keyboard';
       if (!e.repeat) this.tap(action);
-      this.keys.add(action);
-      if (ALSO[action]) this.keys.add(ALSO[action]);
+      this.held.add(e.code);
+      this.refresh();
     });
     window.addEventListener('keyup', (e) => {
-      const action = KEYMAP[e.code];
-      if (!action) return;
-      this.keys.delete(action);
-      if (ALSO[action]) this.keys.delete(ALSO[action]);
+      if (!KEYMAP[e.code]) return;
+      this.held.delete(e.code);
+      this.refresh();
     });
     window.addEventListener('blur', () => {
+      this.held.clear();
       this.keys.clear();
       this.virtual.clear();
     });
   }
 
+  /** Tính lại hành động đang giữ từ các phím đang giữ. */
+  refresh() {
+    this.keys = new Set();
+    for (const src of this.held) for (const a of withExtra(KEYMAP[src] ?? MOUSE[src])) this.keys.add(a);
+  }
+
   tap(action) {
-    this.tapped.add(action);
-    if (ALSO[action]) this.tapped.add(ALSO[action]);
+    for (const a of withExtra(action)) this.tapped.add(a);
   }
 
   /** Gắn chuột trái = chém, chuột phải = kỹ năng trên vùng game. */
@@ -66,17 +77,21 @@ class Input {
       if (!action) return;
       this.lastDevice = 'keyboard';
       this.tap(action);
-      this.keys.add(action);
+      this.held.add(`mouse${e.button}`);
+      this.refresh();
     });
-    window.addEventListener('mouseup', (e) => this.keys.delete(e.button === 0 ? 'attack' : 'skill'));
+    window.addEventListener('mouseup', (e) => {
+      this.held.delete(`mouse${e.button}`);
+      this.refresh();
+    });
   }
 
   setVirtual(action, on) {
     this.lastDevice = 'touch';
     if (on) {
       if (!this.virtual.has(action)) this.tap(action);
-      this.virtual.add(action);
-    } else this.virtual.delete(action);
+      for (const a of withExtra(action)) this.virtual.add(a);
+    } else for (const a of withExtra(action)) this.virtual.delete(a);
   }
 
   pollPad() {
@@ -85,12 +100,12 @@ class Input {
     for (const gp of pads) {
       if (!gp) continue;
       gp.buttons.forEach((b, i) => {
-        if (b.pressed && PAD[i]) this.pad.add(PAD[i]);
+        if (b.pressed && PAD[i]) for (const a of withExtra(PAD[i])) this.pad.add(a);
       });
       const [ax = 0, ay = 0] = gp.axes;
       if (ax < -0.4) this.pad.add('left');
       if (ax > 0.4) this.pad.add('right');
-      if (ay < -0.6) this.pad.add('up');
+      if (ay < -0.6) for (const a of withExtra('up')) this.pad.add(a);
       if (ay > 0.6) this.pad.add('down');
     }
     if (this.pad.size) this.lastDevice = 'gamepad';
@@ -117,6 +132,7 @@ class Input {
   flush() {
     this.tapped.clear();
     this.justPressed.clear();
+    this.held.clear();
     this.keys.clear();
     this.virtual.clear();
   }

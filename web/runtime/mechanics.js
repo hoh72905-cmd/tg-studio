@@ -3,6 +3,7 @@
 import { sfx } from './audio.js';
 import { userSprite } from './custom.js';
 import { input } from './input.js';
+import { project } from './project.js';
 
 const T = 16;
 
@@ -234,7 +235,8 @@ export function buildMechanics(scene, list) {
         break;
       case 'A': {
         if (!p.sprite) break;
-        const s = userSprite(scene, p.sprite, cx(x), bottom(y), Number(p.size) || 24, { min: 8, max: 96 });
+        // "Chiều cao" đặt trên ô bản đồ được ưu tiên hơn chiều cao mặc định của hình
+        const s = userSprite(scene, p.sprite, cx(x), bottom(y), 24, { min: 8, max: 96, height: Number(p.size) || 0 });
         if (!s) break;
         s.setOrigin(0.5, 1).setDepth(td ? 6 : 4).setFlipX(Boolean(p.flip) !== Boolean(s.flipInvert));
         keep(s);
@@ -364,12 +366,17 @@ export function buildMechanics(scene, list) {
         const on = inSet(st.ladders, pl.x, pl.y) || inSet(st.ladders, pl.x, pl.feet - 1);
         const up = input.down('up');
         const dn = input.down('down');
-        const realJump = input.pressed('jump') && !up; // ↑ cũng là phím nhảy: chỉ Space mới nhảy ra khỏi thang
-        if (on && !pl.climbing && (up || (dn && !pl.grounded))) pl.climbing = true;
+        const realJump = input.pressed('jumpkey'); // ↑ cũng là phím nhảy: chỉ phím nhảy thật (Space...) mới nhảy ra khỏi thang
+        st.ladderCd = Math.max(0, (st.ladderCd ?? 0) - dt);
+        if (on && !pl.climbing && !st.ladderCd && (up || (dn && !pl.grounded))) pl.climbing = true;
         if (pl.climbing && (!on || realJump || pl.state === 'roll')) {
           pl.climbing = false;
           body.setAllowGravity(true);
           if (!on && up) body.setVelocityY(-170); // lên tới đỉnh thang: bước lên mép
+          else if (realJump && pl.state !== 'roll') {
+            pl.jump?.(Number(project().hero.jump) || 300); // nhảy ra khỏi thang
+            st.ladderCd = 0.4; // không bám lại ngay khi vẫn đang giữ ↑
+          }
         }
         if (pl.climbing) {
           body.setAllowGravity(false);

@@ -105,7 +105,7 @@ class TdPlayer {
       body.setVelocity(0, 0);
       return this.sync(dt);
     }
-    const dodge = input.pressed('roll') || (input.pressed('jump') && !input.down('up'));
+    const dodge = input.pressed('roll') || input.pressed('jumpkey'); // Space lướt (kể cả khi đang giữ W / ↑ để đi lên)
     if (dodge && this.rollCd === 0 && (this.state === 'normal' || (this.state === 'attack' && this.hitDone) || (this.state === 'hurt' && this.stateTime > 0.12))) {
       this.state = 'roll';
       this.stateTime = 0;

@@ -280,6 +280,7 @@ app.whenReady().then(async () => {
     const cf = () => frameOf('play.html?embed');
     await waitFor(() => cf() && cf().executeJavaScript(`document.querySelectorAll('.tt-node').length === 9`), 20000, 'bản đồ chinh phục');
     check('Bản đồ chinh phục: 9 màn, chỉ màn đầu mở', await cf().executeJavaScript(`document.querySelectorAll('.tt-node:not(.locked)').length === 1`));
+    check('Khung chơi thử nằm trọn trong màn hình (không bị cắt đáy)', await js(`(() => { const f = document.querySelector('.pane-play .play-frame').getBoundingClientRect(); const w = document.querySelector('.play-wrap').getBoundingClientRect(); return f.height > 200 && f.bottom <= w.bottom + 1 && f.right <= w.right + 1; })()`), await js(`JSON.stringify([document.querySelector('.pane-play .play-frame').getBoundingClientRect(), document.querySelector('.play-wrap').getBoundingClientRect()])`));
     await sleep(500);
     await shot('00b0-worldmap');
     await cf().executeJavaScript(`(document.querySelector('.tt-node:not(.locked)').click(), true)`);
@@ -332,6 +333,13 @@ app.whenReady().then(async () => {
     check('Chia đôi màn hình: game chạy cạnh trình biên tập', await js(`!document.querySelector('#dock').hidden && document.body.classList.contains('split')`));
     await sleep(500);
     await shot('00b5-split');
+    // sang tab Chơi thử: khung xem trước dừng (không chạy 2 game cùng lúc); rời tab Chơi thử: game chơi thử tắt hẳn
+    await js(`TG_EDITOR.show('play'), true`);
+    await sleep(300);
+    check('Đang chơi thử: khung xem trước chia đôi tạm dừng (không chạy 2 game)', await js(`!document.querySelector('#dock iframe') && document.querySelectorAll('iframe.play-frame').length === 1`));
+    await js(`TG_EDITOR.show('biomes'), true`);
+    await sleep(300);
+    check('Rời tab Chơi thử: game chơi thử tắt hẳn, xem trước chạy lại', await js(`!document.querySelector('.pane-play iframe') && !!document.querySelector('#dock iframe')`));
     await js(`(document.querySelector('#btn-split').click(), true)`);
     // chơi trên điện thoại: link chứa cả game
     await js(`(document.querySelector('#btn-phone').click(), true)`);
@@ -501,6 +509,10 @@ app.whenReady().then(async () => {
       for (let y = 6; y <= 11; y++) put(26, y, 'H');
       put(24, 6, '='); put(25, 6, '='); put(27, 6, '='); put(28, 6, '=');
       put(18, 11, 'e'); put(30, 11, 'L'); put(31, 11, '~'); put(32, 11, '~'); put(5, 7, 'M', { dist: 3 }); put(37, 11, 'D');
+      // hình khai báo 5 khung nhưng ảnh chỉ có 1 khung (trước đây làm game đứng ở "Đang tải…")
+      const one = document.createElement('canvas'); one.width = 8; one.height = 8; one.getContext('2d').fillRect(1, 1, 6, 6);
+      TG_EDITOR.store.project.assets.badframes = { kind: 'image', name: 'Sai số khung', src: one.toDataURL(), w: 8, h: 8, frameW: 8, frameH: 8, frames: 5, start: 3, fps: 6, size: 0, facesLeft: false };
+      put(36, 11, 'A', { sprite: 'badframes', size: 32 });
       const b = TG_EDITOR.store.project.biomes[0];
       b.map = { rows: g.map((r) => r.join('')), props }; b.useMap = true;
       TG_EDITOR.store.changed('map'); TG_EDITOR.show('rooms'); return true; })()`);
@@ -537,12 +549,15 @@ app.whenReady().then(async () => {
     await mj(`s.interactables.find((i) => i.label === 'Dịch chuyển' && i.x === 16 * 16 + 8).use(); return true;`);
     await sleep(100);
     check('Cổng dịch chuyển: tới cổng cùng kênh', await mj(`return pl.x > 33 * 16 && pl.x < 35 * 16;`));
-    await mj(`pl.body.body.reset(20 * 16 + 8, 9 * 16); return true;`);
+    // theo dõi vận tốc từng khung (lấy mẫu thưa có thể bỏ lỡ cú bật)
+    await mj(`window.__minVy = 0; const t = () => { if (s.player?.body?.body) __minVy = Math.min(__minVy, s.player.body.body.velocity.y); window.__vyT = requestAnimationFrame(t); }; t(); pl.body.body.reset(20 * 16 + 8, 9 * 16); return true;`);
     let bounced = false;
-    for (let i = 0; i < 20 && !bounced; i++) {
+    for (let i = 0; i < 30 && !bounced; i++) {
       await sleep(50);
-      bounced = await mj(`return pl.body.body.velocity.y < -350;`);
+      bounced = await mj(`return __minVy < -350;`);
     }
+    if (!bounced) console.log('    vy min:', await mj(`return { minVy: __minVy, x: pl.x, y: pl.y, springs: st.springs.length };`));
+    await mj(`cancelAnimationFrame(__vyT); return true;`);
     check('Bệ nhún: bật nhảy thật cao', bounced);
     await sleep(1500);
     await mj(`pl.body.body.reset(26 * 16 + 8, 12 * 16 - 10); return true;`);
@@ -553,7 +568,40 @@ app.whenReady().then(async () => {
     const climb = await mj(`return { climbing: Boolean(pl.climbing), y: pl.y };`);
     await frameOf('play.html?embed').executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowUp' })), true`);
     check('Thang: giữ ↑ để leo lên', climb.climbing && climb.y < ly0 - 20, JSON.stringify({ ly0, climb }));
+    {
+      // đang giữ ↑ trên thang, bấm Space: nhảy ra khỏi thang
+      const pf = frameOf('play.html?embed');
+      await mj(`pl.body.body.reset(26 * 16 + 8, 12 * 16 - 10); return true;`);
+      await sleep(200);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' })), true`);
+      await sleep(250);
+      await pf.executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })), true`);
+      await sleep(80);
+      const off = await mj(`return { climbing: Boolean(pl.climbing), vy: pl.body.body.velocity.y };`);
+      await pf.executeJavaScript(`['Space', 'ArrowUp'].forEach((c) => window.dispatchEvent(new KeyboardEvent('keyup', { code: c }))), true`);
+      check('Thang: đang giữ ↑ vẫn bấm Space nhảy ra được', !off.climbing && off.vy < -100, JSON.stringify(off));
+      // giữ cả A và ←, nhả A: vẫn đi sang trái
+      await pf.executeJavaScript(`['KeyA', 'ArrowLeft'].forEach((c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c }))), window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' })), true`);
+      await sleep(60);
+      check('Nhả một trong hai phím cùng hướng: nhân vật vẫn đi', await pf.executeJavaScript(`(async () => { const { input } = await import('./runtime/input.js'); const r = input.down('left'); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' })); await new Promise((ok) => setTimeout(ok, 60)); return r && !input.down('left'); })()`));
+      // phím bấm trên trang biên tập (ngoài khung game) được chuyển vào game
+      await js(`(document.querySelector('.play-bar strong')?.click(), document.activeElement?.blur?.(), document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'd', bubbles: true })), true)`);
+      await sleep(60);
+      const fwd = await pf.executeJavaScript(`import('./runtime/input.js').then(({ input }) => input.down('right'))`);
+      await js(`(document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', key: 'd', bubbles: true })), true)`);
+      check('Bấm phím ngoài khung game vẫn điều khiển nhân vật', fwd);
+    }
     check('Bục di chuyển, nước, dung nham, biển báo, trang trí hình động: chạy không lỗi', await mj(`return st.platforms.length === 1 && st.water.size === 2 && st.lava.length === 1 && s.interactables.some((i) => i.label === 'Đọc biển báo') && s.objects.some((o) => o.isUser) && !(window.TG_ERRORS ?? []).length;`));
+    check('Hình khai báo thừa khung vẫn chạy, chiều cao đặt trên ô bản đồ được áp dụng', await mj(`const o = s.objects.find((x) => x.texture?.key === 'user-badframes'); return !!o && Math.round(o.displayHeight) === 32;`));
+    // rơi xuống vực (bản đồ vẽ tay có hố ở đáy): quay lại chỗ đứng an toàn, mất ít máu
+    const hp0 = await mj(`return s.run.hp;`);
+    await mj(`pl.body.body.reset(22 * 16, 14 * 16 + 40); return true;`);
+    await sleep(300);
+    const fell = await mj(`return { y: pl.y, hp: s.run.hp, state: pl.state };`);
+    check('Rơi khỏi đáy bản đồ: quay lại chỗ đứng an toàn và mất ít máu', fell.y < 14 * 16 && fell.hp < hp0 && fell.state !== 'dead', JSON.stringify({ hp0, fell }));
+    await mj(`pl.body.body.reset(-30, 11 * 16); return true;`);
+    await sleep(150);
+    check('Không đi ra ngoài mép trái bản đồ', await mj(`return pl.body.body.left >= 0;`));
     await js(`(() => { TG_EDITOR.store.project.biomes[0].useMap = false; TG_EDITOR.store.changed('map'); TG_EDITOR.show('rooms'); document.querySelector('[data-map-mode="rooms"]').click(); return true; })()`);
     await sleep(200);
     // ================= Thể loại nhìn từ trên (hầm ngục rot.js) =================
@@ -625,6 +673,16 @@ app.whenReady().then(async () => {
     await tkey('KeyD', 'keyup');
     const p1 = await tdj(`({ x: ${tds}.player.x, y: ${tds}.player.y })`);
     check('Đi chéo 8 hướng (S + D)', (p1.x - p0.x > 8 || p1.y - p0.y > 8), JSON.stringify([p0, p1]));
+    await sleep(500);
+    await tkey('KeyW', 'keydown');
+    await sleep(120);
+    await tkey('Space', 'keydown');
+    await sleep(40);
+    const dashUp = await tdj(`${tds}.player.state`);
+    await tkey('Space', 'keyup');
+    await tkey('KeyW', 'keyup');
+    check('Nhìn từ trên: đang giữ W đi lên vẫn bấm Space lướt được', dashUp === 'roll', dashUp);
+    await sleep(500);
     const tdBefore = await tdj(`(() => { const s = ${tds}; const e = s.enemies.find((x) => !x.dead && !x.boss); e.body.body.reset(s.player.x + 14, s.player.y); s.player.aim = 0; s.player.lastMouse = -Infinity; window.__t = e; return e.hp; })()`);
     await tkey('KeyJ', 'keydown');
     await sleep(60);

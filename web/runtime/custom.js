@@ -50,13 +50,16 @@ export function createUserAnims(scene) {
  * Tạo sprite từ hình, cao `defaultHeight` px trong game (hoặc theo "chiều cao hiển thị" của hình).
  * Trả về null nếu không có hình (khi đó dùng hình có sẵn của engine).
  */
-export function userSprite(scene, id, x, y, defaultHeight, { min = 0, max = Infinity } = {}) {
+export function userSprite(scene, id, x, y, defaultHeight, { min = 0, max = Infinity, height: forced = 0 } = {}) {
   const a = spriteInfo(id);
   const key = userKey(id);
   if (!a || !scene.textures.exists(key)) return null;
-  const sprite = scene.add.sprite(x, y, key, a.start | 0);
-  if (scene.anims.exists(key)) sprite.play({ key, startFrame: Math.floor(Math.random() * Math.max(1, a.frames | 0)) });
-  const height = Math.min(max, Math.max(min, a.size > 0 ? a.size : defaultHeight));
+  // số khung khai báo có thể nhiều hơn số khung thật trong ảnh: chỉ dùng khung có thật (tránh game đứng ở "Đang tải…")
+  const anim = scene.anims.get(key);
+  const frames = anim?.frames ?? [];
+  const sprite = scene.add.sprite(x, y, key, frames[0]?.textureFrame ?? 0);
+  if (frames.length) sprite.play({ key, startFrame: Math.floor(Math.random() * frames.length) });
+  const height = Math.min(max, Math.max(min, forced > 0 ? forced : a.size > 0 ? a.size : defaultHeight));
   const scale = height / Math.max(1, a.frameH);
   // phóng to theo số nguyên khi gần đúng để pixel sắc nét
   sprite.setScale(Math.abs(scale - Math.round(scale)) < 0.15 && scale >= 0.85 ? Math.round(scale) : scale);

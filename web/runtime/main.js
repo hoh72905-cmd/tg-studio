@@ -77,7 +77,9 @@ createUI(document.getElementById('ui'), game, { embedded });
 function fitStage() {
   const stage = document.getElementById('stage');
   const z = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-  const k = z >= 1 && !save.settings.fill ? Math.floor(z) : z;
+  // bội số nguyên chỉ khi không làm game nhỏ đi quá 15% (khung 900px không bị co về 1× = 480px)
+  const n = Math.floor(z);
+  const k = n >= 1 && n / z >= 0.85 && !save.settings.fill ? n : z;
   stage.style.width = `${Math.floor(VIEW_W * k)}px`;
 }
 window.addEventListener('resize', fitStage);

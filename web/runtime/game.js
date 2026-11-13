@@ -476,6 +476,7 @@ export class GameScene extends Phaser.Scene {
     this.crates = null;
     this.boss = null;
     this.mech = null;
+    this.safeSpot = null;
     this.cameras.main.stopFollow();
   }
 
@@ -976,6 +977,50 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Bản đồ vẽ tay có thể có hố ở đáy hoặc thiếu tường hai bên: không cho người chơi ra khỏi bản đồ,
+   * rơi xuống hố thì mất máu và quay lại chỗ đứng an toàn gần nhất; kẻ địch rơi khỏi bản đồ thì chết.
+   */
+  keepInWorld(player) {
+    const W = this.level.width * 16;
+    const H = this.level.height * 16;
+    const b = player.body?.body;
+    if (b && player.state !== 'dead') {
+      // thân vật lý nằm giữa hình (setSize căn giữa) nên reset(x, y) đặt tâm thân tại x, y
+      if (b.left < 0 || b.right > W) {
+        b.reset(Math.max(b.halfWidth, Math.min(W - b.halfWidth, b.center.x)), b.center.y);
+        b.setVelocityX(0);
+      }
+      if (player.grounded && !player.climbing && b.bottom <= H) {
+        // chỉ nhớ chỗ đứng trên nền cố định (không phải gạch vỡ / bục di chuyển)
+        const tx = Math.floor(b.center.x / 16);
+        const ty = Math.floor((b.bottom + 1) / 16);
+        const fixed = ['#', '='].includes(this.level.grid?.[ty]?.[tx]) && !this.mech?.state.crumbles.some((c) => c.x === tx && c.y === ty);
+        if (fixed) this.safeSpot = { x: b.center.x, y: b.bottom };
+      }
+      if (b.top > H + 8) {
+        const start = this.level.entities?.find((e) => e.type === 'player');
+        const spot = this.safeSpot ?? { x: start?.x ?? 48, y: start?.y ?? 48 };
+        const dmg = Math.max(5, Math.round(this.run.maxHp * 0.15));
+        b.reset(spot.x, spot.y - b.halfHeight - 1);
+        b.setVelocity(0, 0);
+        this.run.hp -= dmg;
+        this.fx.number(player.x, player.y - 14, dmg, 'red');
+        this.toast('Rơi xuống vực!');
+        if (this.run.hp <= 0) {
+          this.run.hp = 0;
+          player.die();
+        } else player.iframes = Math.max(player.iframes, 1);
+      }
+    }
+    for (const e of this.enemies) {
+      if (!e.dead && e.body?.body && e.body.body.top > H + 16) {
+        e.hp = 0;
+        e.die();
+      }
+    }
+  }
+
   // ================================================================ vòng lặp
   update(time, delta) {
     for (const layer of this.parallax ?? []) layer.tilePositionX = Math.round(this.cameras.main.scrollX * layer.factor);
@@ -1006,6 +1051,7 @@ export class GameScene extends Phaser.Scene {
     const player = this.player;
     player.update(dt);
     this.mech?.update(dt);
+    this.keepInWorld(player);
     const cam = this.cameras.main;
     const view = new Phaser.Geom.Rectangle(cam.scrollX - 160, cam.scrollY - 120, 480 + 320, 270 + 240);
     for (const enemy of this.enemies) {

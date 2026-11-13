@@ -101,8 +101,10 @@ textarea { resize: vertical; width: 100%; }
 /* chơi thử */
 .pane-play { flex-direction: column; }
 .play-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; font-size: 13px; }
-.play-wrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; background: #050308; }
+.play-wrap { flex: 1; min-height: 0; display: grid; place-items: center; background: #050308; container-type: size; overflow: hidden; }
 .play-frame { width: min(100%, calc((100vh - 220px) * 16 / 9)); aspect-ratio: 16 / 9; border: 0; border-radius: 6px; background: #000; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
+/* khung game luôn vừa vùng còn trống (không bị cắt mất thanh máu / phím bấm ở dưới) */
+.play-wrap > .play-frame { width: min(100cqw - 24px, (100cqh - 24px) * 16 / 9); }
 
 @media (max-width: 860px) {
   .workspace { flex-direction: column; }
@@ -111,6 +113,8 @@ textarea { resize: vertical; width: 100%; }
   main { overflow: auto; }
   .side, .side.right { width: auto; border: 0; border-bottom: 1px solid var(--border); }
   .upgrade { grid-template-columns: 1fr 1fr; }
+  .play-wrap { container-type: normal; padding: 8px; }
+  .play-wrap > .play-frame { width: 100%; }
 }
 
 .tile-picker { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
