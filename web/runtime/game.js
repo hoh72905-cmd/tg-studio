@@ -825,14 +825,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false }) {
-    const sprite = this.add.sprite(x, y, key, 0).setDepth(35);
+  /**
+   * Bắn đạn. Ngoài đạn có sẵn (arrow, knife, bomb, fireball) còn nhận (cho kỹ năng tự tạo):
+   * scale, tint, pierce (số mục tiêu xuyên thêm), onHit(mục tiêu), trail (hiệu ứng hạt kéo theo), homing (độ bám mục tiêu),
+   * radius (cỡ vùng trúng), ghost (xuyên tường), spin (tự xoay), glow (màu phát sáng).
+   */
+  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false, scale = 1, tint = null, pierce = 0, onHit = null, trail = null, homing = 0, radius = 4, ghost = false, spin = false, glow = null }) {
+    const sprite = this.add.sprite(x, y, key, 0).setDepth(35).setScale(scale);
     if (anim) sprite.play(anim);
-    if (key === 'fireball') {
-      const glow = this.add.image(x, y, 'glow').setTint(0xff7a3d).setAlpha(0.6).setBlendMode('ADD').setDepth(34);
-      sprite.glow = glow;
+    else if (this.anims.exists(key) && key.startsWith('user-')) sprite.play(key);
+    if (tint != null) sprite.setTint(tint);
+    if (key === 'fireball' || glow != null) {
+      sprite.glow = this.add.image(x, y, 'glow').setTint(glow ?? 0xff7a3d).setAlpha(0.6).setBlendMode('ADD').setDepth(34).setScale(Math.max(0.6, scale * 0.9));
     }
-    this.projectiles.push({ sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set() });
+    const p = { sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set(), pierce, onHit, trail, homing, radius, ghost, spin };
+    this.projectiles.push(p);
+    return p;
   }
 
   updateProjectiles(dt) {
@@ -840,18 +848,42 @@ export class GameScene extends Phaser.Scene {
       const s = p.sprite;
       p.life -= dt;
       p.vy += p.gravity * dt;
+      // bám mục tiêu: xoay dần vận tốc về phía kẻ địch gần nhất (hoặc người chơi nếu là đạn của kẻ địch)
+      if (p.homing) {
+        let target = null;
+        if (p.owner === 'player') {
+          let best = 240;
+          for (const e of this.enemies) {
+            if (e.dead || p.hit.has(e)) continue;
+            const d = Math.hypot(e.x - s.x, e.y - s.y);
+            if (d < best) { best = d; target = e; }
+          }
+        } else target = this.player;
+        if (target) {
+          const sp = Math.hypot(p.vx, p.vy) || 1;
+          const cur = Math.atan2(p.vy, p.vx);
+          const want = Math.atan2(target.y - 4 - s.y, target.x - s.x);
+          const diff = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+          const a = cur + Phaser.Math.Clamp(diff, -p.homing * dt, p.homing * dt);
+          p.vx = Math.cos(a) * sp;
+          p.vy = Math.sin(a) * sp;
+        }
+      }
       s.x += p.vx * dt;
       s.y += p.vy * dt;
-      if (p.key !== 'fireball' && p.key !== 'bomb') s.setRotation(Math.atan2(p.vy, p.vx));
+      if (p.spin) s.rotation += dt * 14;
+      else if (p.key !== 'fireball' && p.key !== 'bomb') s.setRotation(Math.atan2(p.vy, p.vx));
       else if (p.key === 'bomb') s.rotation += p.vx * dt * 0.08;
       if (s.glow) s.glow.setPosition(s.x, s.y);
+      if (p.trail && Math.random() < 0.6) this.fx.burst(p.trail, s.x, s.y, 1);
       let done = p.life <= 0;
-      if (!done && this.solidAt(s.x, s.y)) {
+      if (!done && !p.ghost && this.solidAt(s.x, s.y)) {
         done = true;
         this.fx.burst(p.key === 'fireball' ? 'embers' : 'sparks', s.x, s.y, 6);
       }
       if (!done && p.owner === 'player') {
-        const box = new Phaser.Geom.Rectangle(s.x - 4, s.y - 3, 8, 6);
+        const r = p.radius;
+        const box = new Phaser.Geom.Rectangle(s.x - r, s.y - r * 0.75, r * 2, r * 1.5);
         for (const enemy of this.enemies) {
           if (enemy.dead || p.hit.has(enemy) || !Phaser.Geom.Rectangle.Overlaps(box, enemy.rect())) continue;
           if (p.bomb) {
@@ -859,17 +891,37 @@ export class GameScene extends Phaser.Scene {
             break;
           }
           p.hit.add(enemy);
-          const applied = enemy.takeHit(p.damage, { fromX: s.x - Math.sign(p.vx) * 10, knock: 60 });
+          const applied = enemy.takeHit(p.damage, { fromX: s.x - Math.sign(p.vx) * 10, fromY: s.y - Math.sign(p.vy) * 10, knock: 60 });
           this.fx.number(enemy.x, enemy.y - enemy.height / 2 - 2, applied, 'white');
           this.fx.burst('sparks', s.x, s.y, 5);
           this.player.onDealDamage(applied);
           sfx('hit');
-          done = true;
-          break;
+          if (p.onHit) {
+            try {
+              p.onHit(enemy);
+            } catch (err) {
+              console.warn('Lỗi hiệu ứng khi trúng', err);
+            }
+          }
+          if (p.pierce > 0) p.pierce--;
+          else {
+            done = true;
+            break;
+          }
         }
       } else if (!done && p.owner === 'enemy' && this.player) {
-        const box = new Phaser.Geom.Rectangle(s.x - 3, s.y - 3, 6, 6);
-        if (Phaser.Geom.Rectangle.Overlaps(box, this.player.rect()) && this.player.hurt(p.damage, s.x - p.vx * 0.1)) done = true;
+        const r = Math.max(3, p.radius - 1);
+        const box = new Phaser.Geom.Rectangle(s.x - r, s.y - r, r * 2, r * 2);
+        if (Phaser.Geom.Rectangle.Overlaps(box, this.player.rect()) && this.player.hurt(p.damage, s.x - p.vx * 0.1, { fromY: s.y - p.vy * 0.1 })) {
+          done = true;
+          if (p.onHit) {
+            try {
+              p.onHit(this.player);
+            } catch (err) {
+              console.warn('Lỗi hiệu ứng khi trúng', err);
+            }
+          }
+        }
       }
       if (done) {
         if (p.bomb) this.explode(s.x, s.y, p.damage);

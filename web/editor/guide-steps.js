@@ -18,10 +18,10 @@ export const VISUAL_STEPS = [
     id: 'workspace', tab: 'project', title: 'Giao diện làm việc',
     intro: 'Khi đang làm game, các phần cố định này luôn ở cùng một chỗ.',
     marks: [
-      { sel: '#tabs', text: 'Thanh bên: các phần của game, xếp theo thứ tự làm.' },
-      { sel: '#stepper', text: 'Thanh 6 bước: bước đang làm sáng màu, bước đã làm có dấu ✓.' },
-      { sel: '#btn-test-step', text: '▶ Thử ngay: chơi thử đúng phần vừa làm.' },
-      { sel: '#btn-next-step', text: 'Bước tiếp: sang bước sau.' },
+      { sel: '#tabs', text: 'Cột trái: 7 bước làm game theo thứ tự, dấu ✓ là bước đã làm.' },
+      { sel: '#subtabs', text: 'Trang con của bước đang mở.' },
+      { sel: '#btn-test-step', text: '▶ Thử…: chơi thử đúng phần đang làm ở trang này.' },
+      { sel: '#btn-next-step', text: 'Sang bước tiếp theo.' },
       { sel: '#btn-undo', text: 'Hoàn tác (Ctrl+Z) ở mọi bước.' },
       { sel: '#btn-check', text: 'Kiểm tra lỗi logic, bấm vào lỗi để tới chỗ sửa.' },
     ],
@@ -32,7 +32,6 @@ export const VISUAL_STEPS = [
     marks: [
       { sel: '.pane-rules .wz-grid.two', text: 'Chọn góc nhìn: màn hình ngang (nhảy) hoặc nhìn từ trên (đi 8 hướng).' },
       { sel: '.pane-rules .genre-ai', text: 'Mô tả cách chơi bằng lời, AI thiết kế thể loại cho bạn.' },
-      { sel: '.pane-rules .card .recipe-grid', text: 'Thể loại mẫu: bấm là áp dụng (đua tốc độ, sinh tồn, săn kho báu...).' },
       { sel: '#genre-test', text: 'Thử cách chơi vừa chọn.' },
     ],
   },
@@ -96,7 +95,6 @@ export const VISUAL_STEPS = [
     marks: [
       { sel: '.pane-ai .ai-status', text: 'Trạng thái AI và số lượt còn lại.' },
       { sel: '.pane-ai .ai-limits', text: 'Giới hạn lượt dùng AI của website.' },
-      { sel: '.pane-ai [data-ai="game"]', text: 'Mỗi thẻ là một tính năng: gõ mô tả rồi bấm "✨ Tạo bằng AI".' },
     ],
   },
   {

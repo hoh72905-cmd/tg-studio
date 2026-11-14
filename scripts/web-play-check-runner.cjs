@@ -40,6 +40,16 @@ app.whenReady().then(async () => {
         b.map = { rows: m.rows, props: m.props }; b.useMap = true;
       });
       TG_EDITOR.store.saveNow?.(); }` : ''}
+      if ('${mech}' === 'forge') {
+        // gắn mọi kỹ năng mẫu của Xưởng kỹ năng (nhân vật, kẻ địch, môi trường)
+        const { PRESETS, syncForgeSkills } = await import('./editor/forge.js');
+        const p = TG_EDITOR.store.project;
+        p.abilities = {};
+        PRESETS.forEach(([, a], i) => (p.abilities['kn-' + i] = { ...structuredClone(a), enemy: Object.keys(p.enemies)[i % Object.keys(p.enemies).length] }));
+        syncForgeSkills(p);
+        p.hero.startSkill = 'kn-0';
+        TG_EDITOR.store.saveNow();
+      }
       if ('${mech}' === 'custom') {
         // hình tự vẽ: 3 khung 20x28 (khác cỡ thường) cho nhân vật chính, mọi kẻ địch và đồ trang trí
         const p = TG_EDITOR.store.project;
@@ -132,6 +142,7 @@ app.whenReady().then(async () => {
             __stats.actions++;
             const alive = s.enemies.filter((e) => !e.dead);
             const r = Math.random();
+            if ('${mech}' === 'forge' && Math.random() < 0.5) { const ks = Object.keys(TG_PROJECT.skills).filter((k) => TG_PROJECT.skills[k].forge); s.run.skill = rnd(ks); s.player.skillCd = 0; s.player.useSkill?.(); }
             const tp = (x, y, why) => { const t = s.ground.getTileAtWorldXY(x, y); if (t?.collides) return; s.player.body.body.reset(x, y); window.__last = 'tp ' + why; window.__lastT = performance.now(); };
             const mechs = s.mech?.state?.items ?? s.mech?.items ?? [];
             if (r < 0.3 && alive.length) {

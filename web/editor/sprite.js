@@ -1,7 +1,7 @@
 // Tab "🎨 Xưởng nhân vật": vẽ pixel nhiều khung hoạt ảnh + ghép phụ kiện (Kenney Roguelike Characters, CC0).
 // Hình lưu thành tài nguyên của dự án (dải khung PNG) nên dùng ngay cho nhân vật chính / kẻ địch và đi theo khi xuất game.
 import { PARTS, PARTS_IMAGE, PART_ORDER } from '../runtime/parts.js';
-import { animCanvas, assetInfo } from './assets.js';
+import { animCanvas, assetInfo, syncPartAssets } from './assets.js';
 import { aiPixel } from './ai-gen.js';
 import { aiReady } from './ai.js';
 import { bound, card, field, h, row, slotsOk } from './ui.js';
@@ -686,6 +686,7 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
     project.parts[id] = { name: doc.name || 'Phụ kiện', slot: doc.partSlot, src: frameURL(doc.frames[doc.frame]) };
     customParts = project.parts;
     customImgs.delete(id);
+    syncPartAssets(project); // phụ kiện cũng thành hình dùng được ở bản đồ / kẻ địch / kỹ năng
     doc.partId = id;
     doc.dirty = false;
     changed('parts');
@@ -822,13 +823,15 @@ export function spritePanel(host, project, changed, { onAssign } = {}) {
         h('button', { type: 'button', class: 'btn small primary', id: 'px-draw-part', title: 'Tự vẽ một phụ kiện 16×16 cho mục này, nhân vật hiện mờ phía sau để căn chỗ', onclick: () => drawPart() }, `✏ Vẽ ${PARTS[partTab].name.toLowerCase()} mới`),
         curCell ? h('button', { type: 'button', class: 'btn small', title: 'Mở phụ kiện đang mặc để vẽ đè / sửa thành phụ kiện mới', onclick: () => (typeof curCell === 'string' ? editPart(curCell.slice(7)) : drawPart(curCell)) }, '⧉ Sửa phụ kiện đang mặc') : null,
       ),
-      mine.length ? h('div', { class: 'list' }, ...mine.map(([id, pt]) => h('div', { class: 'part-row' },
-        h('span', { class: 'grow' }, `★ ${pt.name}`),
+      Object.keys(customParts).length ? h('div', { class: 'list my-parts', id: 'px-my-parts' }, h('strong', { class: 'small' }, '★ Phụ kiện bạn vẽ (mọi mục) - bấm "Mặc" để thêm lên nhân vật'), ...Object.entries(customParts).map(([id, pt]) => h('div', { class: `part-row${String(rec[pt.slot]) === `custom:${id}` ? ' worn' : ''}` },
+        h('span', { class: 'grow' }, `★ ${pt.name}`, h('small', { class: 'muted' }, ` · ${PARTS[pt.slot]?.name ?? ''}`)),
+        !doc.partSlot ? h('button', { type: 'button', class: 'btn small primary', 'data-wear-part': id, title: 'Mặc phụ kiện này lên nhân vật đang vẽ', onclick: () => { partTab = pt.slot; setPart(`custom:${id}`); } }, String(rec[pt.slot]) === `custom:${id}` ? '✓ Đang mặc' : 'Mặc') : null,
         h('button', { type: 'button', class: 'btn small', title: 'Sửa', onclick: () => editPart(id) }, '✏'),
         h('button', { type: 'button', class: 'btn small danger', title: 'Xoá phụ kiện', onclick: () => {
           if (!confirm(`Xoá phụ kiện "${pt.name}"?`)) return;
           delete project.parts[id];
           for (const k of Object.keys(rec)) if (rec[k] === `custom:${id}`) rec[k] = null;
+          syncPartAssets(project);
           changed('parts');
           renderParts();
         } }, '🗑')))) : null,

@@ -1,6 +1,7 @@
 // "🗺 Vẽ cả bản đồ": vẽ tự do toàn bộ màn chơi của một vùng đất (thay cho bản đồ ghép / tạo tự động).
 // Dữ liệu: biome.map = { rows: [chuỗi ký tự], props: { "x,y": thông số ô } }, biome.useMap = true.
 // Có cơ chế bản đồ (công tắc, cổng khoá, dịch chuyển, bệ nhún, thang, nước, dung nham...) - xem runtime/mapmech.js.
+import { setSelection } from './selection.js';
 import { ARCHETYPES } from '../runtime/defaults.js';
 import { generateLevel } from '../runtime/levelgen.js';
 import { setProject } from '../runtime/project.js';
@@ -218,6 +219,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const mechOf = (ch) => MECHANICS[ch] ?? customTile(project, ch);
   const brushes = groups.flatMap(([, list]) => list);
   state.biome = Math.min(state.biome, project.biomes.length - 1);
+  setSelection('mapBiome', state.biome);
   const biome = project.biomes[state.biome];
   const color = Object.fromEntries(brushes.map(([ch, , c]) => [ch, c]));
   const nameOf = (ch) => brushes.find((b) => b[0] === ch)?.[1] ?? ch;
@@ -488,6 +490,8 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const inside = (x, y) => x >= 0 && y >= 0 && x < size.w && y < size.h;
   const set = (x, y, ch, pr) => {
     if (!inside(x, y)) return;
+    // đang "cầm" một hình (bấm hình ở dải Hình động): ô trang trí mới mang hình đó
+    if (ch === 'A' && !pr && state.placeSprite) pr = { sprite: state.placeSprite };
     const k = propsKey(x, y);
     if (grid[y][x] !== ch) delete props[k];
     if (pr) props[k] = { ...pr };
@@ -740,7 +744,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
       return redraw();
     }
     const b = brushes.find((x) => x[3] === e.key);
-    if (b && !mod) (state.brush = b[0]), state.tool === 'pick' || state.tool === 'move' ? (state.tool = 'pen') : null, redraw();
+    if (b && !mod) (state.brush = b[0]), (state.placeSprite = null), state.tool === 'pick' || state.tool === 'move' ? (state.tool = 'pen') : null, redraw();
   });
 
   // ---------------------------------------------------------------- kiểm tra
@@ -839,7 +843,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
           renderChecks();
           renderInspector();
         } }, '🗑 Xoá ô này'),
-        !TERRAIN.includes(ch) ? h('button', { type: 'button', class: 'btn small', title: 'Dùng làm cọ để đặt thêm', onclick: () => ((state.brush = ch), (state.tool = 'pen'), redraw()) }, '✏ Đặt thêm') : null,
+        !TERRAIN.includes(ch) ? h('button', { type: 'button', class: 'btn small', title: 'Dùng làm cọ để đặt thêm', onclick: () => ((state.brush = ch), (state.placeSprite = ch === 'A' ? cur.sprite ?? null : null), (state.tool = 'pen'), redraw()) }, '✏ Đặt thêm') : null,
       ) : null,
       m && (CUSTOM_TILES.includes(ch) || CODE_TILES.includes(ch)) ? h('button', { type: 'button', class: 'btn small', 'data-open-code': `tile/${ch}.js`, onclick: () => openCode(`tile/${ch}.js`) },
         CUSTOM_TILES.includes(ch) ? '</> Sửa mã của ô này' : project.code?.files?.[`tile/${ch}.js`] ? '</> Sửa mã cơ chế này' : '</> Viết lại cơ chế này bằng mã') : null,
@@ -926,7 +930,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   // ---------------------------------------------------------------- cột trái: cọ (theo nhóm), công cụ, hình động, kẻ địch
   const brushButton = ([ch, label, c, key]) => {
     const m = MECHANICS[ch];
-    const b = h('button', { type: 'button', class: `brush${state.brush === ch && !['pick', 'move', 'select', 'paste'].includes(state.tool) ? ' active' : ''}`, 'data-map-brush': ch, draggable: 'true', title: `${m?.desc ?? label} - bấm để chọn cọ, hoặc kéo thả vào bản đồ`, onclick: () => ((state.brush = ch), ['move', 'pick', 'select', 'paste'].includes(state.tool) && (state.tool = 'pen'), redraw()) },
+    const b = h('button', { type: 'button', class: `brush${state.brush === ch && !['pick', 'move', 'select', 'paste'].includes(state.tool) ? ' active' : ''}`, 'data-map-brush': ch, draggable: 'true', title: `${m?.desc ?? label} - bấm để chọn cọ, hoặc kéo thả vào bản đồ`, onclick: () => ((state.brush = ch), (state.placeSprite = null), ['move', 'pick', 'select', 'paste'].includes(state.tool) && (state.tool = 'pen'), redraw()) },
       h('span', { class: 'map-swatch', style: `background:${c ?? '#120d1b'}` }, m ? '' : ch === '.' ? '' : ch), label, key ? h('small', { class: 'muted' }, ` (${key})`) : null);
     b.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData(BRUSH_DND, ch);
@@ -936,8 +940,14 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   };
   const spriteItems = [...imageAssets(project).map(([id, a]) => [id, a]), ...LIBRARY.map((e) => [`lib:${e.id}`, { src: e.file, frameW: e.frameW, frameH: e.frameH, frames: e.frames, start: 0, fps: e.fps, name: e.name }])];
   const spriteStrip = h('div', { class: 'map-sprites' }, ...spriteItems.map(([id, a]) => {
-    const b = h('button', { type: 'button', class: 'pick mini', draggable: 'true', title: `${a.name} - kéo thả vào bản đồ làm trang trí hình động`, 'data-map-sprite': id, onclick: () => {
-      if (!state.sel || grid?.[state.sel.y]?.[state.sel.x] !== 'A') return alert('Kéo hình này thả vào bản đồ (hoặc chọn một ô "Trang trí" rồi bấm hình để đổi).');
+    const b = h('button', { type: 'button', class: `pick mini${state.placeSprite === id && state.brush === 'A' ? ' active' : ''}`, draggable: 'true', title: `${a.name} - bấm rồi bấm lên bản đồ để đặt, hoặc kéo thả vào bản đồ`, 'data-map-sprite': id, onclick: () => {
+      if (!state.sel || grid?.[state.sel.y]?.[state.sel.x] !== 'A') {
+        // cầm hình: bấm lên bản đồ để đặt (như cọ vẽ)
+        state.placeSprite = id;
+        state.brush = 'A';
+        state.tool = 'pen';
+        return redraw();
+      }
       snapshot();
       props[propsKey(state.sel.x, state.sel.y)] = { ...(props[propsKey(state.sel.x, state.sel.y)] ?? {}), sprite: id };
       commit();

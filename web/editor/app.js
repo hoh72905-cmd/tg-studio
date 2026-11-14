@@ -1,6 +1,8 @@
 // Trình biên tập TG Studio Web: trang bắt đầu, các tab chỉnh sửa, tài nguyên, kiểm tra, chơi thử, xuất game, hướng dẫn.
-import { assetsPanel } from './assets.js';
-import { clearCodeRuntime, codeIssues, codeMessage, codePanel } from './code.js';
+import { assetsPanel, syncPartAssets } from './assets.js';
+import { clearCodeRuntime, codeIssues, codeMessage, codePanel, currentCodePath } from './code.js';
+import { forgePanel, forgeTestTarget } from './forge.js';
+import { selection } from './selection.js';
 import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
@@ -38,6 +40,7 @@ const TABS = [
   ['campaign', '🗺 Chiến dịch'],
   ['enemies', '👹 Kẻ địch'],
   ['weapons', '⚔ Vũ khí & kỹ năng'],
+  ['forge', '⚗ Xưởng kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
   ['assets', '🖼 Tài nguyên'],
   ['code', '💻 Xưởng mã (lập trình)'],
@@ -85,32 +88,44 @@ for (const el of Object.values(paneEls)) {
     requestAnimationFrame(restore); // sau khi ảnh / canvas có kích thước thật
   };
 }
-// thanh điều hướng chia nhóm theo các bước làm game
-const GROUPS = [
-  ['Bắt đầu', ['home', 'projects', 'wizard', 'ai']],
-  ['① Thể loại', ['rules']],
-  ['② Nhân vật', ['project', 'sprite', 'library']],
-  ['③ Bản đồ', ['rooms', 'biomes']],
-  ['④ Kẻ địch', ['enemies']],
-  ['⑤ Nội dung', ['campaign', 'weapons', 'upgrades']],
-  ['⑥ Hoàn thiện', ['play', 'export', 'guide']],
-  ['⑦ Lập trình', ['code']],
-  ['Nâng cao', ['assets']],
+// ---- cấu trúc trình biên tập: cột trái 8 phần (theo thứ tự làm game) → mỗi phần có các trang con (thẻ trên đầu trang)
+const SECTIONS = [
+  { id: 'start', icon: '🏠', label: 'Bắt đầu', tabs: ['home', 'projects', 'wizard', 'ai', 'guide'] },
+  { id: 'rules', icon: '🧪', label: 'Thể loại & luật', step: 1, tabs: ['rules'] },
+  { id: 'project', icon: '🧍', label: 'Nhân vật', step: 2, tabs: ['project', 'sprite', 'library', 'assets'] },
+  { id: 'rooms', icon: '🧱', label: 'Bản đồ', step: 3, tabs: ['rooms', 'biomes'] },
+  { id: 'enemies', icon: '👹', label: 'Kẻ địch', step: 4, tabs: ['enemies'] },
+  { id: 'forge', icon: '✨', label: 'Kỹ năng & cơ chế', step: 5, tabs: ['forge', 'weapons', 'code'] },
+  { id: 'campaign', icon: '🗺', label: 'Nội dung', step: 6, tabs: ['campaign', 'upgrades'] },
+  { id: 'play', icon: '🚀', label: 'Chơi & xuất bản', step: 7, tabs: ['play', 'export'] },
 ];
-/** Các bước làm game (thanh bước dưới thanh "Đang làm game"). */
-const STEPS = [
-  { id: 'rules', label: 'Thể loại & luật', tabs: ['rules'] },
-  { id: 'project', label: 'Nhân vật', tabs: ['project', 'sprite', 'library'] },
-  { id: 'rooms', label: 'Bản đồ', tabs: ['rooms', 'biomes'] },
-  { id: 'enemies', label: 'Kẻ địch', tabs: ['enemies'] },
-  { id: 'campaign', label: 'Nội dung', tabs: ['campaign', 'weapons', 'upgrades'] },
-  { id: 'play', label: 'Chơi thử & xuất bản', tabs: ['play', 'export'] },
-];
-nav.replaceChildren(...GROUPS.flatMap(([title, ids]) => [
-  h('div', { class: 'nav-group', 'data-group': title }, title),
-  ...ids.map((id) => h('button', { type: 'button', class: 'tab', 'data-tab': id, onclick: () => show(id) }, TAB_NAMES[id])),
-]));
-const tabButtons = () => [...nav.querySelectorAll('.tab')];
+const STEPS = SECTIONS.filter((x) => x.step);
+const sectionOf = (id) => SECTIONS.find((x) => x.tabs.includes(id)) ?? SECTIONS[0];
+/** Trang con: [tên ngắn trên thẻ, tiêu đề, mô tả một dòng]. */
+const TAB_INFO = {
+  home: ['Trang chủ', 'Trang chủ', 'Chọn cách bắt đầu: AI tạo từ một câu ý tưởng, sửa từ mẫu có sẵn, hoặc làm từ trống theo từng bước.'],
+  projects: ['Dự án', 'Dự án của tôi', 'Mở, nhân bản, xoá các game bạn đã làm (lưu trong trình duyệt này).'],
+  wizard: ['Trợ lý', 'Trợ lý tạo game', 'Trả lời vài câu hỏi - trợ lý dựng cả game có chiến dịch, sửa tiếp tuỳ ý.'],
+  ai: ['AI', 'Trợ lý AI (Gemini)', 'Mô tả bằng lời: AI tạo game, nhân vật, bản đồ, luật chơi, cốt truyện và góp ý thiết kế.'],
+  guide: ['Hướng dẫn', 'Hướng dẫn', 'Hướng dẫn bằng hình và hướng dẫn chi tiết cho từng phần.'],
+  rules: ['Thể loại & luật', 'Thể loại & luật chơi', 'Chọn kiểu game, mục tiêu mỗi màn và luật chơi (trọng lực, máu, quy tắc "Khi… thì…").'],
+  project: ['Nhân vật chính', 'Nhân vật chính', 'Chọn hình, chỉ số, vũ khí và kỹ năng ban đầu của nhân vật.'],
+  sprite: ['Xưởng vẽ', 'Xưởng vẽ nhân vật', 'Vẽ pixel, ghép và tự vẽ phụ kiện, làm hoạt ảnh - AI vẽ giúp, sửa tay mọi thứ.'],
+  library: ['Thư viện', 'Thư viện hình', 'Hình miễn phí có sẵn: nhân vật, quái, đồ vật - bấm để dùng.'],
+  assets: ['Tài nguyên', 'Tài nguyên nhập', 'Nhập hình và âm thanh của riêng bạn (kéo thả file).'],
+  rooms: ['Bản đồ', 'Bản đồ', 'Vẽ phòng ghép ngẫu nhiên hoặc cả bản đồ; đặt cơ chế, kẻ địch, đồ vật, trang trí.'],
+  biomes: ['Vùng đất', 'Vùng đất', 'Thứ tự các vùng, hình nền, kẻ địch xuất hiện, trùm cuối, nhạc.'],
+  enemies: ['Kẻ địch', 'Kẻ địch', 'Hình, chỉ số và kiểu hành vi của từng loại kẻ địch / trùm.'],
+  forge: ['Xưởng kỹ năng', 'Xưởng kỹ năng', 'Ghép khối cơ chế + hoạt ảnh + hiệu ứng + âm thanh thành kỹ năng mới cho nhân vật, kẻ địch và môi trường.'],
+  weapons: ['Vũ khí & kỹ năng', 'Vũ khí & kỹ năng có sẵn', 'Chuỗi đòn của vũ khí (phím J) và các kỹ năng (phím K).'],
+  code: ['Xưởng mã', 'Xưởng mã (lập trình)', 'Viết mã cho từng phần để can thiệp sâu - AI viết, sửa, giải thích mã.'],
+  campaign: ['Chiến dịch', 'Chiến dịch & cốt truyện', 'Chương, màn, mục tiêu và lời thoại trước / sau mỗi màn.'],
+  upgrades: ['Lò Rèn', 'Lò Rèn (nâng cấp)', 'Nâng cấp vĩnh viễn mua bằng Tro giữa các lượt chơi.'],
+  play: ['Chơi thử', 'Chơi thử', 'Chơi thử cả game hoặc đúng phần vừa làm.'],
+  export: ['Xuất game', 'Xuất bản game', 'Đóng gói game thành website (.zip) để đưa lên itch.io, GitHub Pages...'],
+};
+const lastTab = {}; // trang con mở gần nhất của mỗi phần
+const tabButtons = () => [...document.querySelectorAll('[data-tab]')];
 
 const changed = (reason) => store.changed(reason);
 let roomsBuilt = false;
@@ -128,23 +143,41 @@ const makeRoomEditor = () => createRoomEditor(roomsBody, {
 });
 let roomEditor = null;
 
-/** Dự án tạm để chơi thử một phòng: phòng cùng loại chỉ còn phòng này, màn ngắn. */
+/** Dự án tạm để chơi thử một phòng: vào thẳng phòng này (phòng thành bản đồ vẽ tay), không qua chiến dịch / màn ngẫu nhiên. */
 function testProjectForRoom(room) {
   const p = structuredClone(store.project);
-  p.rooms = p.rooms.filter((r) => r.kind !== room.kind || r.id === room.id).map((r) => (r.id === room.id ? { ...r, biomes: 'all' } : r));
-  if (room.kind === 'boss') {
-    const bossBiome = p.biomes.find((b) => b.boss) ?? { ...p.biomes[0], boss: Object.keys(p.enemies).find((k) => p.enemies[k].archetype === 'warden') ?? null };
-    p.biomes = [{ ...bossBiome, cols: 3 }];
-  } else {
-    p.biomes = [{ ...p.biomes[0], cols: room.kind === 'combat' ? 3 : 4, boss: null }];
-  }
+  p.campaign.enabled = false;
+  const rows = room.grid.map((r) => [...r]);
+  const H = rows.length;
+  const W = rows[0].length;
+  const has = (ch) => rows.some((r) => r.includes(ch));
+  // ô sàn (trống, bên dưới là đất / bục) đầu tiên từ trái hoặc từ phải
+  const floor = (fromRight) => {
+    const xs = [...Array(W - 2).keys()].map((i) => i + 1);
+    for (const x of fromRight ? xs.reverse() : xs) for (let y = H - 2; y > 0; y--) if (rows[y][x] === '.' && '#='.includes(rows[y + 1]?.[x] ?? '#')) return { x, y };
+    return { x: fromRight ? W - 2 : 1, y: 1 };
+  };
+  if (!has('P')) { const f = floor(false); rows[f.y][f.x] = 'P'; }
+  if (!has('D')) { const f = floor(true); rows[f.y][f.x] = 'D'; }
+  let biome = { ...p.biomes[0] };
+  if (room.kind === 'boss' || has('B')) biome = { ...(p.biomes.find((b) => b.boss) ?? { ...biome, boss: Object.keys(p.enemies).find((k) => ['warden', 'td-boss'].includes(p.enemies[k].archetype)) ?? null }) };
+  biome.map = { rows: rows.map((r) => r.join('')) };
+  biome.useMap = true;
+  p.biomes = [biome];
   return p;
 }
+/** Chơi thử bản đồ vẽ tay của một vùng (vào thẳng vùng đó). */
+function testProjectForMap(bi) {
+  const t = structuredClone(store.project);
+  t.biomes = [{ ...t.biomes[bi], useMap: Boolean(t.biomes[bi].map) }];
+  t.campaign.enabled = false;
+  return t;
+}
 
-/** Chơi thử một phần game (sân tập, một vùng, một kẻ địch...) kèm câu giải thích. */
+/** Chơi thử một phần game (sân tập, một vùng, một kẻ địch...) kèm câu giải thích. project = null: chơi cả game. */
 function playTest(project, note) {
   playOverride = project;
-  playNote = note;
+  playNote = project ? note : null;
   show('play');
 }
 function testHero() {
@@ -155,17 +188,77 @@ function testGenre() {
   t.campaign.enabled = false;
   playTest(t, `Đang thử cách chơi${store.project.meta?.genreName ? ` "${store.project.meta.genreName}"` : ''} (chơi tự do qua các vùng). `);
 }
-/** Nút "Thử ngay" theo bước đang làm. */
-function testCurrent() {
-  const p = store.project;
-  if (tab === 'rules') return testGenre();
-  if (['project', 'sprite', 'library'].includes(tab)) return testHero();
-  if (tab === 'rooms' || tab === 'biomes') return playTest(testArena(p, { keepMap: true }), `Đang thử vùng "${p.biomes[0].name}". `);
-  if (tab === 'enemies') return playTest(testArena(p), 'Sân tập: thử các kẻ địch của vùng 1. ');
-  playOverride = null;
-  playNote = null;
-  show('play');
+/** Thử với vũ khí / kỹ năng ban đầu đổi thành mục đang chọn. */
+function testWith(kind, id) {
+  const t = testArena(store.project);
+  if (kind === 'weapon' && t.weapons[id]) t.hero.startWeapon = id;
+  if (kind === 'skill' && t.skills[id]) t.hero.startSkill = id;
+  return t;
 }
+/** Phần đang làm ở trang hiện tại → nhãn nút "▶ Thử…" + cách chơi thử đúng phần đó. */
+function testTarget() {
+  const p = store.project;
+  const td = p.genre === 'topdown';
+  const whole = { label: 'Chơi cả game', run: () => playTest(null) };
+  const biomeTest = (i) => {
+    const b = p.biomes[i] ?? p.biomes[0];
+    return { label: `Thử vùng "${b.name}"`, run: () => playTest(testArena(p, { biomeIndex: Math.max(0, p.biomes.indexOf(b)), keepMap: true }), `Đang thử vùng "${b.name}". `) };
+  };
+  const enemyTest = (id) => {
+    const e = p.enemies[id];
+    return e ? { label: `Thử kẻ địch "${e.name}"`, run: () => playTest(testArena(p, { enemyId: id }), `Sân tập: đang thử kẻ địch "${e.name}". `) } : whole;
+  };
+  switch (tab) {
+    case 'rules':
+    case 'upgrades':
+      return { label: 'Thử cách chơi', run: testGenre };
+    case 'project':
+    case 'sprite':
+    case 'library':
+    case 'assets':
+      return { label: 'Thử nhân vật', run: testHero };
+    case 'rooms': {
+      if (td || mapMode === 'hand') {
+        const i = Math.min(selection.mapBiome ?? 0, p.biomes.length - 1);
+        const b = p.biomes[i];
+        return { label: `Thử bản đồ "${b.name}"`, run: () => playTest(testProjectForMap(i), b.map ? `Đang thử bản đồ vẽ tay của vùng "${b.name}". ` : `Vùng "${b.name}" chưa có bản đồ vẽ tay - đang chơi màn tạo tự động. `) };
+      }
+      const r = p.rooms[Math.min(selection.room ?? 0, p.rooms.length - 1)];
+      return r ? { label: `Thử phòng "${r.name}"`, run: () => playTest(testProjectForRoom(r), `Đang thử phòng "${r.name}" - vào thẳng phòng này. `) } : whole;
+    }
+    case 'biomes':
+      return biomeTest(selection.biome ?? 0);
+    case 'enemies':
+      return enemyTest(selection.enemy ?? Object.keys(p.enemies)[0]);
+    case 'weapons': {
+      const [kind, id] = String(selection.weapon ?? '').split(':');
+      const def = kind === 'weapon' ? p.weapons[id] : p.skills[id];
+      return def ? { label: `Thử "${def.name}"`, run: () => playTest(testWith(kind, id), `Sân tập: đang thử ${kind === 'weapon' ? 'vũ khí' : 'kỹ năng'} "${def.name}". `) } : { label: 'Thử nhân vật', run: testHero };
+    }
+    case 'forge':
+      return forgeTestTarget(p, { playTest, testArena, enemyTest }) ?? { label: 'Thử nhân vật', run: testHero };
+    case 'campaign': {
+      const stages = p.campaign?.enabled ? p.campaign.chapters.flatMap((c) => c.stages) : [];
+      const st = stages.find((x) => x.id === selection.stage) ?? stages[0];
+      return st ? { label: `Thử màn "${st.name}"`, run: () => { playStage = st.id; playTest(null); } } : whole;
+    }
+    case 'code': {
+      const path = currentCodePath() ?? '';
+      const id = path.replace(/^[a-z]+\//, '').replace(/\.js$/, '');
+      if (path.startsWith('enemy/')) return enemyTest(id);
+      if (path.startsWith('biome/')) return biomeTest(Math.max(0, p.biomes.findIndex((b) => b.id === id)));
+      if (path.startsWith('skill/') && p.skills[id]) return { label: `Thử kỹ năng "${p.skills[id].name}"`, run: () => playTest(testWith('skill', id), `Sân tập: đang thử kỹ năng "${p.skills[id].name}" (phím K). `) };
+      if (path.startsWith('tile/')) {
+        const i = p.biomes.findIndex((b) => b.map?.rows?.some((r) => r.includes(id)));
+        if (i >= 0) return { label: `Thử bản đồ có ô "${id}"`, run: () => playTest(testProjectForMap(i), `Đang thử bản đồ "${p.biomes[i].name}" (có ô cơ chế "${id}"). `) };
+      }
+      return { label: 'Thử mã (chơi tự do)', run: testGenre };
+    }
+    default:
+      return whole;
+  }
+}
+const testCurrent = () => testTarget().run();
 
 function show(id) {
   // rời tab Chơi thử: tắt hẳn game (không chạy ngầm, không phát nhạc)
@@ -182,7 +275,7 @@ function show(id) {
     store.saveNow();
   }
   localStorage.setItem('tg-web.tab', id);
-  for (const button of tabButtons()) button.classList.toggle('active', button.dataset.tab === id);
+  lastTab[sectionOf(id).id] = id;
   document.body.dataset.tab = id;
   for (const [key, el] of Object.entries(paneEls)) el.hidden = key !== id;
   render(id);
@@ -192,6 +285,7 @@ function show(id) {
 
 function render(id) {
   const p = store.project;
+  syncPartAssets(p); // phụ kiện tự vẽ dùng được như hình ở mọi trang
   const el = paneEls[id];
   if (id === 'home') renderHome(el);
   else if (id === 'project') heroStudio(el, p, (r) => {
@@ -233,6 +327,7 @@ function render(id) {
   else if (id === 'weapons') weaponsPanel(el, p, changed);
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
+  else if (id === 'forge') forgePanel(el, p, changed, { go: show, onTest: () => testCurrent() });
   else if (id === 'code') {
     const open = codeOpen;
     codeOpen = null;
@@ -561,15 +656,17 @@ function runTour() {
   closeDrawer();
   startTour({ beforeStep: (st) => {
     if (st.sel === '.paths' && tab !== 'home') show('home');
-    if (['#stepper', '.ctx-progress', '#btn-check', '#btn-undo'].includes(st.sel) && !STEPS.some((x) => x.tabs.includes(tab))) show('project');
+    if (['#subtabs', '#btn-test-step', '.rail-progress'].includes(st.sel) && sectionOf(tab).id !== 'project') show('project');
   } });
 }
 $('#btn-tour').addEventListener('click', runTour);
-const groupOf = (id) => GROUPS.find(([, ids]) => ids.includes(id))?.[0] ?? '';
+$('#btn-play-all').addEventListener('click', () => playTest(null));
+const groupOf = (id) => sectionOf(id).label;
 function paletteItems() {
   return [
     ...TABS.map(([id, label]) => ({ label, hint: `${groupOf(id)} · mở tab`, run: () => show(id) })),
-    { label: '▶ Thử ngay phần đang làm', hint: 'chơi thử', run: testCurrent },
+    { label: '▶ Thử phần đang làm', hint: 'chơi thử', run: testCurrent },
+    { label: '▶ Chơi cả game', hint: 'chơi thử', run: () => playTest(null) },
     { label: '🧍 Thử nhân vật trong sân tập', hint: 'chơi thử nhân vật', run: testHero },
     { label: '🧪 Thử cách chơi (thể loại)', hint: 'chơi thử thể loại luật', run: testGenre },
     { label: '⇆ Chia đôi màn hình (vừa sửa vừa xem)', hint: 'xem trước', run: toggleDock },
@@ -594,29 +691,6 @@ document.addEventListener('keydown', (e) => {
     else openPalette(paletteItems());
   }
   if (e.key === 'Escape' && document.querySelector('#tour')) endTour();
-});
-
-// ---------------------------------------------------------------- chế độ đơn giản / nâng cao
-const SIMPLE_TABS = new Set(['home', 'projects', 'wizard', 'ai', 'rules', 'project', 'sprite', 'library', 'rooms', 'biomes', 'campaign', 'enemies', 'play', 'export', 'guide', 'code']);
-let mode = localStorage.getItem('tg-web.mode') || 'simple';
-const modeButton = $('#btn-mode');
-function applyMode() {
-  for (const b of tabButtons()) b.hidden = mode === 'simple' && !SIMPLE_TABS.has(b.dataset.tab);
-  // nhóm "Nâng cao" trong chế độ đơn giản: hiện một nút mở khoá thay cho các tab
-  for (const g of nav.querySelectorAll('.nav-group')) {
-    const ids = GROUPS.find(([t]) => t === g.dataset.group)[1];
-    const allHidden = ids.every((id) => mode === 'simple' && !SIMPLE_TABS.has(id));
-    g.classList.toggle('locked', allHidden);
-    g.textContent = allHidden ? `🔒 ${g.dataset.group} - bấm để mở` : g.dataset.group;
-    g.onclick = allHidden ? () => modeButton.click() : null;
-  }
-  modeButton.textContent = mode === 'simple' ? '🧭 Đơn giản' : '🛠 Nâng cao';
-  modeButton.title = mode === 'simple' ? 'Đang ẩn các tab nâng cao (vũ khí, lò rèn, tài nguyên). Bấm để hiện đủ.' : 'Đang hiện mọi tab. Bấm để chỉ hiện tab cơ bản.';
-}
-modeButton.addEventListener('click', () => {
-  mode = mode === 'simple' ? 'advanced' : 'simple';
-  localStorage.setItem('tg-web.mode', mode);
-  applyMode();
 });
 
 // ---------------------------------------------------------------- hoàn tác / làm lại (toàn dự án)
@@ -658,48 +732,47 @@ function progressSteps(p) {
     ['Đã xuất bản', Boolean(p.meta?.exported), 'export'],
   ];
 }
+/** Cột trái (8 phần, dấu ✓ phần đã làm, thẻ tiến độ) + đầu trang (tên trang, thẻ trang con, Thử phần này, Bước tiếp). */
 function renderContext() {
   const p = store.project;
   if (!p) return;
+  const sec = sectionOf(tab);
+  const visited = (x) => (x.id === 'play' ? Boolean(p.meta?.playtested) : Boolean(p.meta?.visited?.[x.id]));
   const steps = progressSteps(p);
   const done = steps.filter((x) => x[1]).length;
-  const stages = p.campaign?.enabled ? p.campaign.chapters.reduce((n, c) => n + c.stages.length, 0) : 0;
-  const art = themePreview(p.genre === 'topdown' ? 'dungeon' : p.biomes[0]?.theme ?? 'dungeon', 96, 54);
-  const next = steps.find((x) => !x[1]);
-  context.replaceChildren(
-    h('button', { type: 'button', class: 'ctx-game', title: 'Sửa tên, mô tả, nhân vật chính', onclick: () => show('project') },
-      art,
-      h('span', { class: 'ctx-text' },
-        h('small', {}, 'Đang làm game'),
-        h('strong', { id: 'ctx-name' }, p.name),
-        h('small', { class: 'muted' }, `${p.genre === 'topdown' ? 'Nhập vai nhìn từ trên' : 'Hành động màn hình ngang'} · ${stages ? `${stages} màn chiến dịch` : `${p.biomes.length} vùng`} · ${Object.keys(p.enemies).length} kẻ địch`),
-      ),
-    ),
-    h('button', { type: 'button', class: 'ctx-progress', id: 'ctx-progress', title: 'Xem các bước hoàn thiện', onclick: () => (drawerMode === 'progress' ? closeDrawer() : openProgress()) },
+  nav.replaceChildren(
+    ...SECTIONS.map((x) => h('button', { type: 'button', class: `rail-item${x === sec ? ' active' : ''}${x.step && visited(x) ? ' done' : ''}`, 'data-section': x.id, title: x.tabs.map((t) => TAB_INFO[t][0]).join(' · '), onclick: () => show(lastTab[x.id] ?? x.tabs[0]) },
+      h('span', { class: 'rail-icon' }, x.icon),
+      h('span', { class: 'rail-label' }, x.step ? h('small', {}, `Bước ${x.step}`) : null, x.label),
+      x.step && visited(x) && x !== sec ? h('span', { class: 'rail-done', title: 'Đã làm' }, '✓') : null)),
+    h('button', { type: 'button', class: 'rail-progress', id: 'ctx-progress', title: 'Game còn thiếu gì? Bấm để xem', onclick: () => (drawerMode === 'progress' ? closeDrawer() : openProgress()) },
+      h('strong', { id: 'ctx-name' }, p.name),
+      h('small', { class: 'muted' }, p.genre === 'topdown' ? 'Nhập vai nhìn từ trên' : 'Hành động màn hình ngang'),
       h('span', {}, `Hoàn thiện ${done}/${steps.length}`),
       h('span', { class: 'bar' }, h('span', { style: `width:${(done / steps.length) * 100}%` })),
-      next ? h('small', { class: 'muted' }, `Tiếp theo: ${next[0]}`) : h('small', { class: 'ok-line' }, 'Game đã sẵn sàng!'),
-    ),
-    stepper(p),
-    h('div', { class: 'ctx-actions' },
-      h('button', { type: 'button', class: 'btn primary small', onclick: () => show('play') }, '▶ Chơi thử'),
-      h('button', { type: 'button', class: `btn small${dockOpen ? ' on' : ''}`, id: 'btn-split', title: 'Chia đôi màn hình: vừa sửa vừa xem game chạy', onclick: toggleDock }, '⇆', h('span', { class: 'lbl' }, ' Chia đôi')),
-      h('button', { type: 'button', class: 'btn small', id: 'btn-phone', title: 'Chơi thử trên điện thoại', onclick: () => (drawerMode === 'phone' ? closeDrawer() : openPhone()) }, '📱', h('span', { class: 'lbl' }, ' Điện thoại')),
     ),
   );
-}
-/** Thanh bước 1 → 6: bước đang làm, bước đã ghé, nút Thử ngay và Bước tiếp. */
-function stepper(p) {
-  const cur = STEPS.findIndex((st) => st.tabs.includes(tab));
-  const done = (st) => (st.id === 'play' ? Boolean(p.meta?.playtested && p.meta?.exported) : Boolean(p.meta?.visited?.[st.id]));
-  const next = STEPS[cur + 1];
-  return h('div', { class: 'stepper', id: 'stepper' },
-    ...STEPS.map((st, i) => h('button', { type: 'button', class: `step${i === cur ? ' current' : ''}${done(st) ? ' done' : ''}`, 'data-step': st.id, onclick: () => show(st.id) },
-      h('span', { class: 'step-dot' }, done(st) && i !== cur ? '✓' : String(i + 1)), h('span', { class: 'step-label' }, st.label))),
-    cur >= 0 && cur < STEPS.length - 1 ? h('button', { type: 'button', class: 'btn small', id: 'btn-test-step', onclick: testCurrent }, '▶ Thử ngay') : null,
-    next ? h('button', { type: 'button', class: 'btn primary small', id: 'btn-next-step', title: `Bước ${cur + 2}: ${next.label}`, onclick: () => show(next.id) }, 'Bước tiếp →') : null,
+  const info = TAB_INFO[tab] ?? ['', plainName(tab), ''];
+  const next = sec.step ? STEPS[sec.step] : STEPS[0];
+  const target = ['home', 'projects', 'wizard', 'ai', 'guide', 'play', 'export'].includes(tab) ? null : testTarget();
+  context.replaceChildren(
+    h('div', { class: 'head-row' },
+      h('div', { class: 'head-title' }, h('small', {}, sec.step ? `Bước ${sec.step}/${STEPS.length} · ${sec.label}` : sec.label), h('strong', {}, info[1])),
+      sec.tabs.length > 1 ? h('div', { class: 'subtabs', id: 'subtabs', role: 'tablist' }, ...sec.tabs.map((t) => h('button', { type: 'button', role: 'tab', class: `subtab${t === tab ? ' active' : ''}`, 'data-tab': t, onclick: () => show(t) }, TAB_INFO[t][0]))) : null,
+      h('span', { class: 'spacer' }),
+      target ? h('button', { type: 'button', class: 'btn small test-btn', id: 'btn-test-step', title: 'Chơi thử đúng phần đang làm ở trang này', onclick: testCurrent }, `▶ ${target.label}`) : null,
+      h('button', { type: 'button', class: `btn small icon-btn${dockOpen ? ' on' : ''}`, id: 'btn-split', title: 'Chia đôi màn hình: vừa sửa vừa xem game chạy', onclick: toggleDock }, '⇆'),
+      h('button', { type: 'button', class: 'btn small icon-btn', id: 'btn-phone', title: 'Chơi thử trên điện thoại', onclick: () => (drawerMode === 'phone' ? closeDrawer() : openPhone()) }, '📱'),
+      next && sec.id !== 'play' ? h('button', { type: 'button', class: 'btn primary small', id: 'btn-next-step', title: `Bước ${next.step}: ${next.label}`, onclick: () => show(lastTab[next.id] ?? next.tabs[0]) }, sec.step ? `Bước ${next.step}: ${next.label} →` : 'Bắt đầu làm →') : null,
+    ),
+    info[2] ? h('p', { class: 'head-desc' }, info[2]) : null,
   );
 }
+// chọn mục khác (phòng, kẻ địch...) → nhãn nút "▶ Thử…" đổi theo
+window.addEventListener('tg-selection', () => {
+  const b = $('#btn-test-step');
+  if (b) b.textContent = `▶ ${testTarget().label}`;
+});
 
 function openProgress() {
   drawerMode = 'progress';
@@ -805,7 +878,6 @@ if (dockOpen) {
   document.body.classList.add('split');
 }
 renderContext();
-applyMode();
 updateUndo();
 checkServerAI().then(() => tab === 'ai' && render('ai'));
 renderProjects();

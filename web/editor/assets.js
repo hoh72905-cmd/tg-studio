@@ -21,6 +21,28 @@ export const SOURCES = [
 /** Kiểu dữ liệu khi kéo một hình (mã hình) giữa các bảng. */
 export const LIBRARY_DND = 'text/x-tg-sprite';
 export const imageAssets = (project) => Object.entries(project.assets ?? {}).filter(([, a]) => a.kind === 'image');
+/**
+ * Phụ kiện tự vẽ (project.parts) → hình trong tài nguyên (mã "part-<id>") để dùng ở mọi chỗ chọn hình:
+ * trang trí bản đồ, hình kẻ địch, hình nhân vật, đạn của kỹ năng... Gọi lại khi phụ kiện đổi / bị xoá.
+ */
+export function syncPartAssets(project) {
+  project.assets ??= {};
+  let changed = false;
+  for (const [id, pt] of Object.entries(project.parts ?? {})) {
+    const key = `part-${id}`;
+    const old = project.assets[key];
+    if (old && old.src === pt.src && old.name === `★ ${pt.name}`) continue;
+    project.assets[key] = { kind: 'image', name: `★ ${pt.name}`, src: pt.src, w: 16, h: 16, frameW: 16, frameH: 16, frames: 1, start: 0, fps: 1, size: old?.size ?? 16, facesLeft: false, fromPart: id };
+    changed = true;
+  }
+  for (const [key, a] of Object.entries(project.assets)) {
+    if (a.fromPart && !project.parts?.[a.fromPart]) {
+      delete project.assets[key];
+      changed = true;
+    }
+  }
+  return changed;
+}
 /** Thông tin hình theo mã: tài nguyên của dự án hoặc "lib:<id>" trong thư viện CC0. */
 export function assetInfo(project, id) {
   if (!id) return null;

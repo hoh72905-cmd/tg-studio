@@ -6,9 +6,10 @@ const TOUR_KEY = 'tg-web.tourDone';
 const STEPS = [
   { sel: null, title: 'Chào mừng tới TG Studio 👋', text: 'Xưởng làm game pixel ngay trên trình duyệt - không cần lập trình. Hướng dẫn nhanh này chỉ cho bạn các phần chính trong 1 phút.' },
   { sel: '.paths', title: 'Chọn cách bắt đầu', text: 'Để AI tạo cả game từ một câu ý tưởng, sửa từ một mẫu có sẵn, hoặc làm từ trống theo từng bước.' },
-  { sel: '#tabs', title: 'Thanh bên: mọi chức năng', text: 'Xếp theo đúng thứ tự làm game: ① Thể loại → ② Nhân vật → ③ Bản đồ → ④ Kẻ địch → ⑤ Nội dung → ⑥ Hoàn thiện.' },
-  { sel: '#stepper', title: 'Thanh bước', text: 'Cho biết bạn đang ở bước nào. "▶ Thử ngay" chơi thử đúng phần vừa làm, "Bước tiếp →" sang bước sau. Dấu ✓ là bước đã làm.' },
-  { sel: '.ctx-progress', title: 'Tiến độ hoàn thiện', text: 'Bấm để xem game còn thiếu gì (tên, nhân vật, trùm, chơi thử...) và đi tới làm ngay.' },
+  { sel: '#tabs', title: '7 bước làm game', text: 'Cột trái xếp đúng thứ tự: Thể loại → Nhân vật → Bản đồ → Kẻ địch → Kỹ năng & cơ chế → Nội dung → Chơi & xuất bản. Dấu ✓ là bước đã làm.' },
+  { sel: '#subtabs', title: 'Trang con của mỗi bước', text: 'Mỗi bước có vài trang con ở đây (ví dụ Nhân vật: Nhân vật chính · Xưởng vẽ · Thư viện · Tài nguyên).' },
+  { sel: '#btn-test-step', title: 'Tạo tới đâu, thử tới đó', text: 'Nút này luôn chơi thử ĐÚNG phần đang làm: phòng vừa vẽ, bản đồ, kẻ địch, kỹ năng, màn chiến dịch...' },
+  { sel: '.rail-progress', title: 'Tiến độ hoàn thiện', text: 'Bấm để xem game còn thiếu gì (tên, nhân vật, trùm, chơi thử...) và đi tới làm ngay.' },
   { sel: '#btn-undo', title: 'Hoàn tác', text: 'Lỡ tay? Bấm ↶ Hoàn tác (hoặc Ctrl+Z) - dùng được ở mọi bước.' },
   { sel: '#btn-check', title: 'Kiểm tra logic', text: 'Tự soát lỗi làm game hỏng hay khó chơi (thiếu cổng ra, quái quá trâu...). Bấm vào lỗi để tới đúng chỗ sửa.' },
   { sel: '[data-tab="ai"]', title: 'Trợ lý AI (miễn phí)', text: 'Mô tả bằng lời: AI tạo game, nhân vật, bản đồ, luật chơi, cốt truyện và góp ý thiết kế.' },

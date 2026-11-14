@@ -98,6 +98,22 @@ const SOUNDS = {
     noise({ dur: 0.12, vol: 0.18, freq: 800 });
   },
   jump: () => tone({ type: 'square', freq: 260, to: 520, dur: 0.08, vol: 0.08 }),
+  // âm thanh cho kỹ năng tự tạo (Xưởng kỹ năng)
+  zap: () => {
+    tone({ type: 'sawtooth', freq: 1800, to: 200, dur: 0.16, vol: 0.12 });
+    noise({ dur: 0.14, vol: 0.18, freq: 5000, filter: 'highpass' });
+  },
+  whoosh: () => noise({ dur: 0.28, vol: 0.2, freq: 600, to: 2600, q: 0.8 }),
+  fire: () => {
+    noise({ dur: 0.35, vol: 0.22, freq: 900, to: 300, q: 0.7 });
+    tone({ type: 'sawtooth', freq: 90, to: 60, dur: 0.3, vol: 0.06 });
+  },
+  ice: () => {
+    tone({ type: 'triangle', freq: 2200, to: 2600, dur: 0.12, vol: 0.1 });
+    tone({ type: 'triangle', freq: 3100, to: 2800, dur: 0.16, vol: 0.07, delay: 0.05 });
+  },
+  laser: () => tone({ type: 'square', freq: 1400, to: 300, dur: 0.22, vol: 0.09 }),
+  charge: () => tone({ type: 'sine', freq: 200, to: 900, dur: 0.35, vol: 0.12 }),
   roll: () => noise({ dur: 0.18, vol: 0.12, freq: 600, to: 1800, q: 0.8 }),
   coin: () => {
     tone({ type: 'square', freq: 988, dur: 0.05, vol: 0.08 });
@@ -148,6 +164,7 @@ export const SOUND_NAMES = {
   jump: 'Nhảy', roll: 'Lăn / lướt', coin: 'Nhặt vàng', ash: 'Nhặt Tro', pickup: 'Nhặt vật phẩm', chest: 'Mở rương', crate: 'Vỡ thùng',
   arrow: 'Bắn tên / dao', shoot: 'Kẻ địch bắn', explode: 'Nổ', heal: 'Uống bình máu', door: 'Qua cổng', roar: 'Trùm gầm', magic: 'Phép thuật',
   clank: 'Đỡ đòn (khiên)', warn: 'Báo hiệu đòn đánh', select: 'Chọn trong menu',
+  zap: 'Sét / điện', whoosh: 'Gió / kiếm khí', fire: 'Lửa cháy', ice: 'Băng', laser: 'Tia laze', charge: 'Tụ lực',
 };
 
 export function loadSamples(base = 'assets/sfx/') {
@@ -160,12 +177,15 @@ export function loadSamples(base = 'assets/sfx/') {
       .then((buffer) => (samples[name] = buffer))
       .catch(() => {});
   }
-  for (const a of Object.values(project().assets ?? {})) {
-    if (a.kind !== 'sound' || !a.replaces) continue;
+  for (const [id, a] of Object.entries(project().assets ?? {})) {
+    if (a.kind !== 'sound') continue;
     fetch(a.src)
       .then((r) => r.arrayBuffer())
       .then((data) => ctx.decodeAudioData(data))
-      .then((buffer) => (customs[a.replaces] = { buffer, volume: a.volume ?? 1 }))
+      .then((buffer) => {
+        customs[`asset:${id}`] = { buffer, volume: a.volume ?? 1 }; // sfx('asset:<mã>') phát đúng âm này (kỹ năng tự tạo)
+        if (a.replaces) customs[a.replaces] = customs[`asset:${id}`];
+      })
       .catch((err) => console.error(`Không đọc được âm thanh ${a.name}`, err));
   }
 }

@@ -1,4 +1,5 @@
 // Các bảng chỉnh sửa: nhân vật chính, vùng đất, kẻ địch, vũ khí & kỹ năng, nâng cấp.
+import { setSelection } from './selection.js';
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
 import { THEMES } from '../runtime/themes.js';
@@ -90,7 +91,7 @@ export function themePreview(themeId, w = 192, hgt = 108) {
 }
 
 /** Danh sách bên trái + chi tiết bên phải. */
-function master(host, { title, items, label, render, onAdd, onRemove, extra }) {
+function master(host, { title, items, label, render, onAdd, onRemove, extra, onSelect }) {
   let selected = 0;
   const list = h('div', { class: 'list' });
   const detail = h('div', { class: 'detail' });
@@ -105,6 +106,7 @@ function master(host, { title, items, label, render, onAdd, onRemove, extra }) {
       ].filter((el) => el instanceof Node),
     );
     detail.replaceChildren();
+    if (all[selected]) onSelect?.(all[selected], selected); // nút "▶ Thử phần này" thử đúng mục đang chọn
     if (all[selected]) render(detail, all[selected], selected, () => draw(), onRemove ? () => {
       if (all.length <= 1) return alert('Cần giữ lại ít nhất một mục.');
       if (!confirm('Xoá mục này?')) return;
@@ -167,6 +169,7 @@ export function biomesPanel(host, project, changed) {
   tilesImg.src = project.genre === 'topdown' ? 'assets/tiles/tinydungeon.png' : 'assets/tiles/dungeon.png';
   const draw = master(host, {
     title: 'Vùng đất (theo thứ tự chơi)',
+    onSelect: (b, i) => setSelection('biome', i),
     items: () => project.biomes,
     label: (b, i) => `${i + 1}. ${b.name}${b.boss ? ' ☠' : ''}`,
     onAdd: () => {
@@ -263,6 +266,7 @@ export function enemiesPanel(host, project, changed, { onTest } = {}) {
   const ids = () => Object.keys(project.enemies);
   const draw = master(host, {
     title: 'Kẻ địch',
+    onSelect: (e) => setSelection('enemy', e.id),
     items: () => ids().map((id) => ({ id, ...project.enemies[id] })),
     label: (e) => h('span', {}, e.boss || e.archetype === 'warden' ? '☠ ' : '', e.name),
     onAdd: () => {
@@ -377,6 +381,7 @@ export function weaponsPanel(host, project, changed) {
   ];
   const draw = master(host, {
     title: 'Vũ khí (J) & kỹ năng (K)',
+    onSelect: (it) => setSelection('weapon', `${it.type}:${it.id}`),
     items: list,
     label: (it) => h('span', { class: 'with-icon' }, iconImg(it.def.icon ?? it.def.kind ?? it.id), it.def.name, h('small', { class: 'muted' }, it.type === 'weapon' ? ' vũ khí' : ' kỹ năng')),
     onAdd: () => {

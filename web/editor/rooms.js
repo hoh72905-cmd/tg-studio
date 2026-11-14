@@ -1,4 +1,5 @@
 // Trình vẽ phòng: lưới 24×14 ô, vẽ bằng cọ (tường, bục, gai, kẻ địch, rương, cổng...), xem bằng bộ ô nền thật.
+import { setSelection } from './selection.js';
 import { enemyPreview, makeStrip, ICONS } from '../runtime/art.js';
 import { h } from './ui.js';
 
@@ -316,6 +317,7 @@ export function createRoomEditor(host, { getProject, onChange, onPlayRoom }) {
 
   function select(i) {
     roomIndex = i;
+    setSelection('room', i);
     undo.length = 0;
     host.querySelector('.room-title').textContent = room().name;
     renderList();

@@ -1,5 +1,6 @@
 // Tab "🗺 Chiến dịch": chương → màn chơi, mục tiêu, sao, phần thưởng, lời thoại cốt truyện, lên cấp.
 // Mỗi ô chữ có nút 💡 lấy gợi ý từ bộ ý tưởng (runtime/ideas.js).
+import { setSelection } from './selection.js';
 import { chapterName, dialogue, gameTitle, premise, villainName, MOODS } from '../runtime/ideas.js';
 import { GOALS } from '../runtime/rules.js';
 import { bound, card, field, h, row } from './ui.js';
@@ -53,7 +54,7 @@ export function campaignPanel(host, p, changed, { onPlayStage } = {}) {
       redraw();
     };
     const warn = st.objective.type === 'boss' && !bossOf(st) ? h('div', { class: 'warn small' }, '⚠ Vùng đất này chưa có trùm - chọn trùm ở tab 🌋 Vùng đất, hoặc đổi mục tiêu.') : null;
-    return h('div', { class: 'stage-card', 'data-stage': st.id },
+    return h('div', { class: 'stage-card', 'data-stage': st.id, onpointerdown: () => setSelection('stage', st.id), onfocusin: () => setSelection('stage', st.id) },
       h('div', { class: 'stage-head' },
         h('span', { class: 'stage-num' }, st.objective.type === 'boss' ? '☠' : String(si + 1)),
         field('Tên màn', bound(st, 'name', () => changed('campaign'))),

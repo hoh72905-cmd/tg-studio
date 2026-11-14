@@ -93,6 +93,8 @@ export function clearCodeRuntime() {
   live?.refreshProblems();
 }
 export const runtimeProblems = () => state.problems.slice();
+/** File đang mở ở Xưởng mã (cho nút "▶ Thử phần này"). */
+export const currentCodePath = () => state.path;
 
 // ---------------------------------------------------------------- tiện ích
 const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'ma';

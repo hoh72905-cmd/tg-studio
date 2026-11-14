@@ -336,6 +336,28 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'forge', title: '9c. Xưởng kỹ năng: ghép kỹ năng mới từ bộ đồ nghề', tab: 'forge',
+    body: () => [
+      p('Bước ⑤ "Kỹ năng & cơ chế" → ', b('Xưởng kỹ năng'), ': giống bộ đồ nghề làm mộc - Xưởng cho sẵn khối cơ chế, hiệu ứng, hình, hạt, âm thanh; bạn ghép thành chưởng phép, ma thuật, kiếm khí... cho nhân vật, kẻ địch hoặc môi trường (bẫy, thời tiết, ô cơ chế).'),
+      h('h4', {}, 'Mỗi kỹ năng là một dây chuyền 5 khâu'),
+      ul(
+        [b('1. Ai dùng'), ': nhân vật chính, một loại kẻ địch / trùm, hoặc môi trường (một vùng / mọi vùng / một ô cơ chế tự tạo).'],
+        [b('2. Kích hoạt'), ': bấm K, mỗi lần chém, khi nhảy, khi bị đánh, mỗi N giây; kẻ địch: khi người chơi trong tầm, khi nổi giận, khi chết; môi trường: mỗi N giây, khi chạm / bấm E ở ô.'],
+        [b('3. Cách tung chiêu'), ': đạn thẳng, toả quạt, vòng toả, mưa từ trời, kiếm khí xuyên, tia tức thì, vùng nổ, sét dây chuyền, lướt chém, vệ tinh xoay, bẫy / mìn, triệu hồi, tự cường hoá - ghép tối đa 3 khối thành combo.'],
+        [b('4. Hiệu ứng'), ': sát thương, đẩy lùi, kéo lại, choáng, làm chậm, đốt / độc, hút máu; lên bản thân: hồi máu, bất tử, tăng tốc.'],
+        [b('5. Hoạt ảnh, hạt & âm thanh'), ': hình đạn (có sẵn, hình tự vẽ nhiều khung ở Xưởng vẽ, hình thư viện), màu, cỡ, vệt hạt, rung / chớp màn hình, âm khi tung và khi trúng (có sẵn hoặc âm bạn nhập, 🔊 nghe thử).'],
+      ),
+      h('h4', {}, 'AI & trộn kỹ năng'),
+      ul(
+        ['🤖 AI tổng hợp: mô tả phong cách (kiếm hiệp, phép nguyên tố, quái vật, bẫy...) - AI liệt kê danh sách kỹ năng ghép đúng các khối; bấm "＋ Thêm".'],
+        ['🔀 Trộn: đánh dấu 2-3 kỹ năng → "Trộn" gộp khối tung chiêu + hiệu ứng thành kỹ năng mới; "🤖 AI trộn sáng tạo" nghĩ ra kỹ năng mới kết hợp điểm mạnh của từng cái.'],
+        ['▶ Thử kỹ năng: chơi thử ngay (nhân vật: sân tập có sẵn kỹ năng; kẻ địch: sân tập với kẻ địch đó; môi trường: vùng đó).'],
+        ['</> Mã sinh ra: mỗi kỹ năng được dịch thành mã; "Chuyển thành mã" để sửa sâu ở Xưởng mã.'],
+      ),
+      go('forge'),
+    ],
+  },
+  {
     id: 'check', title: '10. Kiểm tra logic và cân bằng', tab: 'play',
     body: () => [
       p('Nút ✅ trên thanh trên cùng tự kiểm tra dự án mỗi khi bạn sửa, chia ba mức:'),
