@@ -1,4 +1,5 @@
 // Các bảng chỉnh sửa: nhân vật chính, vùng đất, kẻ địch, vũ khí & kỹ năng, nâng cấp.
+import { abilityAssignBox } from './forge.js';
 import { setSelection } from './selection.js';
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
@@ -367,6 +368,7 @@ export function enemiesPanel(host, project, changed, { onTest } = {}) {
         ),
         ),
       );
+      detail.append(abilityAssignBox(project, `enemy:${item.id}`, changed));
       paint();
     },
   });

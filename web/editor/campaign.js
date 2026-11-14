@@ -60,6 +60,7 @@ export function campaignPanel(host, p, changed, { onPlayStage } = {}) {
         field('Tên màn', bound(st, 'name', () => changed('campaign'))),
         idea(() => (st.name = MOODS[mood].places[Math.floor(rnd() * MOODS[mood].places.length)])),
         h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'btn small', title: 'Vẽ / sửa bản đồ của màn này', 'data-open-map': st.id, onclick: () => window.dispatchEvent(new CustomEvent('tg-open-map', { detail: { biome: p.biomes.findIndex((b) => b.id === st.biome), stage: st.id } })) }, '🧱 Bản đồ'),
         h('button', { type: 'button', class: 'btn small', title: 'Chơi thử màn này', onclick: () => onPlayStage?.(st.id) }, '▶ Chơi thử'),
         h('button', { type: 'button', class: 'btn small', onclick: () => move(-1) }, '↑'),
         h('button', { type: 'button', class: 'btn small', onclick: () => move(1) }, '↓'),

@@ -50,15 +50,17 @@
       <div class="work-row">
         <main id="panes"></main>
         <aside id="dock" class="preview-dock" hidden>
+          <div id="dock-resizer" class="dock-resizer" title="Kéo để đổi độ rộng"></div>
           <div class="dock-head">
-            <strong>▶ Xem trước trực tiếp</strong>
-            <label class="check small"><input type="checkbox" id="dock-auto" checked> Tự cập nhật khi sửa</label>
+            <strong id="dock-label">▶ Xem song song</strong>
             <span class="spacer"></span>
-            <button id="dock-reload" class="btn small" type="button" title="Chơi lại từ đầu">↻</button>
-            <button id="dock-close" class="btn small" type="button" title="Tắt chia đôi">✕</button>
+            <label class="check small" title="Tự cập nhật khi sửa"><input type="checkbox" id="dock-auto" checked> Tự cập nhật</label>
+            <button id="dock-reload" class="btn small icon-btn" type="button" title="Chơi lại từ đầu">↻</button>
+            <button id="dock-full" class="btn small icon-btn" type="button" title="Mở to ở trang Chơi thử">⛶</button>
+            <button id="dock-close" class="btn small icon-btn" type="button" title="Tắt xem song song">✕</button>
           </div>
           <div class="dock-frame"></div>
-          <p class="muted small dock-tip">Bấm vào khung game để điều khiển. Mọi thay đổi bên trái được cập nhật sau khi lưu.</p>
+          <p class="muted small dock-tip">Khung này luôn hiện đúng phần bạn đang chỉnh và cập nhật ngay khi sửa. Bấm vào khung để điều khiển.</p>
         </aside>
       </div>
     </div>

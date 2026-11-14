@@ -1,7 +1,8 @@
 // "🗺 Vẽ cả bản đồ": vẽ tự do toàn bộ màn chơi của một vùng đất (thay cho bản đồ ghép / tạo tự động).
 // Dữ liệu: biome.map = { rows: [chuỗi ký tự], props: { "x,y": thông số ô } }, biome.useMap = true.
 // Có cơ chế bản đồ (công tắc, cổng khoá, dịch chuyển, bệ nhún, thang, nước, dung nham...) - xem runtime/mapmech.js.
-import { setSelection } from './selection.js';
+import { selection, setSelection } from './selection.js';
+import { mapNavigator } from './navigator.js';
 import { ARCHETYPES } from '../runtime/defaults.js';
 import { generateLevel } from '../runtime/levelgen.js';
 import { setProject } from '../runtime/project.js';
@@ -63,6 +64,17 @@ const ROLE_MARK = { shambler: 'e', brute: 'b', archer: 'a', bat: 'f', 'td-chaser
 const state = { biome: 0, brush: '#', tool: 'pen', zoom: 12, undo: [], redo: [], aiPrompt: '', aiBusy: false, aiMsg: '', sel: null, region: null, clip: null, openGroups: { 1: true, 2: true, 3: true, 4: true } };
 
 /** Bản đồ trắng: khung tường, sàn ở dưới (màn hình ngang) hoặc phòng kín (nhìn từ trên), có sẵn P và D. */
+/** Mở bản đồ của một vùng (từ thanh điều hướng, trang Chiến dịch...). */
+export function setMapBiome(i, projectId) {
+  if (projectId) state.projectId = projectId;
+  if (state.biome === i) return;
+  state.biome = i;
+  state.undo = [];
+  state.redo = [];
+  state.sel = null;
+  state.region = null;
+}
+
 export function blankMap(genre, w, hh) {
   return Array.from({ length: hh }, (_, y) => Array.from({ length: w }, (_, x) => {
     if (x === 0 || y === 0 || x === w - 1 || y === hh - 1) return '#';
@@ -218,6 +230,15 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const groups = brushGroups(td ? 'topdown' : 'platformer', project);
   const mechOf = (ch) => MECHANICS[ch] ?? customTile(project, ch);
   const brushes = groups.flatMap(([, list]) => list);
+  // đổi sang dự án khác: mở bản đồ đầu tiên, xoá lịch sử hoàn tác của dự án cũ
+  if (state.projectId !== project.id) {
+    state.projectId = project.id;
+    state.biome = 0;
+    state.undo = [];
+    state.redo = [];
+    state.sel = null;
+    state.region = null;
+  }
   state.biome = Math.min(state.biome, project.biomes.length - 1);
   setSelection('mapBiome', state.biome);
   const biome = project.biomes[state.biome];
@@ -992,7 +1013,11 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     ),
     h('section', { class: 'room-main map-main' },
       h('div', { class: 'toolbar' },
-        field('Vùng đất', bound(state, 'biome', () => ((state.undo = []), (state.redo = []), (state.sel = null), (state.region = null), redraw()), { options: Object.fromEntries(project.biomes.map((b, i) => [i, `${i + 1}. ${b.name}${b.useMap ? ' · 🗺' : ''}`])), parse: Number })),
+        mapNavigator(project, { biome: state.biome, stage: selection.stage }, (it) => {
+          setMapBiome(it.biome);
+          setSelection('stage', it.stage);
+          redraw();
+        }),
         grid ? field('Dùng bản đồ vẽ tay khi chơi vùng này', bound(biome, 'useMap', () => (changed('map'), redraw()), { type: 'checkbox' })) : null,
         h('span', { class: 'spacer' }),
         h('button', { type: 'button', class: 'btn small', id: 'map-blank', title: 'Bản đồ trắng để tự vẽ từ đầu', onclick: newBlank }, '▭ Bản đồ trắng'),

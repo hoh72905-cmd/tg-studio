@@ -40,7 +40,7 @@ export const PRESETS = [
 /** Kỹ năng phím K của nhân vật: mục trong project.skills (kiểu "viết bằng mã") để chọn làm kỹ năng ban đầu, rơi từ rương... */
 export function syncForgeSkills(p) {
   for (const [id, a] of Object.entries(p.abilities ?? {})) {
-    const key = a.owner === 'hero' && a.trigger?.type === 'key' && a.on !== false && !a.ejected;
+    const key = a.owner !== 'env' && a.users?.hero && a.trigger?.type === 'key' && a.on !== false && !a.ejected;
     const shot = [];
     for (const x of a.actions ?? []) if (x.color) shot.push(x.color);
     if (key) p.skills[id] = { ...(p.skills[id] ?? {}), kind: 'code', forge: true, icon: a.icon ?? 'bow', name: a.name, desc: a.desc || 'Kỹ năng tạo ở Xưởng kỹ năng.', cooldown: a.cooldown, damage: abilityDamage(a), color: shot[0] ?? '#7ae0ff' };
@@ -50,24 +50,74 @@ export function syncForgeSkills(p) {
   if (!p.skills[p.hero.startSkill]) p.hero.startSkill = Object.keys(p.skills)[0];
 }
 
-/** Nút "▶ Thử phần này" ở Xưởng kỹ năng. */
-export function forgeTestTarget(p, { playTest, testArena, enemyTest }) {
+/** Nút "▶ Thử phần này" / khung xem song song ở Xưởng kỹ năng: { label, build(), note }. */
+export function forgeTestTarget(p, { testArena, enemyT }) {
   const a = p.abilities?.[state.id];
   if (!a) return null;
   const name = a.name;
-  if (a.owner === 'enemy') return { label: `Thử "${name}" (kẻ địch)`, run: enemyTest(a.enemy && p.enemies[a.enemy] ? a.enemy : Object.keys(p.enemies)[0]).run };
+  const users = a.users ?? {};
   if (a.owner === 'env') {
     const i = a.tile ? p.biomes.findIndex((b) => b.map?.rows?.some((r) => r.includes(a.tile))) : Math.max(0, p.biomes.findIndex((b) => b.id === a.biome));
-    return { label: `Thử "${name}" (môi trường)`, run: () => playTest(testArena(p, { biomeIndex: Math.max(0, i), keepMap: true }), `Đang thử kỹ năng môi trường "${name}". `) };
+    return { label: `Thử "${name}" (môi trường)`, build: () => testArena(p, { biomeIndex: Math.max(0, i), keepMap: true }), note: `Đang thử kỹ năng môi trường "${name}". ` };
   }
+  if (!users.hero && users.enemies?.length) return { ...enemyT(users.enemies[0]), label: `Thử "${name}" (kẻ địch)` };
   return {
     label: `Thử kỹ năng "${name}"`,
-    run: () => {
-      const t = testArena(p);
+    build: () => {
+      const t = testArena(p, users.enemies?.length ? { enemyId: users.enemies[0] } : {});
       if (a.trigger.type === 'key' && t.skills[state.id]) t.hero.startSkill = state.id;
-      playTest(t, a.trigger.type === 'key' ? `Sân tập: bấm K để dùng "${name}". ` : `Sân tập: kỹ năng "${name}" kích hoạt ${TRIGGERS.hero[a.trigger.type]?.[0].toLowerCase()}. `);
+      return t;
     },
+    note: a.trigger.type === 'key' ? `Sân tập: bấm K để dùng "${name}". ` : `Sân tập: kỹ năng "${name}" kích hoạt ${TRIGGERS.hero[a.trigger.type]?.[0].toLowerCase()}. `,
   };
+}
+
+/** Mở Xưởng kỹ năng tại một kỹ năng (từ trang nhân vật / kẻ địch). */
+export function focusAbility(id) {
+  state.id = id;
+  state.slot = '';
+}
+const openForge = (id) => window.dispatchEvent(new CustomEvent('tg-open-forge', { detail: id }));
+/**
+ * Ô "✨ Kỹ năng" ở trang nhân vật chính / kẻ địch: gán / bỏ gán bất kỳ kỹ năng nào, sửa, tạo kỹ năng mới cho nhân vật này.
+ * who = 'hero' | 'enemy:<mã>'.
+ */
+export function abilityAssignBox(project, who, changed) {
+  project.abilities ??= {};
+  const isHero = who === 'hero';
+  const eid = isHero ? null : who.slice(6);
+  const name = isHero ? project.hero.name : project.enemies[eid]?.name;
+  const has = (a) => (isHero ? a.users?.hero : a.users?.enemies?.includes(eid));
+  const box = h('section', { class: 'card ability-box', 'data-ability-box': who });
+  const draw = () => {
+    const list = Object.entries(project.abilities).filter(([, a]) => a.owner !== 'env');
+    box.replaceChildren(
+      h('h3', {}, `✨ Kỹ năng của ${name}`),
+      h('p', { class: 'muted small' }, 'Bấm để gán / bỏ gán. Kỹ năng ở Xưởng kỹ năng dùng chung được cho bất kỳ nhân vật nào; sửa ở một chỗ, mọi nhân vật dùng nó đều đổi theo.'),
+      list.length ? h('div', { class: 'chips' }, ...list.map(([id, a]) => h('span', { class: `chip ability-chip${has(a) ? ' active' : ''}` },
+        h('button', { type: 'button', class: 'linkish', 'data-assign': id, title: has(a) ? 'Bỏ gán' : 'Gán cho nhân vật này', onclick: () => {
+          const u = (a.users ??= { hero: false, enemies: [] });
+          if (isHero) u.hero = !u.hero;
+          else u.enemies = u.enemies.includes(eid) ? u.enemies.filter((x) => x !== eid) : [...u.enemies, eid];
+          project.abilities[id] = cleanAbility(a);
+          syncForgeSkills(project);
+          changed('abilities');
+          draw();
+        } }, `${has(a) ? '✓ ' : ''}${a.name}`),
+        h('button', { type: 'button', class: 'linkish', title: 'Sửa ở Xưởng kỹ năng', onclick: () => openForge(id) }, '✏')))) : h('p', { class: 'muted small' }, 'Chưa có kỹ năng nào.'),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small', 'data-new-ability-for': who, onclick: () => {
+          const id = `kn-${uid()}`;
+          const a = newAbility(isHero ? 'hero' : 'enemy', { name: `Kỹ năng của ${name}`.slice(0, 40), enemy: eid, actions: [] });
+          project.abilities[id] = cleanAbility(a);
+          syncForgeSkills(project);
+          changed('abilities');
+          openForge(id);
+        } }, `＋ Kỹ năng mới cho ${name}`),
+        h('button', { type: 'button', class: 'btn small', onclick: () => openForge(null) }, '⚗ Mở Xưởng kỹ năng')));
+  };
+  draw();
+  return box;
 }
 
 // ---------------------------------------------------------------- tiện ích
@@ -135,7 +185,11 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
   const add = (ab, open = true) => {
     const id = `kn-${uid()}`;
     abilities[id] = cleanAbility(structuredClone(ab));
-    if (abilities[id].owner === 'enemy' && !project.enemies[abilities[id].enemy]) abilities[id].enemy = Object.keys(project.enemies)[0];
+    const u = abilities[id].users;
+    if (abilities[id].owner === 'char') {
+      u.enemies = u.enemies.filter((e) => project.enemies[e]);
+      if (!u.hero && !u.enemies.length) u.enemies = [Object.keys(project.enemies)[0]].filter(Boolean);
+    }
     if (open) {
       state.id = id;
       state.slot = '';
@@ -147,19 +201,20 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
   const enemyOptions = { '': '(cùng loại / theo vùng)', ...Object.fromEntries(Object.entries(project.enemies).map(([id, e]) => [id, e.name])) };
 
   // ---- cột trái: bộ sưu tập + trộn + đồ đóng sẵn
-  const groups = Object.entries(OWNERS).map(([owner, o]) => {
-    const list = Object.entries(abilities).filter(([, a]) => a.owner === owner);
+  const userBadge = (ab) => (ab.owner === 'env' ? '🌋' : `${ab.users.hero ? '🧍' : ''}${ab.users.enemies.length ? `👹${ab.users.enemies.length > 1 ? `×${ab.users.enemies.length}` : ''}` : ''}` || '⚠ chưa gán');
+  const groups = [['char', '🧍👹 Kỹ năng nhân vật & kẻ địch', 'hero'], ['env', '🌋 Kỹ năng môi trường', 'env']].map(([owner, title, kind]) => {
+    const list = Object.entries(abilities).filter(([, ab]) => (ab.owner === 'env') === (owner === 'env'));
     return h('div', { class: 'forge-group', 'data-owner': owner },
-      h('div', { class: 'forge-group-head' }, h('strong', {}, `${o.icon} ${o.name}`),
-        h('button', { type: 'button', class: 'btn small', 'data-forge-new': owner, title: `Kỹ năng trống cho ${o.name.toLowerCase()}`, onclick: () => (add(newAbility(owner, { actions: [], enemy: Object.keys(project.enemies)[0] })), save(true)) }, '＋')),
-      ...list.map(([id, a]) => {
+      h('div', { class: 'forge-group-head' }, h('strong', {}, title),
+        h('button', { type: 'button', class: 'btn small', 'data-forge-new': owner, title: 'Kỹ năng trống', onclick: () => (add(newAbility(kind, { actions: [] })), save(true)) }, '＋')),
+      ...list.map(([id, ab]) => {
         const cb = h('input', { type: 'checkbox', title: 'Chọn để trộn' });
         cb.checked = state.mix.has(id);
         cb.addEventListener('change', () => (cb.checked ? state.mix.add(id) : state.mix.delete(id), redraw()));
-        return h('div', { class: `forge-item${id === state.id ? ' active' : ''}${a.on === false ? ' off' : ''}`, 'data-ability': id },
+        return h('div', { class: `forge-item${id === state.id ? ' active' : ''}${ab.on === false ? ' off' : ''}`, 'data-ability': id },
           cb,
           h('button', { type: 'button', class: 'forge-item-name', onclick: () => ((state.id = id), (state.slot = ''), redraw()) },
-            h('span', { class: 'muted' }, summary(a.actions).slice(0, 8)), ` ${a.name}`, a.ejected ? h('small', { class: 'muted' }, ' · đã thành mã') : null));
+            ab.name, h('small', { class: 'muted' }, ` ${userBadge(ab)}`), ab.ejected ? h('small', { class: 'muted' }, ' · đã thành mã') : null));
       }),
       !list.length ? h('p', { class: 'muted small' }, 'Chưa có - bấm ＋, dùng đồ đóng sẵn hoặc AI.') : null);
   });
@@ -197,28 +252,35 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
           ...PRESETS.slice(0, 4).map(([label, ab]) => h('button', { type: 'button', class: 'chip', onclick: () => (add(ab), save(true)) }, label)))));
   } else {
     const card = (num, title, ...children) => h('section', { class: 'card forge-step' }, h('h3', {}, h('span', { class: 'forge-n' }, String(num)), title), ...children);
-    const trig = TRIGGERS[a.owner];
-    // 1. ai dùng
-    const who = [h('div', { class: 'seg-group' }, ...Object.entries(OWNERS).map(([k, o]) => h('button', { type: 'button', class: `seg${a.owner === k ? ' active' : ''}`, 'data-forge-owner': k, onclick: () => {
-      a.owner = k;
-      a.trigger.type = Object.keys(TRIGGERS[k])[0];
-      if (k === 'enemy' && !project.enemies[a.enemy]) a.enemy = Object.keys(project.enemies)[0];
-      save(true);
-    } }, `${o.icon} ${o.name}`)))];
+    // 1. gán cho ai (một kỹ năng dùng chung được cho nhân vật chính và bất kỳ kẻ địch nào)
+    const who = [h('div', { class: 'seg-group' },
+      h('button', { type: 'button', class: `seg${a.owner !== 'env' ? ' active' : ''}`, 'data-forge-owner': 'char', onclick: () => { a.owner = 'char'; a.trigger.type = 'key'; save(true); } }, '🧍👹 Nhân vật / kẻ địch'),
+      h('button', { type: 'button', class: `seg${a.owner === 'env' ? ' active' : ''}`, 'data-forge-owner': 'env', onclick: () => { a.owner = 'env'; a.trigger.type = 'timer'; save(true); } }, '🌋 Môi trường'))];
     const tiles = Object.entries(project.code?.tiles ?? {});
-    if (a.owner === 'enemy') who.push(field('Kẻ địch dùng kỹ năng này', select(a.enemy, Object.fromEntries(Object.entries(project.enemies).map(([id, e]) => [id, e.name])), (v) => ((a.enemy = v), save()), { id: 'forge-enemy' })));
-    if (a.owner === 'env') {
-      if (['touch', 'use'].includes(a.trigger.type)) {
-        who.push(tiles.length
-          ? field('Ô cơ chế tự tạo (đặt ô này trên bản đồ)', select(a.tile ?? '', { '': '(chọn ô)', ...Object.fromEntries(tiles.map(([ch, t]) => [ch, `${ch} · ${t.name}`])) }, (v) => ((a.tile = v || null), save())))
-          : h('p', { class: 'warn small' }, 'Chưa có ô cơ chế tự tạo. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: 'tile/new' })) }, '＋ Tạo ô cơ chế'), ' rồi quay lại chọn.'));
-      } else who.push(field('Ở vùng đất', select(a.biome ?? 'all', { all: 'Mọi vùng', ...Object.fromEntries(project.biomes.map((b) => [b.id, b.name])) }, (v) => ((a.biome = v), save()))));
-    }
-    // 2. kích hoạt
-    const when = [field('Khi nào', select(a.trigger.type, Object.fromEntries(Object.entries(trig).map(([k, [l]]) => [k, l])), (v) => ((a.trigger.type = v), save(true)), { id: 'forge-trigger' }))];
-    for (const k of trig[a.trigger.type]?.[1] ?? []) when.push(slider(TRIGGER_PARAMS[k][0], a.trigger[k] ?? TRIGGER_PARAMS[k][4], TRIGGER_PARAMS[k].slice(1, 4), (v) => ((a.trigger[k] = v), save())));
-    if (a.trigger.type !== 'timer') when.push(slider('Hồi chiêu (giây)', a.cooldown, [0.1, 30, 0.1], (v) => ((a.cooldown = v), save())));
-    if (a.owner === 'hero' && a.trigger.type === 'key') {
+    if (a.owner !== 'env') {
+      const chip = (key, label, on, toggle) => h('button', { type: 'button', class: `chip${on ? ' active' : ''}`, 'data-forge-user': key, onclick: () => (toggle(), save(true)) }, `${on ? '✓ ' : ''}${label}`);
+      who.push(h('p', { class: 'muted small' }, 'Bấm để gán / bỏ gán - một kỹ năng dùng chung được cho nhiều nhân vật:'),
+        h('div', { class: 'chips' },
+          chip('hero', `🧍 ${project.hero.name}`, a.users.hero, () => (a.users.hero = !a.users.hero)),
+          ...Object.entries(project.enemies).map(([id, e]) => chip(`enemy:${id}`, `👹 ${e.name}`, a.users.enemies.includes(id), () => (a.users.enemies = a.users.enemies.includes(id) ? a.users.enemies.filter((x) => x !== id) : [...a.users.enemies, id])))),
+        !a.users.hero && !a.users.enemies.length ? h('p', { class: 'warn small' }, '⚠ Chưa gán cho ai - kỹ năng sẽ không xuất hiện trong game.') : null);
+    } else if (['touch', 'use'].includes(a.trigger.type)) {
+      who.push(tiles.length
+        ? field('Ô cơ chế tự tạo (đặt ô này trên bản đồ)', select(a.tile ?? '', { '': '(chọn ô)', ...Object.fromEntries(tiles.map(([ch, t]) => [ch, `${ch} · ${t.name}`])) }, (v) => ((a.tile = v || null), save())))
+        : h('p', { class: 'warn small' }, 'Chưa có ô cơ chế tự tạo. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: 'tile/new' })) }, '＋ Tạo ô cơ chế'), ' rồi quay lại chọn.'));
+    } else who.push(field('Ở vùng đất', select(a.biome ?? 'all', { all: 'Mọi vùng', ...Object.fromEntries(project.biomes.map((b) => [b.id, b.name])) }, (v) => ((a.biome = v), save()))));
+    // 2. khi nào (mỗi phe một cách kích hoạt)
+    const trigBlock = (fam, obj, label, id) => {
+      const out = [field(label, select(obj.type, Object.fromEntries(Object.entries(TRIGGERS[fam]).map(([k, [l]]) => [k, l])), (v) => ((obj.type = v), save(true)), { id }))];
+      for (const k of TRIGGERS[fam][obj.type]?.[1] ?? []) out.push(slider(TRIGGER_PARAMS[k][0], obj[k] ?? TRIGGER_PARAMS[k][4], TRIGGER_PARAMS[k].slice(1, 4), (v) => ((obj[k] = v), save())));
+      return out;
+    };
+    const when = [];
+    if (a.owner === 'env') when.push(...trigBlock('env', a.trigger, 'Khi nào', 'forge-trigger'));
+    if (a.owner !== 'env' && a.users.hero) when.push(...trigBlock('hero', a.trigger, `🧍 ${project.hero.name} dùng khi`, 'forge-trigger'));
+    if (a.owner !== 'env' && a.users.enemies.length) when.push(...trigBlock('enemy', a.etrigger, '👹 Kẻ địch dùng khi', 'forge-etrigger'));
+    when.push(slider('Hồi chiêu (giây)', a.cooldown, [0.1, 30, 0.1], (v) => ((a.cooldown = v), save())));
+    if (a.owner !== 'env' && a.users.hero && a.trigger.type === 'key') {
       when.push(h('div', { class: 'row' },
         project.hero.startSkill === state.id ? h('span', { class: 'ok-line small' }, '✓ Là kỹ năng phím K ban đầu') : h('button', { type: 'button', class: 'btn small', id: 'forge-equip', onclick: () => ((project.hero.startSkill = state.id), changed('hero'), redraw()) }, 'Dùng làm kỹ năng phím K ban đầu'),
         field('Biểu tượng', select(a.icon, { bow: 'Cung', knives: 'Dao', bomb: 'Bom' }, (v) => ((a.icon = v), save())))));
@@ -277,7 +339,9 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
         adv,
         ...Object.entries(spec.slots ?? {}).map(([k, label]) => h('div', { class: 'forge-slot' }, h('div', { class: 'forge-slot-label' }, `↳ ${label}`), listEl(x[k], `${me}.${k}`))));
     };
-    const code = compileAbility(a, state.id, project);
+    const mods = compileAbility(a, state.id, project);
+    const code = mods[0] ?? { kind: 'game', id: state.id, path: '', code: '// (chưa gán cho ai)' };
+    const codeText = mods.map((m) => (mods.length > 1 ? `// ===== ${m.kind === 'enemy' ? `kẻ địch ${project.enemies[m.id]?.name}` : m.kind === 'skill' || m.kind === 'hero' ? 'nhân vật chính' : 'môi trường'} =====\n${m.code}` : m.code)).join('\n') || code.code;
     main = h('section', { class: 'main forge-main' },
       h('div', { class: 'forge-head' },
         h('input', { class: 'forge-name', id: 'forge-name', value: a.name, maxlength: 40, onchange: (e) => ((a.name = e.target.value.trim() || a.name), save(true)) }),
@@ -295,16 +359,18 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
       h('details', { class: 'card forge-code' },
         h('summary', {}, '</> Mã sinh ra (can thiệp sâu)'),
         h('p', { class: 'muted small' }, 'Kỹ năng được dịch thành mã như dưới. Muốn sửa sâu hơn: chuyển thành file mã rồi sửa tự do ở Xưởng mã (AI viết / sửa giúp).'),
-        h('pre', { class: 'code-src', id: 'forge-code' }, code.code),
+        h('pre', { class: 'code-src', id: 'forge-code' }, codeText),
         h('button', { type: 'button', class: 'btn small', id: 'forge-eject', onclick: () => {
           if (!confirm('Chuyển kỹ năng này thành file mã? Sau đó kỹ năng chạy theo mã (sửa ở Xưởng mã); bản lắp ghép tạm ngưng.')) return;
-          const path = ejectPath(code, state.id);
           project.code ??= { files: {}, tiles: {} };
-          const old = project.code.files[path]?.code;
-          project.code.files[path] = { code: old ? `${old}\n\n// ---- thêm từ Xưởng kỹ năng: ${a.name}\n${code.code}` : code.code, on: true };
+          for (const m of mods) {
+            const path = ejectPath(m, state.id);
+            const old = project.code.files[path]?.code;
+            project.code.files[path] = { code: old ? `${old}\n\n// ---- thêm từ Xưởng kỹ năng: ${a.name}\n${m.code}` : m.code, on: true };
+          }
           a.ejected = true;
           save();
-          window.dispatchEvent(new CustomEvent('tg-open-code', { detail: path }));
+          window.dispatchEvent(new CustomEvent('tg-open-code', { detail: ejectPath(code, state.id) }));
         } }, '✍ Chuyển thành mã để sửa sâu')),
     );
   }
@@ -340,7 +406,7 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
       state.aiMsg ? h('p', { class: 'small' }, state.aiMsg) : null,
       ...state.aiList.map((ab, i) => h('div', { class: 'forge-ai-card' },
         h('strong', {}, `${summary(ab.actions).slice(0, 8)} ${ab.name}`),
-        h('small', { class: 'muted' }, `${OWNERS[ab.owner].icon} ${ab.desc}`),
+        h('small', { class: 'muted' }, `${userBadge(ab)} ${ab.desc}`),
         h('button', { type: 'button', class: 'btn small', 'data-forge-ai-add': i, onclick: () => { add(ab); state.aiList.splice(i, 1); save(true); } }, '＋ Thêm'))),
       state.aiList.length > 1 ? h('button', { type: 'button', class: 'btn small primary', onclick: () => { state.aiList.forEach((ab) => add(ab, false)); state.aiList = []; save(true); } }, '＋ Thêm tất cả') : null));
   host.replaceChildren(side, main, h('aside', { class: 'side right forge-help' }, toolbox, aiCard));
@@ -395,7 +461,7 @@ Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây; k�
     try {
       const src = ids.map((id) => JSON.stringify({ ...abilities[id], ejected: undefined }));
       const out = await askAI({ system: system(), prompt: `Trộn các kỹ năng sau thành MỘT kỹ năng mới sáng tạo, kết hợp điểm mạnh và hình ảnh của từng cái (lồng dụng cụ vào nhau, không chỉ nối dài). Đặt tên mới hay.\n${src.join('\n')}`, schema: schemaFor(1), temperature: 0.9 });
-      add(cleanAbility({ ...out, enemy: abilities[ids[0]].enemy }));
+      add(cleanAbility({ ...out, enemy: abilities[ids[0]].users?.enemies?.[0] ?? Object.keys(project.enemies)[0] }));
       state.mix.clear();
       state.aiMsg = '✓ AI đã trộn xong - kỹ năng mới đang mở ở giữa.';
       save();

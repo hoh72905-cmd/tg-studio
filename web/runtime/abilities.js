@@ -134,15 +134,23 @@ export function cleanTool(x, depth = 0) {
   return out;
 }
 
-/** Kỹ năng mới. */
+/**
+ * Kỹ năng mới. owner: 'hero' | 'enemy' (kỹ năng nhân vật, gán cho nhân vật chính / kẻ địch) hoặc 'env' (môi trường).
+ * Kỹ năng nhân vật: users = { hero, enemies: [mã kẻ địch] } - một kỹ năng gán được cho nhiều nhân vật;
+ * trigger = cách nhân vật chính dùng, etrigger = cách kẻ địch dùng.
+ */
 export function newAbility(owner = 'hero', extra = {}) {
+  const { trigger, enemy, ...rest } = extra;
+  const env = owner === 'env';
   return {
-    name: 'Kỹ năng mới', desc: '', icon: 'bow', owner,
-    enemy: null, biome: 'all', tile: null,
-    trigger: { type: owner === 'hero' ? 'key' : 'timer', every: 6, chance: 30, range: 200 },
+    name: 'Kỹ năng mới', desc: '', icon: 'bow', owner: env ? 'env' : 'char',
+    users: { hero: owner === 'hero', enemies: owner === 'enemy' && enemy ? [enemy] : [] },
+    biome: 'all', tile: null,
+    trigger: { type: env ? 'timer' : 'key', every: 6, chance: 30, range: 200, ...(owner !== 'enemy' ? trigger ?? {} : {}) },
+    etrigger: { type: 'timer', every: 5, chance: 30, range: 200, ...(owner === 'enemy' ? trigger ?? {} : {}) },
     cooldown: 1.2,
     actions: [newTool('sound', { name: 'magic' }), newTool('shoot')],
-    ...extra,
+    ...rest,
   };
 }
 
@@ -186,19 +194,26 @@ function fromLegacy(a) {
 /** Làm sạch một kỹ năng (dữ liệu từ AI / file / người dùng). */
 export function cleanAbility(a) {
   const src = a && typeof a === 'object' ? a : {};
-  const owner = OWNERS[src.owner] ? src.owner : 'hero';
-  const base = newAbility(owner);
-  const out = { ...base, ...src, owner };
+  const env = src.owner === 'env';
+  // kiểu cũ: owner 'hero' / 'enemy' (+ enemy) → kỹ năng nhân vật có danh sách người dùng
+  const legacyEnemy = src.owner === 'enemy';
+  const base = newAbility(env ? 'env' : 'hero');
+  const out = { ...base, ...src, owner: env ? 'env' : 'char' };
+  const users = src.users && typeof src.users === 'object' ? src.users : { hero: !legacyEnemy, enemies: legacyEnemy && src.enemy ? [src.enemy] : [] };
+  out.users = { hero: Boolean(users.hero), enemies: [...new Set((Array.isArray(users.enemies) ? users.enemies : []).filter(idOk))].slice(0, 50) };
   out.name = String(out.name || 'Kỹ năng').slice(0, 40);
   out.desc = String(out.desc ?? '').slice(0, 200);
   out.icon = ['bow', 'knives', 'bomb'].includes(out.icon) ? out.icon : 'bow';
-  out.trigger = { ...base.trigger, ...(src.trigger ?? {}) };
-  if (!TRIGGERS[owner][out.trigger.type]) out.trigger.type = Object.keys(TRIGGERS[owner])[0];
+  out.trigger = { ...base.trigger, ...(legacyEnemy && !src.users ? {} : src.trigger ?? {}) };
+  out.etrigger = { ...base.etrigger, ...(src.etrigger ?? (legacyEnemy ? src.trigger : {}) ?? {}) };
+  const fam = env ? 'env' : 'hero';
+  if (!TRIGGERS[fam][out.trigger.type]) out.trigger.type = Object.keys(TRIGGERS[fam])[0];
+  if (!TRIGGERS.enemy[out.etrigger.type]) out.etrigger.type = 'timer';
+  delete out.enemy;
   out.cooldown = num(out.cooldown, 1.2, 0.1, 30);
   const actions = Array.isArray(src.actions) ? src.actions : src.deliveries ? fromLegacy(src) : base.actions;
   out.actions = actions.slice(0, 40).map((x) => cleanTool(x)).filter(Boolean);
   for (const k of ['deliveries', 'effects', 'self', 'fx', 'sound', 'damage']) delete out[k];
-  if (out.enemy && !idOk(out.enemy)) out.enemy = null;
   if (out.biome !== 'all' && !idOk(out.biome)) out.biome = 'all';
   if (out.tile && !/^[1-9]$/.test(out.tile)) out.tile = null;
   out.ejected = Boolean(out.ejected);
@@ -301,56 +316,70 @@ function genTool(x, c, ind, side, n) {
   }
 }
 
-/** Dịch kỹ năng thành mã chạy được. Trả về { kind, id, path, code } (kind / id như file ở Xưởng mã). */
+/** Dịch kỹ năng thành mã chạy được: một mô-đun cho mỗi người dùng (nhân vật chính, từng kẻ địch) hoặc cho môi trường.
+ * Trả về danh sách { kind, id, path, code } (kind / id như file ở Xưởng mã). */
 export function compileAbility(a, aid, p) {
   a = cleanAbility(a);
-  const side = OWNERS[a.owner].side;
-  const n = { v: 0 };
-  const body = genList(a.actions, 'c', 1, side, n);
-  const cast = `/** Tung chiêu "${a.name.replace(/\*\//g, '')}". caster = người tung (nhân vật / kẻ địch / null nếu môi trường). */
+  const out = [];
+  const key = aid.replace(/\W/g, '_');
+  const make = (side) => {
+    const n = { v: 0 };
+    return `/** Tung chiêu "${a.name.replace(/\*\//g, '')}". caster = người tung (nhân vật / kẻ địch / null nếu môi trường). */
 function cast(tg, caster, x, y, angle) {
   const c = { x, y, angle, target: null };
-${body}
+${genList(a.actions, 'c', 1, side, n)}
 }
 `;
-  const head = `// Kỹ năng "${a.name.replace(/\n/g, ' ')}" - lắp ghép ở Xưởng kỹ năng (${OWNERS[a.owner].name}).${a.desc ? `\n// ${a.desc.replace(/\n/g, ' ')}` : ''}\n`;
-  const T = a.trigger;
-  const key = aid.replace(/\W/g, '_');
-  const heroCaster = 'tg.player, tg.player.x, tg.player.y - 4, tg.player.aim';
-  if (a.owner === 'hero') {
-    if (T.type === 'key') return { kind: 'skill', id: aid, path: `skill/${aid}.js`, code: `${head}${cast}\nfunction use(tg, skill) {\n  cast(tg, ${heroCaster});\n}\n` };
-    const hook = { attack: 'attack(tg)', jump: 'jump(tg)', hurt: 'hurt(tg, amount)', kill: 'kill(tg, enemy)', lowhp: 'lowhp(tg)' }[T.type];
-    const trig = T.type === 'timer'
-      ? `function start(tg) {\n  tg.every(${num(T.every, 6, 1, 60)}, () => cast(tg, ${heroCaster}));\n}\n`
-      : `function ${hook} {\n  ${T.type === 'attack' ? `if (!tg.chance(${num(T.chance, 30, 1, 100) / 100})) return;\n  ` : ''}if (tg.time - (tg.vars.cd_${key} ?? -99) < ${a.cooldown}) return;\n  tg.vars.cd_${key} = tg.time;\n  cast(tg, ${heroCaster});\n}\n`;
-    return { kind: 'hero', id: aid, path: `ability/${aid}.js`, code: `${head}${cast}\n${trig}` };
+  };
+  const head = (who) => `// Kỹ năng "${a.name.replace(/\n/g, ' ')}" - lắp ghép ở Xưởng kỹ năng (${who}).${a.desc ? `\n// ${a.desc.replace(/\n/g, ' ')}` : ''}\n`;
+  if (a.owner === 'env') {
+    const T = a.trigger;
+    const cast = make('enemy');
+    const near = 'tg.player.x + tg.random(-60, 60), tg.player.y - 4';
+    const inBiome = a.biome && a.biome !== 'all' ? `if (tg.level.biomeId !== ${str(a.biome)}) return;\n  ` : '';
+    if ((T.type === 'touch' || T.type === 'use') && a.tile) {
+      const trig = `function ${T.type}(tg, cell) {\n  if (tg.time - (cell.data.cd ?? -99) < ${a.cooldown}) return;\n  cell.data.cd = tg.time;\n  cast(tg, null, cell.px, cell.py, tg.angle({ x: cell.px, y: cell.py }, tg.player));\n}\n`;
+      out.push({ kind: 'tile', id: a.tile, path: `ability/${aid}.js`, code: `${head('môi trường')}${cast}\n${trig}` });
+    } else {
+      const trig = T.type === 'start'
+        ? `function start(tg) {\n  ${inBiome}cast(tg, null, ${near}, Math.PI / 2);\n}\n`
+        : `function start(tg) {\n  ${inBiome}tg.every(${num(T.every, 6, 1, 60)}, () => cast(tg, null, ${near}, Math.PI / 2));\n}\n`;
+      out.push({ kind: 'game', id: aid, path: `ability/${aid}.js`, code: `${head('môi trường')}${cast}\n${trig}` });
+    }
+    return out;
   }
-  if (a.owner === 'enemy') {
-    const eid = a.enemy && p?.enemies?.[a.enemy] ? a.enemy : Object.keys(p?.enemies ?? {})[0];
+  if (a.users.hero) {
+    const T = a.trigger;
+    const cast = make('player');
+    const heroCaster = 'tg.player, tg.player.x, tg.player.y - 4, tg.player.aim';
+    if (T.type === 'key') out.push({ kind: 'skill', id: aid, path: `skill/${aid}.js`, code: `${head('nhân vật chính')}${cast}\nfunction use(tg, skill) {\n  cast(tg, ${heroCaster});\n}\n` });
+    else {
+      const hook = { attack: 'attack(tg)', jump: 'jump(tg)', hurt: 'hurt(tg, amount)', kill: 'kill(tg, enemy)', lowhp: 'lowhp(tg)' }[T.type];
+      const trig = T.type === 'timer'
+        ? `function start(tg) {\n  tg.every(${num(T.every, 6, 1, 60)}, () => cast(tg, ${heroCaster}));\n}\n`
+        : `function ${hook} {\n  ${T.type === 'attack' ? `if (!tg.chance(${num(T.chance, 30, 1, 100) / 100})) return;\n  ` : ''}if (tg.time - (tg.vars.cd_${key} ?? -99) < ${a.cooldown}) return;\n  tg.vars.cd_${key} = tg.time;\n  cast(tg, ${heroCaster});\n}\n`;
+      out.push({ kind: 'hero', id: aid, path: `ability/${aid}.js`, code: `${head('nhân vật chính')}${cast}\n${trig}` });
+    }
+  }
+  const enemies = a.users.enemies.filter((id) => !p?.enemies || p.enemies[id]);
+  if (enemies.length) {
+    const T = a.etrigger;
+    const cast = make('enemy');
     const fire = `cast(tg, e, e.x, e.y - 6, tg.angle(e, tg.player))`;
     const k = `k_${key}`;
     let trig;
-    if (T.type === 'timer') trig = `function update(tg, e, dt) {\n  e.data.${k} = (e.data.${k} ?? tg.random(0.6, ${num(T.every, 6, 1, 60)})) - dt;\n  if (e.data.${k} > 0 || !e.active || tg.distance(e, tg.player) > ${num(T.range, 200, 40, 400)}) return;\n  e.data.${k} = ${num(T.every, 6, 1, 60)};\n  ${fire};\n}\n`;
+    if (T.type === 'timer') trig = `function update(tg, e, dt) {\n  e.data.${k} = (e.data.${k} ?? tg.random(0.6, ${num(T.every, 5, 1, 60)})) - dt;\n  if (e.data.${k} > 0 || !e.active || tg.distance(e, tg.player) > ${num(T.range, 200, 40, 400)}) return;\n  e.data.${k} = ${num(T.every, 5, 1, 60)};\n  ${fire};\n}\n`;
     else if (T.type === 'hurt') trig = `function hit(tg, e, dmg) {\n  if (tg.chance(${num(T.chance, 30, 1, 100) / 100}) && tg.time - (e.data.${k} ?? -99) > ${a.cooldown}) {\n    e.data.${k} = tg.time;\n    tg.after(0.05, () => !e.dead && ${fire});\n  }\n  return dmg;\n}\n`;
     else if (T.type === 'rage') trig = `function update(tg, e, dt) {\n  if (e.data.${k} || e.hp > e.maxHp / 2) return;\n  e.data.${k} = true;\n  tg.say(e.x, e.y - 20, '!!', 900, '#ff6a6a');\n  ${fire};\n}\n`;
     else trig = `function die(tg, e) {\n  ${fire};\n}\n`;
-    return { kind: 'enemy', id: eid, path: `ability/${aid}.js`, code: `${head}${cast}\n${trig}` };
+    for (const eid of enemies) out.push({ kind: 'enemy', id: eid, path: `ability/${aid}@${eid}.js`, code: `${head(`kẻ địch "${p?.enemies?.[eid]?.name ?? eid}"`)}${cast}\n${trig}` });
   }
-  const near = 'tg.player.x + tg.random(-60, 60), tg.player.y - 4';
-  const inBiome = a.biome && a.biome !== 'all' ? `if (tg.level.biomeId !== ${str(a.biome)}) return;\n  ` : '';
-  if ((T.type === 'touch' || T.type === 'use') && a.tile) {
-    const trig = `function ${T.type}(tg, cell) {\n  if (tg.time - (cell.data.cd ?? -99) < ${a.cooldown}) return;\n  cell.data.cd = tg.time;\n  cast(tg, null, cell.px, cell.py, tg.angle({ x: cell.px, y: cell.py }, tg.player));\n}\n`;
-    return { kind: 'tile', id: a.tile, path: `ability/${aid}.js`, code: `${head}${cast}\n${trig}` };
-  }
-  const trig = T.type === 'start'
-    ? `function start(tg) {\n  ${inBiome}cast(tg, null, ${near}, Math.PI / 2);\n}\n`
-    : `function start(tg) {\n  ${inBiome}tg.every(${num(T.every, 6, 1, 60)}, () => cast(tg, null, ${near}, Math.PI / 2));\n}\n`;
-  return { kind: 'game', id: aid, path: `ability/${aid}.js`, code: `${head}${cast}\n${trig}` };
+  return out;
 }
 
 /** Các kỹ năng đã dịch (bỏ kỹ năng đã "chuyển thành mã" - lúc đó file mã chạy thay). */
 export function compiledAbilities(p) {
-  return Object.entries(p?.abilities ?? {}).filter(([id, a]) => idOk(id) && a && !a.ejected && a.on !== false).map(([id, a]) => compileAbility(a, id, p));
+  return Object.entries(p?.abilities ?? {}).filter(([id, a]) => idOk(id) && a && !a.ejected && a.on !== false).flatMap(([id, a]) => compileAbility(a, id, p));
 }
 
 /** Trộn nhiều kỹ năng: giữ người dùng / kích hoạt của kỹ năng đầu, nối chương trình của mọi kỹ năng thành một combo. */
@@ -364,6 +393,7 @@ export function mixAbilities(list) {
   out.desc = `Trộn từ: ${items.map((a) => a.name).join(' + ')}.`;
   out.actions = items.flatMap((a, i) => (i ? [newTool('wait', { sec: 0.15 }), ...structuredClone(a.actions)] : structuredClone(a.actions))).slice(0, 40);
   out.cooldown = Math.round(Math.max(...items.map((a) => a.cooldown)) * 1.2 * 10) / 10;
+  if (out.owner === 'char') out.users = { hero: items.some((a) => a.users?.hero), enemies: [...new Set(items.flatMap((a) => a.users?.enemies ?? []))] };
   out.ejected = false;
   return cleanAbility(out);
 }

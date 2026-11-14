@@ -1,4 +1,5 @@
 // Giao diện HTML phủ trên khung game: HUD, menu chính, Lò Rèn, trạm nghỉ, kết quả, tạm dừng, nút cảm ứng.
+import { runAutoplay } from './autoplay.js';
 import { initAudio, setVolumes, sfx, stopMusic } from './audio.js';
 import { upgradeCost } from './defaults.js';
 import { input } from './input.js';
@@ -520,11 +521,13 @@ export function createUI(root, game, { embedded = false } = {}) {
     const params = new URLSearchParams(location.search);
     const stageParam = params.get('stage');
     if (stageParam && stageById(stageParam)) start(stageParam); // chơi thử một màn từ trình biên tập
+    else if (params.has('autoplay')) runAutoplay(game, s, { maxStages: Number(params.get('stages')) || 12, timePer: Number(params.get('time')) || 30 }); // bot phá đảo thử (Cố vấn AI)
     else if (params.has('preview')) start(); // khung xem trước cạnh trình biên tập: vào thẳng game
     else if (embedded && campaign()) worldMap(); // dự án có chiến dịch: vào bản đồ chinh phục
     else if (embedded) start(); // chơi thử từ trình biên tập: vào thẳng game
     else title();
   });
+  game.events.on('hot', () => hideOverlay()); // cập nhật nóng từ trình biên tập: đóng bảng kết quả / menu đang mở
   game.events.on('hud', updateHud);
   game.events.on('minimap', drawMinimap);
   game.events.on('biome', (b) => {

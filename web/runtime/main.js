@@ -74,6 +74,19 @@ const game = new Phaser.Game({
   scene: [BootScene, project.genre === 'topdown' ? TopdownScene : GameScene],
 });
 createUI(document.getElementById('ui'), game, { embedded });
+// xem song song trong trình biên tập: nhận dữ liệu mới và chơi lại ngay màn đó (không tải lại trang)
+if (embedded) {
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.data?.type !== 'tg-hot') return;
+    window.TG_PROJECT = setProject(e.data.project);
+    const s = game.scene.getScene('game');
+    if (!s?.run) return;
+    input.flush();
+    game.events.emit('hot');
+    if (s.scene.isPaused()) s.scene.resume();
+    s.startRun(s.run.stage?.id ?? null);
+  });
+}
 
 // Phóng to theo bội số nguyên (×2, ×3, ×4…) để mỗi điểm ảnh vuông đều, sắc nét.
 // Màn hình nhỏ hơn 480×270 hoặc khi bật "Lấp đầy màn hình" thì co giãn tự do.

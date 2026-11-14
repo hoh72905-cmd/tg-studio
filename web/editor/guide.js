@@ -366,6 +366,29 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'advisor', title: '10b. Xem song song, điều hướng bản đồ & Cố vấn AI', tab: 'advisor',
+    body: () => [
+      h('h4', {}, 'Vừa chỉnh vừa thấy kết quả'),
+      ul(
+        ['Bấm ', b('⇆ Xem song song'), ' ở đầu trang: khung game chạy ngay bên cạnh và luôn hiện ĐÚNG phần đang chỉnh (bản đồ đang vẽ, nhân vật, kỹ năng, kẻ địch...). Sửa xong là khung cập nhật ngay, không cần bấm chơi thử.'],
+        ['Kéo các thanh dọc giữa các cột (và cạnh trái khung xem song song) để chia màn hình theo ý; bấm đúp để về mặc định. "« Thu gọn" ở cột trái để chỉ còn biểu tượng.'],
+        ['Chơi thử xong bấm ', b('← Quay lại'), ' để về đúng trang đang chỉnh.'],
+      ),
+      h('h4', {}, 'Game nhiều chương, nhiều bản đồ'),
+      ul(
+        ['Trang Bản đồ có thanh ', b('◀ Chương › Màn ▾ ▶'), ': ◀ ▶ đi lần lượt, bấm tên để mở danh sách mọi bản đồ (nhóm theo chương, có ô tìm, 🗺 vẽ tay / 🎲 tự tạo / ☠ trùm).'],
+        ['Ở trang Chiến dịch, mỗi màn có nút ', b('🧱 Bản đồ'), ' để mở thẳng bản đồ của màn đó.'],
+      ),
+      h('h4', {}, 'Cố vấn AI (bước ⑦)'),
+      ul(
+        [b('📊 Độ khó theo màn'), ': số đòn để hạ quái, số đòn quái cần để hạ bạn, trùm, chỉ số khó; ⚠ đánh dấu màn tăng vọt.'],
+        [b('🤖 Bot phá đảo thử'), ': bot tự chơi thật các màn (đánh, kỹ năng, né, uống máu) - ghi qua / gục / hết giờ, máu còn, thời gian.'],
+        [b('🧠 AI phân tích'), ': nhận xét độ khó, có phá đảo được không, và đề xuất chỉnh cụ thể - bấm "Áp dụng" để sửa ngay.'],
+      ),
+      go('advisor'),
+    ],
+  },
+  {
     id: 'check', title: '10. Kiểm tra logic và cân bằng', tab: 'play',
     body: () => [
       p('Nút ✅ trên thanh trên cùng tự kiểm tra dự án mỗi khi bạn sửa, chia ba mức:'),
