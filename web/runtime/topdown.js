@@ -171,7 +171,8 @@ class TdPlayer {
     const y = Math.round(this.feet);
     faceTo(this.sprite.setPosition(x, y - bob), this.facing).setDepth(20 + y * 0.001);
     this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1600 * (this.facing || 1) : 0);
-    this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+    // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy
+    this.sprite.setAlpha(this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
     this.shadow.setPosition(x, y);
     // vũ khí quay quanh người theo hướng ngắm / đường chém
     const w = this.weapon();
@@ -832,8 +833,8 @@ export class TopdownScene extends GameScene {
     }
   }
 
-  useSkill(player, skill) {
-    if (this.scripts?.useSkill(this.run.skill, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
+  useSkill(player, skill, id = this.run.skill) {
+    if (this.scripts?.useSkill(id, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
     const dmg = Math.round(skill.damage * this.skillMul());
     const a = player.aim;
     const x = player.x + Math.cos(a) * 8;

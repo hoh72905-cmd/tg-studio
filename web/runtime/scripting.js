@@ -266,6 +266,16 @@ export function createScripts(scene) {
     set speedMul(v) { st.speedMul = Math.max(0, Number(v) || 0); },
     get sprite() { return pl()?.sprite; },
     invincible(sec = 1) { const p = pl(); if (p) p.iframes = Math.max(p.iframes ?? 0, sec); },
+    /** Tàng hình: kẻ địch không thấy (không đuổi, không đánh) trong sec giây. */
+    invisible(sec = 3) {
+      const p = pl();
+      if (!p) return;
+      scene.hiddenUntil = Math.max(scene.hiddenUntil ?? 0, scene.time.now + sec * 1000);
+      p.sprite.setAlpha(0.3);
+      scene.fx.burst('magic', p.x, p.y, 12);
+      scene.time.delayedCall(sec * 1000 + 20, () => { if (!(scene.hiddenUntil > scene.time.now)) p.sprite?.setAlpha(1); });
+    },
+    get hidden() { return scene.hiddenUntil > scene.time.now; },
     knock(power = 160, fromX = this.x - this.facing, fromY = this.y) {
       const b = pl()?.body?.body;
       if (!b) return;
@@ -680,6 +690,18 @@ export function createScripts(scene) {
       scene.time.delayedCall(ms, () => sp.destroy());
       return sp;
     },
+    /** Động tác của người tung chiêu: attack | spin | hop | flash | grow | crouch. */
+    pose(who, kind = 'attack') {
+      const raw = who === playerApi ? pl() : who?.raw;
+      const sp = raw?.sprite;
+      if (!sp) return;
+      if (kind === 'attack' && raw === pl() && !raw.custom && raw.play) { raw.play('k-attack-2', false); return; }
+      if (kind === 'attack' || kind === 'spin') scene.tweens.add({ targets: sp, angle: (raw.facing ?? 1) * (kind === 'spin' ? 360 : 25), duration: kind === 'spin' ? 260 : 120, yoyo: kind !== 'spin', onComplete: () => sp.setAngle(0) });
+      else if (kind === 'hop') scene.tweens.add({ targets: sp, y: sp.y - 8, duration: 110, yoyo: true });
+      else if (kind === 'flash') { sp.setTintFill(0xffffff); scene.time.delayedCall(90, () => (raw.restoreTint ? raw.restoreTint() : sp.clearTint())); }
+      else if (kind === 'grow') { const k = sp.scaleX; scene.tweens.add({ targets: sp, scaleX: k * 1.3, scaleY: sp.scaleY * 1.3, duration: 140, yoyo: true }); }
+      else if (kind === 'crouch') scene.tweens.add({ targets: sp, scaleY: sp.scaleY * 0.75, duration: 140, yoyo: true });
+    },
     /** Gọi thêm kẻ địch quanh (x, y). */
     summon(o = {}) {
       const ids = o.enemy && project().enemies[o.enemy] ? [o.enemy] : o.caster?.id ? [o.caster.id] : level.enemyIds;
@@ -893,6 +915,14 @@ export function createScripts(scene) {
     hurtAmount(dmg) {
       const r = this.emit('hurt', dmg);
       return Number.isFinite(r) ? Math.max(0, r) : dmg;
+    },
+    /** Tung một kỹ năng của Xưởng kỹ năng theo mã (nút kỹ năng / tổ hợp phím). */
+    castAbility(id) {
+      const m = byKind('skill', id);
+      if (!m?.api.use) return false;
+      const ab = project().abilities?.[id];
+      call(m, 'use', { id, name: ab?.name, cooldown: ab?.cooldown ?? 1, damage: 0 });
+      return true;
     },
     /** true = kỹ năng do mã xử lý. */
     useSkill(id, skill) {

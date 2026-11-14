@@ -252,6 +252,15 @@ export function biomesPanel(host, project, changed) {
         row(
           h('button', { class: 'btn', type: 'button', onclick: () => move(-1) }, '↑ Lên trước'),
           h('button', { class: 'btn', type: 'button', onclick: () => move(1) }, '↓ Xuống sau'),
+          h('div', { class: 'card-lite biome-keys' },
+            h('strong', { class: 'small' }, '⌨ Nút kỹ năng dùng được ở vùng này: '),
+            ...['J', 'K', 'L', 'U', 'I', 'O'].map((k) => {
+              const cb = h('input', { type: 'checkbox', 'data-biome-key': k });
+              cb.checked = !(b.skillsOff ?? []).includes(k);
+              cb.addEventListener('change', () => { b.skillsOff = cb.checked ? (b.skillsOff ?? []).filter((x) => x !== k) : [...new Set([...(b.skillsOff ?? []), k])]; changed('biomes'); });
+              return h('label', { class: 'check small' }, cb, k);
+            }),
+            (() => { const cb = h('input', { type: 'checkbox', 'data-biome-combos': '1' }); cb.checked = !b.combosOff; cb.addEventListener('change', () => { b.combosOff = !cb.checked; changed('biomes'); }); return h('label', { class: 'check small' }, cb, 'Tổ hợp phím'); })()),
           codeButton(`biome/${b.id}.js`, project.code?.files?.[`biome/${b.id}.js`] ? '</> Sửa mã vùng đất' : '</> Viết mã cho vùng đất'),
           remove && h('button', { class: 'btn danger', type: 'button', onclick: remove }, 'Xoá vùng'),
         ),

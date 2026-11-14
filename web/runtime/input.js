@@ -12,6 +12,7 @@ const KEYMAP = {
   KeyL: 'roll', ShiftLeft: 'roll', ShiftRight: 'roll', KeyV: 'roll',
   KeyQ: 'heal', KeyH: 'heal',
   KeyE: 'interact', KeyF: 'interact',
+  KeyU: 's4', KeyI: 's5', KeyO: 's6', // 3 nút kỹ năng thêm (gắn ở Nhân vật → Bàn phím kỹ năng)
   Escape: 'pause', KeyP: 'pause',
 };
 // W / ↑ cũng là nhảy (thói quen của nhiều người chơi).
@@ -127,6 +128,10 @@ class Input {
   }
   pressed(action) {
     return this.enabled && this.justPressed.has(action);
+  }
+  /** Đã xử lý cú bấm này (nút gắn kỹ năng riêng / tổ hợp phím): hành động mặc định không chạy nữa. */
+  consume(action) {
+    this.justPressed.delete(action);
   }
   /** Xoá trạng thái bấm (ví dụ sau khi đóng menu) để cú bấm cũ không lọt vào game. */
   flush() {

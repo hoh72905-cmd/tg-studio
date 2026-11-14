@@ -42,6 +42,7 @@ export function createUI(root, game, { embedded = false } = {}) {
     h('div', { class: 'tt-bottom' },
       h('div', { class: 'tt-slot tt-weapon' }, h('img', { alt: '' }), h('span', { class: 'tt-key' }, 'J'), h('span', { class: 'tt-name' })),
       h('div', { class: 'tt-slot tt-skill' }, h('img', { alt: '' }), h('div', { class: 'tt-cd' }), h('span', { class: 'tt-key' }, 'K'), h('span', { class: 'tt-name' })),
+      h('div', { class: 'tt-xslots' }),
       h('div', { class: 'tt-money' }, h('span', { class: 'tt-gold' }), h('span', { class: 'tt-ash' })),
     ),
     h('div', { class: 'tt-boss', hidden: true }, h('div', { class: 'tt-boss-name' }), h('div', { class: 'tt-boss-bar' }, h('div', { class: 'tt-boss-fill' }))),
@@ -419,6 +420,15 @@ export function createUI(root, game, { embedded = false } = {}) {
       $('.tt-skill .tt-name', hud).textContent = s?.name ?? '';
     }
     $('.tt-skill .tt-cd', hud).style.height = `${Math.max(0, 1 - d.skillReady) * 100}%`;
+    // nút kỹ năng thêm (U I O, J / L gắn kỹ năng riêng)
+    const xs = d.slots ?? [];
+    const xkey = xs.map((x) => `${x.key}:${x.name}:${x.off}`).join('|');
+    const box = $('.tt-xslots', hud);
+    if (hudCache.xslots !== xkey) {
+      hudCache.xslots = xkey;
+      box.replaceChildren(...xs.map((x) => h('div', { class: `tt-xslot${x.off ? ' off' : ''}`, title: x.name }, h('div', { class: 'tt-cd' }), h('span', { class: 'tt-key' }, x.key), h('span', { class: 'tt-xname' }, x.name.slice(0, 6)))));
+    }
+    xs.forEach((x, i) => { const cd = box.children[i]?.querySelector('.tt-cd'); if (cd) cd.style.height = `${Math.max(0, 1 - x.ready) * 100}%`; });
     const boss = $('.tt-boss', hud);
     if (d.boss) {
       boss.hidden = false;
@@ -504,7 +514,7 @@ export function createUI(root, game, { embedded = false } = {}) {
     const topdown = project().genre === 'topdown';
     pad.append(
       h('div', { class: 'tt-tleft' }, stick),
-      h('div', { class: 'tt-tright' }, btn('heal', '♥', 'small'), btn('interact', 'E', 'small'), btn('skill', 'K', ''), btn('roll', '⟳', ''), btn('attack', '⚔', 'big'), btn('jump', topdown ? '💨' : '⤒', 'big')),
+      h('div', { class: 'tt-tright' }, btn('heal', '♥', 'small'), btn('interact', 'E', 'small'), ...['U', 'I', 'O'].filter((k) => project().hero.slots?.[k]).map((k) => btn({ U: 's4', I: 's5', O: 's6' }[k], k, 'small')), btn('skill', 'K', ''), btn('roll', '⟳', ''), btn('attack', '⚔', 'big'), btn('jump', topdown ? '💨' : '⤒', 'big')),
       h('div', { class: 'tt-tpause' }, btn('pause', 'II', 'small')),
     );
     const coarse = window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window;

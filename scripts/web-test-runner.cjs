@@ -598,6 +598,56 @@ app.whenReady().then(async () => {
       check('🧪 Sàn thử kỹ năng: bấm kỹ năng là nhân vật tự tung chiêu vào hình nộm (có hình dán)', cast && await labf.executeJavaScript(`TG_GAME.scene.getScene('game').enemies.some((e) => e.def.name === 'Hình nộm') && TG_GAME.textures.exists('st-rune')`));
       check('Sàn thử chạy không lỗi', await labf.executeJavaScript(`!(window.TG_ERRORS ?? []).length && !(window.TG_CODE_ERRORS ?? []).length`), await labf.executeJavaScript(`JSON.stringify([window.TG_ERRORS, window.TG_CODE_ERRORS])`));
       await shot('00e4-lab');
+      // bàn phím kỹ năng 6 nút + tổ hợp phím + tàng hình + bật / tắt theo vùng
+      await js(`TG_EDITOR.show('project'), true`);
+      await sleep(300);
+      check('Trang nhân vật có "⌨ Bàn phím kỹ năng" 6 nút J K L U I O', await js(`document.querySelectorAll('#skill-keys [data-slot-key]').length === 6`));
+      await js(`(document.querySelector('[data-slot-new="U"]').click(), true)`);
+      await sleep(400);
+      const uid2 = await js(`TG_EDITOR.store.project.hero.slots.U.slice(8)`);
+      check('＋ Mới ở nút U: tạo kỹ năng mới, gắn vào nút, mở Xưởng kỹ năng', await js(`localStorage.getItem('tg-web.tab') === 'forge' && !!TG_EDITOR.store.project.abilities[${JSON.stringify(uid2)}]?.users.hero`));
+      check('Kỹ năng mới từ "＋ Mới" có sẵn động tác + âm thanh + hình (mục 🔍 Kiểm tra kỹ năng)', await js(`!!document.querySelector('#forge-checks')`));
+      await js(`(() => { const a = TG_EDITOR.store.project.abilities[${JSON.stringify(uid2)}]; a.actions = [{ t: 'shoot' }]; TG_EDITOR.store.changed('abilities'); TG_EDITOR.show('forge'); return true; })()`);
+      await sleep(300);
+      await js(`(document.querySelector('#forge-fix-all').click(), true)`);
+      await sleep(300);
+      check('"✓ Thêm tất cả": kỹ năng đủ âm thanh, hình, hiệu ứng va chạm, tàn ảnh, động tác', await js(`document.querySelector('#forge-checks').classList.contains('ok')`), await js(`document.querySelector('#forge-checks').textContent`));
+      // nút I: tàng hình; tổ hợp J+K: kỹ năng Chưởng lửa
+      await js(`(() => {
+        const p = TG_EDITOR.store.project;
+        p.abilities.kn_an = { name: 'Ẩn Thân', owner: 'char', users: { hero: true, enemies: [] }, trigger: { type: 'key' }, cooldown: 2, actions: [{ t: 'invisible', sec: 3 }, { t: 'sound', name: 'magic' }] };
+        p.hero.slots.I = 'ability:kn_an';
+        p.hero.combos = [{ keys: ['J', 'K'], ability: ${JSON.stringify(aid)}, name: 'Hoả Long' }];
+        p.campaign.enabled = false; // chơi tự do: vào thẳng trận
+        TG_EDITOR.store.changed('hero');
+        return true;
+      })()`);
+      await js(`(TG_EDITOR.show('play'), true)`);
+      const gp = () => frameOf('play.html?embed');
+      await waitFor(() => gp() && gp().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_GAME.scene.getScene('game').player)`), 20000, 'game có bàn phím kỹ năng');
+      await sleep(800);
+      const gk = async (code, ms = 80) => { await gp().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}' })), true`); await sleep(ms); await gp().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: '${code}' })), true`); await sleep(120); };
+      await gk('KeyU');
+      check('Bấm U: tung kỹ năng gắn ở nút U (hồi chiêu riêng nút)', await gp().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return (s.slotCd?.U ?? 0) > s.time.now; })()`));
+      await gk('KeyI');
+      check('Bấm I: 👻 tàng hình (kẻ địch không thấy)', await gp().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.hiddenUntil > s.time.now && s.player.sprite.alpha < 0.5; })()`));
+      check('HUD hiện ô kỹ năng thêm (U, I)', await gp().executeJavaScript(`document.querySelectorAll('.tt-xslot').length >= 2`));
+      await gp().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' })), true`);
+      await sleep(80);
+      await gk('KeyK');
+      await gp().executeJavaScript(`window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ' })), true`);
+      check('Tổ hợp phím J+K: ra chiêu tổ hợp', await gp().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return (s.slotCd?.['combo:J+K'] ?? 0) > s.time.now; })()`));
+      check('Bàn phím kỹ năng chạy không lỗi', await gp().executeJavaScript(`!(window.TG_ERRORS ?? []).length && !(window.TG_CODE_ERRORS ?? []).length`), await gp().executeJavaScript(`JSON.stringify([window.TG_ERRORS, window.TG_CODE_ERRORS])`));
+      // tắt nút U ở vùng 1
+      await js(`(() => { const p = TG_EDITOR.store.project; p.biomes.forEach((b) => (b.skillsOff = ['U'])); TG_EDITOR.store.changed('biomes'); TG_EDITOR.show('biomes'); return true; })()`);
+      await sleep(300);
+      check('Vùng đất: bật / tắt từng nút kỹ năng và tổ hợp phím', await js(`!!document.querySelector('[data-biome-key="U"]') && !document.querySelector('[data-biome-key="U"]').checked && !!document.querySelector('[data-biome-combos]')`));
+      await js(`(TG_EDITOR.show('play'), true)`);
+      await waitFor(() => gp() && gp().executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_GAME.scene.getScene('game').player)`), 20000, 'game vùng tắt nút U');
+      await sleep(600);
+      await gk('KeyU');
+      check('Nút U tắt ở vùng này: bấm không ra chiêu', await gp().executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return !((s.slotCd?.U ?? 0) > s.time.now); })()`));
+      await js(`(() => { const p = TG_EDITOR.store.project; p.campaign.enabled = true; p.biomes.forEach((b) => (b.skillsOff = [])); TG_EDITOR.store.changed('biomes'); return true; })()`);
       // điều hướng bản đồ (chiến dịch 3 chương × 3 màn)
       await js(`(TG_EDITOR.show('rooms'), document.querySelector('[data-map-mode="hand"]')?.click(), true)`);
       await sleep(400);

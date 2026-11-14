@@ -106,6 +106,8 @@ export const TOOLS = {
   heal: { group: 'self', icon: '❤', name: 'Hồi máu', desc: 'Người tung chiêu hồi máu.', params: [['amount', 'Lượng máu', 'num', 1, 9999, 1, 15]] },
   shield: { group: 'self', icon: '🛡', name: 'Bất tử', desc: 'Người tung chiêu không mất máu trong vài giây.', params: [['sec', 'Giây', 'num', 0.1, 30, 0.1, 1.5]] },
   haste: { group: 'self', icon: '⚡', name: 'Tăng tốc', desc: 'Chạy nhanh hơn một lúc.', params: [['pct', 'Nhanh thêm (%)', 'num', 5, 200, 5, 50], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 3]] },
+  invisible: { group: 'self', icon: '👻', name: 'Tàng hình', desc: 'Người tung chiêu mờ đi, kẻ địch không thấy (không đuổi, không đánh) trong vài giây.', params: [['sec', 'Giây', 'num', 0.5, 30, 0.5, 4]] },
+  pose: { group: 'self', icon: '🕺', name: 'Động tác', desc: 'Người tung chiêu làm động tác (vung chém, xoay vòng, bật nhẹ, chớp sáng, phình to, nhún tụ lực).', params: [['kind', 'Động tác', 'select', { attack: 'Vung chém', spin: 'Xoay vòng', hop: 'Bật nhẹ', flash: 'Chớp sáng', grow: 'Phình to', crouch: 'Nhún tụ lực' }, 'attack']] },
   blink: { group: 'self', icon: '✦', name: 'Dịch chuyển tức thời', desc: 'Biến mất rồi hiện ra phía trước (không xuyên tường).', params: [['distance', 'Quãng', 'num', 16, 600, 8, 80]] },
   leap: { group: 'self', icon: '⤒', name: 'Bật nhảy', desc: 'Bật người lên cao.', params: [['power', 'Lực bật', 'num', 100, 1500, 20, 420]] },
   sticker: { group: 'show', icon: '🖼', name: 'Dán hình / hoạt ảnh', desc: 'Dán một hình (vẽ sẵn, tự vẽ, thư viện - có hoạt ảnh) tại vị trí hiện tại; dán chồng nhiều lớp để ra hiệu ứng mới.', params: [
@@ -326,6 +328,8 @@ function genTool(x, c, ind, side, n) {
     case 'shield': return `${pad}caster?.invincible(${x.sec});`;
     case 'haste': return `${pad}caster?.haste(${(1 + x.pct / 100).toFixed(2)}, ${x.sec});`;
     case 'blink': return `${pad}if (caster) tg.blink(caster, ${x.distance}, ${c}.angle);`;
+    case 'invisible': return side === 'player' ? `${pad}tg.player.invisible(${x.sec});` : `${pad}caster?.tint?.('#6a5a8a'); tg.after(${x.sec}, () => caster?.tint?.(null));`;
+    case 'pose': return `${pad}if (caster) tg.pose(caster, ${str(x.kind)});`;
     case 'leap': return `${pad}if (caster) tg.leap(caster, ${x.power});`;
     case 'fx': return x.kind ? `${pad}tg.fx(${str(x.kind)}, ${c}.x, ${c}.y, ${x.count});` : '';
     case 'sticker': return `${pad}tg.sticker({ sprite: ${str(x.sprite)}, x: ${c}.x + ${x.ox}, y: ${c}.y + ${x.oy}, angle: ${x.dir === 'yes' ? `${c}.angle` : 0}, size: ${x.size}, duration: ${x.duration}, anim: ${str(x.anim)}, color: ${str(x.color)}, blend: ${str(x.blend)}, alpha: ${x.alpha}, fade: ${x.fade !== 'no'} });`;
@@ -409,8 +413,9 @@ ${genList(a.actions, 'c', 1, side, n)}
     const T = a.trigger;
     const cast = make('player');
     const heroCaster = 'tg.player, tg.player.x, tg.player.y - 4, tg.player.aim';
-    if (T.type === 'key') out.push({ kind: 'skill', id: aid, path: `skill/${aid}.js`, code: `${head('nhân vật chính')}${cast}\nfunction use(tg, skill) {\n  cast(tg, ${heroCaster});\n}\n` });
-    else {
+    // luôn có hàm use: kỹ năng gắn được vào bất kỳ nút nào / tổ hợp phím
+    out.push({ kind: 'skill', id: aid, path: `skill/${aid}.js`, code: `${head('nhân vật chính')}${cast}\nfunction use(tg, skill) {\n  cast(tg, ${heroCaster});\n}\n` });
+    if (T.type !== 'key') {
       const hook = { attack: 'attack(tg)', jump: 'jump(tg)', hurt: 'hurt(tg, amount)', kill: 'kill(tg, enemy)', lowhp: 'lowhp(tg)', roll: 'roll(tg)', gold: 'gold(tg)', interact: 'interact(tg, label)' }[T.type];
       const trig = T.type === 'timer'
         ? `function start(tg) {\n  tg.every(${num(T.every, 6, 1, 60)}, () => cast(tg, ${heroCaster}));\n}\n`

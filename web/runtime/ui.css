@@ -153,3 +153,11 @@ body.tt-page { display: grid; place-items: center; font-family: "Trebuchet MS", 
   .tt-rotate span { display: block; font-size: 54px; margin-bottom: 12px; animation: tt-rot 1.6s ease-in-out infinite; }
 }
 @keyframes tt-rot { 50% { transform: rotate(90deg); } }
+
+/* nút kỹ năng thêm (U I O...) */
+.tt-xslots { display: flex; gap: 0.8cqw; align-items: flex-end; }
+.tt-xslot { position: relative; width: 4.4cqw; height: 4.4cqw; border: 0.25cqw solid #4a3a5c; background: rgba(20, 12, 30, 0.8); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.tt-xslot.off { opacity: 0.3; }
+.tt-xslot .tt-cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.6); }
+.tt-xslot .tt-key { position: absolute; top: 0.2cqw; left: 0.4cqw; font-size: 1.2cqw; font-weight: 800; color: #ffd166; }
+.tt-xname { font-size: 1.05cqw; color: #fff; text-align: center; line-height: 1; padding-top: 1cqw; }

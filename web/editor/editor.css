@@ -901,3 +901,17 @@ body[data-tab="lab"] .preview-dock, body[data-tab="advisor"] .preview-dock { dis
 .forge-code-ok { font-size: 11px; }
 .forge-code-ok.good { color: var(--ok); }
 .forge-code-ok.bad { color: #ff9aa5; }
+
+/* bàn phím kỹ năng */
+.keys-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.key-row { display: flex; align-items: center; gap: 6px; }
+.key-row kbd, .combo-row kbd { min-width: 26px; text-align: center; background: #0d0914; border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 6px; padding: 2px 6px; font-weight: 800; color: var(--accent2); }
+.key-row select { flex: 1; min-width: 0; }
+.combo-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+.chip.small { padding: 2px 8px; font-size: 12px; }
+.biome-keys { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; }
+.forge-checks { border-color: rgba(255, 209, 102, 0.5); }
+.forge-checks.ok { border-color: rgba(90, 209, 160, 0.5); color: var(--ok); }
+.forge-check { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
+.forge-ai-edit summary { cursor: pointer; font-weight: 700; }
+.forge-ai-edit textarea { width: 100%; box-sizing: border-box; }

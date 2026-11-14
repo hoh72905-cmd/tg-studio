@@ -1,6 +1,6 @@
 // Bước ② Nhân vật - bố cục hai bên: trái là sân khấu xem nhân vật + kho hình (mặc định / thư viện / của tôi / AI),
 // phải là thông số. Kèm "sân tập" để thử ngay nhân vật / kẻ địch / bản đồ.
-import { abilityAssignBox } from './forge.js';
+import { abilityAssignBox, skillKeysBox } from './forge.js';
 import { ARCHETYPES, TD_CHARACTERS } from '../runtime/defaults.js';
 import { LIBRARY } from '../runtime/library.js';
 import { aiReady } from './ai.js';
@@ -229,6 +229,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
           ),
           h('button', { type: 'button', class: 'btn small', onclick: () => go?.('weapons') }, 'Chỉnh vũ khí & kỹ năng →'),
         ),
+        skillKeysBox(p, (r) => c(r)),
         abilityAssignBox(p, 'hero', (r) => c(r)),
       ),
     ),

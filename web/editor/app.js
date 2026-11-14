@@ -562,8 +562,8 @@ function renderPlay(el) {
     h('div', { class: 'play-bar' },
       h('strong', {}, store.project.name),
       h('span', { class: 'muted' }, store.project.genre === 'topdown'
-        ? 'Bấm vào khung game: WASD đi, chuột ngắm, J/chuột trái chém, K/chuột phải bắn, Space lướt, Q bình máu, E tương tác, Esc tạm dừng.'
-        : 'Bấm vào khung game rồi dùng bàn phím: A/D đi, Space nhảy, giữ S (↓) nhảy xuống bục, J chém, K kỹ năng, L lăn, Q bình máu, E lấy đồ / tương tác, Esc tạm dừng.'),
+        ? 'Bấm vào khung game: WASD đi, chuột ngắm, J/chuột trái chém, K/chuột phải bắn, U I O kỹ năng thêm, Space lướt, Q bình máu, E tương tác, Esc tạm dừng.'
+        : 'Bấm vào khung game rồi dùng bàn phím: A/D đi, Space nhảy, giữ S (↓) nhảy xuống bục, J chém, K kỹ năng, L lăn, U I O kỹ năng thêm (tổ hợp: giữ nút này bấm nút kia), Q bình máu, E tương tác, Esc tạm dừng.'),
       h('span', { class: 'spacer' }),
       returnTab && returnTab !== 'play' ? h('button', { class: 'btn primary', type: 'button', id: 'play-back', title: 'Về đúng trang đang chỉnh', onclick: () => show(returnTab) }, `← Quay lại: ${TAB_INFO[returnTab]?.[1] ?? plainName(returnTab)}`) : null,
       h('button', { class: 'btn', type: 'button', onclick: () => renderPlay(el) }, '↻ Chơi lại'),

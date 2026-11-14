@@ -11,6 +11,10 @@ export const project = () => current;
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
+/** Bàn phím kỹ năng mặc định của nhân vật. */
+export const SLOT_DEFAULTS = { J: 'attack', K: 'skill', L: 'roll', U: '', I: '', O: '' };
+/** Phím → hành động của bộ nhận phím. */
+export const SLOT_ACTION = { J: 'attack', K: 'skill', L: 'roll', U: 's4', I: 's5', O: 's6' };
 /** Đường dẫn file hợp lệ của Xưởng mã. */
 export const CODE_PATH = /^(core\.js|hero\.js|(game|biome|enemy|skill|tile|fx)\/[^/\\\s]{1,48}\.js)$/;
 /** Mã tự viết: { files: { 'game/main.js': { code, on } }, tiles: { '1': { name, color, solid, label } } }. */
@@ -47,6 +51,11 @@ export function normalizeProject(input) {
     assets: isObj(p.assets) ? p.assets : {},
   };
   out.code = normalizeCode(p.code);
+  // bàn phím kỹ năng: J K L U I O → 'attack' | 'roll' | 'skill' (kỹ năng phím K hiện tại) | 'skill:<mã>' | 'ability:<mã>' | ''
+  const slots = isObj(out.hero.slots) ? out.hero.slots : {};
+  out.hero.slots = Object.fromEntries(Object.entries(SLOT_DEFAULTS).map(([k, d]) => [k, typeof slots[k] === 'string' && /^(attack|roll|skill|(skill|ability):[\w-]{1,48}|)$/.test(slots[k]) ? slots[k] : d]));
+  out.hero.combos = (Array.isArray(out.hero.combos) ? out.hero.combos : []).filter((c) => isObj(c) && Array.isArray(c.keys) && typeof c.ability === 'string').slice(0, 20)
+    .map((c) => ({ keys: [...new Set(c.keys.filter((k) => SLOT_DEFAULTS[k] !== undefined))].slice(0, 3), ability: c.ability.slice(0, 48), name: String(c.name ?? '').slice(0, 40) })).filter((c) => c.keys.length >= 2);
   // tài nguyên nhập từ ngoài (hình / âm thanh, dạng data URL); bỏ chỗ trỏ tới tài nguyên đã xoá
   for (const [id, a] of Object.entries(out.assets)) {
     if (!isObj(a) || typeof a.src !== 'string' || !['image', 'sound'].includes(a.kind)) delete out.assets[id];
@@ -70,6 +79,8 @@ export function normalizeProject(input) {
       if (biome.map.rows.length < 8) biome.map.rows.push(...Array(8 - biome.map.rows.length).fill('#'.repeat(w)));
     } else delete biome.map;
     biome.useMap = Boolean(biome.useMap && biome.map);
+    biome.skillsOff = Array.isArray(biome.skillsOff) ? biome.skillsOff.filter((k) => SLOT_DEFAULTS[k] !== undefined) : [];
+    biome.combosOff = Boolean(biome.combosOff);
     biome.enemies = isObj(biome.enemies) ? Object.fromEntries(Object.entries(biome.enemies).filter(([id]) => out.enemies[id])) : {};
     biome.cols = Math.max(3, Math.min(12, Math.round(biome.cols ?? 6)));
     biome.density ??= 0.6;

@@ -10,6 +10,7 @@ import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
 import { CORE, Player } from './player.js';
+import { SLOT_ACTION, SLOT_DEFAULTS } from './project.js';
 import { createScripts, resetCore } from './scripting.js';
 import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
@@ -20,6 +21,9 @@ const COIN_FRAME = 15;
 const CRATE_FRAME = 41;
 const SPIKE_UP = 38;
 const SPIKE_DOWN = 51;
+
+/** Người chơi "ảo" ở rất xa: đưa cho kẻ địch khi nhân vật đang tàng hình. */
+const HIDDEN = { x: -1e6, y: -1e6, feet: -1e6, state: 'normal', facing: 1, rect: () => new Phaser.Geom.Rectangle(-1e6, -1e6, 1, 1), hurt: () => false };
 
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -811,8 +815,8 @@ export class GameScene extends Phaser.Scene {
     crate.destroy();
   }
 
-  useSkill(player, skill) {
-    if (this.scripts?.useSkill(this.run.skill, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
+  useSkill(player, skill, id = this.run.skill) {
+    if (this.scripts?.useSkill(id, skill)) return; // kỹ năng viết bằng mã (skill/<mã>.js)
     const dmg = Math.round(skill.damage * this.skillMul());
     const dir = player.facing;
     const angle = dir > 0 ? 0 : Math.PI;
@@ -1110,6 +1114,83 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Bàn phím kỹ năng: nút gắn kỹ năng riêng (J K L U I O), tổ hợp 2-3 phím, bật / tắt theo vùng đất.
+   * Nút đã xử lý thì "tiêu" cú bấm để hành động mặc định (chém / kỹ năng / lăn) không chạy nữa.
+   */
+  handleSlots(pl) {
+    const hero = project().hero;
+    const biome = project().biomes[this.run.biome] ?? {};
+    const slots = { ...SLOT_DEFAULTS, ...(hero.slots ?? {}) };
+    const off = new Set(biome.skillsOff ?? []);
+    this.slotCd ??= {};
+    if (pl.state === 'dead') return;
+    if (!biome.combosOff) {
+      for (const cb of hero.combos ?? []) {
+        const acts = cb.keys.map((k) => SLOT_ACTION[k]);
+        if (acts.length < 2 || cb.keys.some((k) => off.has(k)) || !acts.every((a) => input.down(a)) || !acts.some((a) => input.pressed(a))) continue;
+        acts.forEach((a) => input.consume(a));
+        this.castSlot(`combo:${cb.keys.join('+')}`, `ability:${cb.ability}`, pl, cb.name);
+        return;
+      }
+    }
+    for (const [k, act] of Object.entries(SLOT_ACTION)) {
+      if (!input.pressed(act)) continue;
+      if (off.has(k)) {
+        input.consume(act);
+        continue;
+      }
+      const b = slots[k] ?? '';
+      if (b.startsWith('ability:') || b.startsWith('skill:')) {
+        input.consume(act);
+        this.castSlot(k, b, pl);
+      } else if (b === 'attack' && act !== 'attack') {
+        input.consume(act);
+        if (pl.state === 'normal') pl.startAttack();
+      } else if (b === 'roll' && act !== 'roll') {
+        input.consume(act);
+        input.tap('roll');
+      } else if (b === 'skill' && act !== 'skill') {
+        input.consume(act);
+        pl.useSkill();
+      }
+    }
+  }
+  /** Tung kỹ năng gắn ở một nút (hồi chiêu riêng từng nút). */
+  castSlot(key, binding, pl, name) {
+    const now = this.time.now;
+    if ((this.slotCd[key] ?? 0) > now) return false;
+    let cd = 1;
+    if (binding.startsWith('ability:')) {
+      const id = binding.slice(8);
+      const ab = project().abilities?.[id];
+      if (!ab || !this.scripts?.castAbility(id)) return false;
+      cd = ab.cooldown ?? 1;
+    } else {
+      const id = binding.slice(6);
+      const sk = project().skills[id];
+      if (!sk) return false;
+      this.useSkill(pl, sk, id);
+      cd = sk.cooldown ?? 1;
+    }
+    this.slotCd[key] = now + cd * 1000 * (this.run.boons.tactics ? 0.85 : 1);
+    this.slotCdLen ??= {};
+    this.slotCdLen[key] = cd * 1000;
+    if (name) this.toast(`⚡ ${name}`);
+    return true;
+  }
+  /** Ô kỹ năng thêm trên HUD (nút gắn kỹ năng riêng + tổ hợp phím). */
+  hudSlots() {
+    const hero = project().hero;
+    const p = project();
+    const off = new Set(p.biomes[this.run.biome]?.skillsOff ?? []);
+    const nameOf = (b) => (b.startsWith('ability:') ? p.abilities?.[b.slice(8)]?.name : b.startsWith('skill:') ? p.skills[b.slice(6)]?.name : null);
+    const now = this.time.now;
+    const ready = (k) => ((this.slotCd?.[k] ?? 0) > now ? 1 - ((this.slotCd[k] - now) / (this.slotCdLen?.[k] || 1000)) : 1);
+    return Object.entries({ ...SLOT_DEFAULTS, ...(hero.slots ?? {}) }).filter(([k, b]) => (['U', 'I', 'O'].includes(k) && b) || nameOf(b) && !['K'].includes(k) && (b.startsWith('ability:') || k !== 'J'))
+      .map(([k, b]) => ({ key: k, name: nameOf(b) ?? { attack: 'Chém', roll: 'Lăn', skill: 'Kỹ năng K' }[b] ?? '', ready: ready(k), off: off.has(k) }));
+  }
+
   // ================================================================ vòng lặp
   update(time, delta) {
     for (const layer of this.parallax ?? []) layer.tilePositionX = Math.round(this.cameras.main.scrollX * layer.factor);
@@ -1138,6 +1219,7 @@ export class GameScene extends Phaser.Scene {
     }
     const dt = Math.min(delta, 50) / 1000;
     const player = this.player;
+    this.handleSlots(player);
     player.update(dt);
     this.mech?.update(dt);
     this.keepInWorld(player);
@@ -1153,7 +1235,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       if (this.scripts?.enemyUpdate(enemy, dt)) continue; // mã của kẻ địch tự điều khiển khung này
-      enemy.update(dt, player);
+      enemy.update(dt, this.hiddenUntil > this.time.now ? HIDDEN : player); // tàng hình: kẻ địch không thấy người chơi
     }
     this.enemies = this.enemies.filter((e) => !e.dead || e.sprite.active);
     this.updateProjectiles(dt);
@@ -1208,6 +1290,7 @@ export class GameScene extends Phaser.Scene {
       weapon: this.run.weapon,
       skill: this.run.skill,
       skillReady: skill ? 1 - player.skillCd / (skill.cooldown * (this.run.boons.tactics ? 0.85 : 1)) : 1,
+      slots: this.hudSlots(),
       boss: this.boss && this.boss.active && !this.boss.dead ? { name: this.boss.def.name, hp: this.boss.hp, max: this.boss.maxHp } : null,
     });
   }

@@ -196,7 +196,8 @@ export class Player {
 
   syncSprite() {
     this.sprite.setPosition(Math.round(this.x), Math.round(this.feet));
-    this.sprite.setAlpha(this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+    // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy
+    this.sprite.setAlpha(this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
     if (!this.custom) return this.sprite.setFlipX(this.facing < 0);
     // hình tuỳ chọn: chạy = hoạt ảnh, đứng = thở chậm, trên không = đứng yên, lăn = lộn vòng
     faceTo(this.sprite, this.facing);
