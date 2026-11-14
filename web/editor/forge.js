@@ -12,6 +12,7 @@ import {
 } from '../runtime/abilities.js';
 import { initAudio, setVolumes, sfx } from '../runtime/audio.js';
 import { LIBRARY } from '../runtime/library.js';
+import { TEMPLATES } from '../runtime/defaults.js';
 
 const state = { id: null, slot: '', mix: new Set(), prompt: '', aiBusy: false, aiMsg: '', aiList: [] };
 const uid = () => Math.random().toString(36).slice(2, 8);
@@ -62,11 +63,21 @@ export function syncForgeSkills(p) {
  * Sàn thử kỹ năng: sân phẳng, hình nộm (không đánh, rất trâu), nhân vật bất tử, tự tung chiêu đều đặn (runtime runLab).
  * Kỹ năng của kẻ địch: kẻ địch đó đứng ở sân và tung chiêu vào nhân vật; môi trường: chạy theo kích hoạt của nó.
  */
-export function labProject(p, id, { dummies = 3, every = 1.6, auto = true } = {}) {
+/** Đổi kiểu hành vi kẻ địch giữa hai kiểu bản đồ (để thử kỹ năng ở kiểu bản đồ kia). */
+const ARCH_MAP = { shambler: 'td-chaser', archer: 'td-shooter', brute: 'td-tank', bat: 'td-chaser', warden: 'td-boss', 'td-chaser': 'shambler', 'td-shooter': 'archer', 'td-tank': 'brute', 'td-boss': 'warden' };
+export function labProject(p, id, { dummies = 3, every = 1.6, auto = true, view = null } = {}) {
   const a = p.abilities?.[id];
   if (!a) return null;
   const t = structuredClone(p);
   t.campaign.enabled = false;
+  // xem ở kiểu bản đồ khác (màn hình ngang ↔ đi tự do): đổi thể loại, đổi kiểu hành vi kẻ địch cho hợp
+  if (view && view !== t.genre) {
+    t.genre = view;
+    for (const e of Object.values(t.enemies)) if (ARCH_MAP[e.archetype]) e.archetype = ARCH_MAP[e.archetype];
+    const tpl = TEMPLATES[view];
+    t.biomes = [{ ...structuredClone(tpl.biomes[0]), id: t.biomes[0].id, name: t.biomes[0].name }];
+    if (view === 'topdown') delete t.hero.asset;
+  }
   const td = t.genre === 'topdown';
   const roleBoss = (e) => ['warden', 'td-boss'].includes(e.archetype);
   const base = Object.values(t.enemies).find((e) => !roleBoss(e) && !['bat', 'archer', 'td-shooter'].includes(e.archetype)) ?? Object.values(t.enemies)[0];
@@ -170,6 +181,58 @@ export function skillKeysBox(project, changed) {
   };
   draw();
   return box;
+}
+
+// ---------------------------------------------------------------- 📚 kho kỹ năng dùng chung mọi game (lưu trong trình duyệt)
+const LIB_KEY = 'tg-web.skillLib';
+export function skillLibrary() {
+  try {
+    return JSON.parse(localStorage.getItem(LIB_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+const saveLib = (lib) => {
+  try {
+    localStorage.setItem(LIB_KEY, JSON.stringify(lib));
+    return true;
+  } catch {
+    alert('Kho kỹ năng đầy (bộ nhớ trình duyệt) - xoá bớt kỹ năng trong kho.');
+    return false;
+  }
+};
+/** Hình tự vẽ / nhập mà kỹ năng dùng (để mang theo khi lưu vào kho). */
+function abilityAssets(project, a) {
+  const out = {};
+  eachTool(a.actions, (x) => {
+    for (const p of TOOLS[x.t]?.params ?? []) if (p[2] === 'sprite' && project.assets?.[x[p[0]]]) out[x[p[0]]] = project.assets[x[p[0]]];
+  });
+  return out;
+}
+export function saveToLibrary(project, id) {
+  const a = project.abilities?.[id];
+  if (!a) return false;
+  const lib = skillLibrary();
+  const key = `lib-${uid()}`;
+  lib[key] = { ability: { ...structuredClone(a), users: { hero: true, enemies: [] }, ejected: false }, assets: abilityAssets(project, a), savedAt: Date.now() };
+  return saveLib(lib);
+}
+/** Lấy kỹ năng từ kho vào dự án (mang theo hình). Trả về mã kỹ năng mới. */
+export function addFromLibrary(project, key) {
+  const item = skillLibrary()[key];
+  if (!item) return null;
+  project.assets ??= {};
+  for (const [aid, asset] of Object.entries(item.assets ?? {})) project.assets[aid] ??= asset;
+  project.abilities ??= {};
+  const id = `kn-${uid()}`;
+  project.abilities[id] = cleanAbility(structuredClone(item.ability));
+  syncForgeSkills(project);
+  return id;
+}
+export function removeFromLibrary(key) {
+  const lib = skillLibrary();
+  delete lib[key];
+  saveLib(lib);
 }
 
 /** Mở Xưởng kỹ năng tại một kỹ năng (từ trang nhân vật / kẻ địch). */
@@ -347,6 +410,16 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn small', id: 'forge-mix', disabled: mixList.length < 2, onclick: () => { add(mixAbilities(mixList.map((id) => abilities[id]))); state.mix.clear(); save(true); } }, '🔀 Trộn'),
         h('button', { type: 'button', class: 'btn small', id: 'forge-ai-mix', disabled: mixList.length < 2 || state.aiBusy, onclick: () => aiMix(mixList) }, '🤖 AI trộn sáng tạo'))),
+    (() => {
+      const lib = Object.entries(skillLibrary());
+      return h('details', { class: 'forge-presets forge-lib', open: lib.length > 0 && lib.length < 8, id: 'forge-lib' },
+        h('summary', {}, `📚 Kho kỹ năng của tôi - dùng cho mọi game (${lib.length})`),
+        h('p', { class: 'muted small' }, 'Bấm "💾 Lưu vào kho" ở một kỹ năng; game khác vào đây lấy ra dùng (mang theo hình tự vẽ).'),
+        ...lib.sort((x, y) => y[1].savedAt - x[1].savedAt).map(([key, it]) => h('div', { class: 'forge-item', 'data-lib': key },
+          h('span', { class: 'grow small' }, it.ability.name),
+          h('button', { type: 'button', class: 'btn small', 'data-lib-add': key, title: 'Thêm vào game này', onclick: () => { const id = addFromLibrary(project, key); if (id) { state.id = id; state.slot = ''; changed('abilities'); redraw(); } } }, '＋'),
+          h('button', { type: 'button', class: 'btn small danger', title: 'Xoá khỏi kho', onclick: () => confirm(`Xoá "${it.ability.name}" khỏi kho?`) && (removeFromLibrary(key), redraw()) }, '🗑'))));
+    })(),
     h('details', { class: 'forge-presets', open: !Object.keys(abilities).length },
       h('summary', {}, '🪑 Đồ đóng sẵn (mẫu tham khảo)'),
       h('p', { class: 'muted small' }, 'Ghép từ chính các dụng cụ trong hộp đồ nghề - thêm vào rồi tháo ra, lắp lại tuỳ ý.'),
@@ -399,6 +472,17 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
     if (a.owner !== 'env' && a.users.hero) when.push(...trigBlock('hero', a.trigger, `🧍 ${project.hero.name} dùng khi`, 'forge-trigger'));
     if (a.owner !== 'env' && a.users.enemies.length) when.push(...trigBlock('enemy', a.etrigger, '👹 Kẻ địch dùng khi', 'forge-etrigger'));
     when.push(slider('Hồi chiêu (giây)', a.cooldown, [0.1, 30, 0.1], (v) => ((a.cooldown = v), save())));
+    if (a.owner !== 'env' && a.users.hero) {
+      // gắn nhanh vào nút của bàn phím kỹ năng
+      project.hero.slots = { ...SLOT_DEF, ...(project.hero.slots ?? {}) };
+      const bound = Object.entries(project.hero.slots).find(([, b]) => b === `ability:${state.id}`)?.[0] ?? '';
+      when.push(field('⌨ Gắn vào nút của nhân vật', select(bound, { '': '(không gắn - dùng theo "khi nào")', J: 'Nút J', K: 'Nút K', L: 'Nút L', U: 'Nút U', I: 'Nút I', O: 'Nút O' }, (k) => {
+        for (const [key, b] of Object.entries(project.hero.slots)) if (b === `ability:${state.id}`) project.hero.slots[key] = SLOT_DEF[key];
+        if (k) project.hero.slots[k] = `ability:${state.id}`;
+        changed('hero');
+        redraw();
+      }, { id: 'forge-bind' })), h('p', { class: 'muted small' }, 'Tổ hợp phím (giữ nút này bấm nút kia): trang 🧍 Nhân vật chính → ⌨ Bàn phím kỹ năng.'));
+    }
     if (a.owner !== 'env' && a.users.hero && a.trigger.type === 'key') {
       when.push(h('div', { class: 'row' },
         project.hero.startSkill === state.id ? h('span', { class: 'ok-line small' }, '✓ Là kỹ năng phím K ban đầu') : h('button', { type: 'button', class: 'btn small', id: 'forge-equip', onclick: () => ((project.hero.startSkill = state.id), changed('hero'), redraw()) }, 'Dùng làm kỹ năng phím K ban đầu'),
@@ -507,6 +591,7 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
         h('span', { class: 'spacer' }),
         h('button', { type: 'button', class: 'btn small primary', id: 'forge-test', onclick: () => (save(), onTest?.()) }, '▶ Thử kỹ năng'),
         h('button', { type: 'button', class: 'btn small', onclick: () => (add({ ...structuredClone(a), name: `${a.name} 2` }), save(true)) }, '⧉ Nhân bản'),
+        h('button', { type: 'button', class: 'btn small', id: 'forge-save-lib', title: 'Lưu vào kho dùng chung mọi game', onclick: () => saveToLibrary(project, state.id) && (alert(`Đã lưu "${a.name}" vào 📚 Kho kỹ năng - mở game khác là lấy ra dùng được.`), redraw()) }, '💾 Lưu vào kho'),
         h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(`Xoá kỹ năng "${a.name}"?`)) return; delete abilities[state.id]; state.id = null; save(true); } }, '🗑')),
       h('input', { class: 'forge-desc', placeholder: 'Mô tả ngắn (hiện khi nhặt kỹ năng)', value: a.desc, maxlength: 200, onchange: (e) => ((a.desc = e.target.value), save()) }),
       a.ejected ? h('div', { class: 'banner' }, '✍ Kỹ năng này đã chuyển thành mã - đang chạy theo file ở Xưởng mã. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: ejectPath(code, state.id) })) }, 'Mở mã'), h('button', { type: 'button', class: 'btn small', onclick: () => ((a.ejected = false), save(true)) }, 'Dùng lại bản lắp ghép')) : null,

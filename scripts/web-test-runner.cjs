@@ -598,6 +598,26 @@ app.whenReady().then(async () => {
       check('🧪 Sàn thử kỹ năng: bấm kỹ năng là nhân vật tự tung chiêu vào hình nộm (có hình dán)', cast && await labf.executeJavaScript(`TG_GAME.scene.getScene('game').enemies.some((e) => e.def.name === 'Hình nộm') && TG_GAME.textures.exists('st-rune')`));
       check('Sàn thử chạy không lỗi', await labf.executeJavaScript(`!(window.TG_ERRORS ?? []).length && !(window.TG_CODE_ERRORS ?? []).length`), await labf.executeJavaScript(`JSON.stringify([window.TG_ERRORS, window.TG_CODE_ERRORS])`));
       await shot('00e4-lab');
+      await js(`(document.querySelector('[data-lab-view="topdown"]').click(), true)`);
+      await waitFor(() => frameOf('lab=1') && frameOf('lab=1').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && window.TG_PROJECT?.genre === 'topdown')`), 20000, 'sàn thử đi tự do').catch(() => null);
+      let tdCast = false;
+      for (let i = 0; i < 40 && !tdCast; i++) { await sleep(150); tdCast = await frameOf('lab=1')?.executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.topdown && (s.projectiles.length > 0 || s.children.list.some((o) => String(o.texture?.key).startsWith('st-'))); })()`).catch(() => false); }
+      check('Sàn thử: cùng kỹ năng chạy ở bản đồ đi tự do (nhìn từ trên)', tdCast);
+      await js(`(document.querySelector('[data-lab-view="platformer"]').click(), true)`);
+      await sleep(300);
+      // kho kỹ năng dùng chung
+      await js(`(() => { window.alert = () => {}; TG_EDITOR.show('forge'); return true; })()`);
+      await sleep(300);
+      await js(`(document.querySelector('#forge-save-lib').click(), true)`);
+      await sleep(200);
+      check('💾 Lưu kỹ năng vào kho dùng chung mọi game', await js(`Object.keys(JSON.parse(localStorage.getItem('tg-web.skillLib') ?? '{}')).length >= 1 && document.querySelectorAll('#forge-lib [data-lib]').length >= 1`));
+      const nAb = await js(`Object.keys(TG_EDITOR.store.project.abilities).length`);
+      await js(`(document.querySelector('#forge-lib [data-lib-add]').click(), true)`);
+      await sleep(200);
+      check('Lấy kỹ năng từ kho vào game (mang theo hình tự vẽ)', await js(`Object.keys(TG_EDITOR.store.project.abilities).length === ${nAb} + 1`));
+      await js(`(() => { const s = document.querySelector('#forge-bind'); s.value = 'O'; s.dispatchEvent(new Event('change')); return true; })()`);
+      await sleep(200);
+      check('⌨ Gắn kỹ năng vào nút ngay trong Xưởng kỹ năng', await js(`TG_EDITOR.store.project.hero.slots.O.startsWith('ability:')`));
       // bàn phím kỹ năng 6 nút + tổ hợp phím + tàng hình + bật / tắt theo vùng
       await js(`TG_EDITOR.show('project'), true`);
       await sleep(300);

@@ -4,7 +4,7 @@ import { currentAbility, focusAbility, labProject } from './forge.js';
 import { h } from './ui.js';
 import { TOOLS, eachTool } from '../runtime/abilities.js';
 
-const opts = { every: 1.6, auto: true, dummies: 3 };
+const opts = { every: 1.6, auto: true, dummies: 3, view: null };
 let frame = null;
 let sig = '';
 let lastProject = null;
@@ -78,6 +78,8 @@ export function labPanel(host, project, changed, { go } = {}) {
       h('label', { class: 'check small' }, auto, 'Tự tung chiêu'),
       h('label', { class: 'inline small' }, 'mỗi ', num('every', 0.3, 10, 0.1), ' giây'),
       h('label', { class: 'inline small' }, num('dummies', 1, 6, 1), ' hình nộm'),
+      h('span', { class: 'seg-group lab-view' },
+        ...[['platformer', '🏃 Màn hình ngang'], ['topdown', '🧭 Đi tự do']].map(([v, l]) => h('button', { type: 'button', class: `seg${(opts.view ?? project.genre) === v ? ' active' : ''}`, 'data-lab-view': v, title: 'Xem kỹ năng ở kiểu bản đồ này', onclick: () => { opts.view = v === project.genre ? null : v; redraw(); } }, l))),
       h('button', { type: 'button', class: 'btn small', onclick: () => reload(project) }, '↻ Làm mới'),
       h('button', { type: 'button', class: 'btn small', id: 'lab-edit', onclick: () => go?.('forge') }, '✏ Sửa ở Xưởng kỹ năng')),
     h('div', { class: 'lab-stage' }, frame),

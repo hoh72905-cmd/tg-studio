@@ -369,7 +369,10 @@ export const SECTIONS = [
         [b('🔢 Biến / bộ đếm'), ' + "Nếu biến ≥": đòn thứ N, tích điểm, combo.'],
         [b('🔗 Dùng kỹ năng khác'), ': lắp cả một kỹ năng đã làm vào kỹ năng mới.'],
         [b('✍ Mã tự viết'), ': gõ mã bất kỳ ngay trong chương trình khi dụng cụ có sẵn chưa đủ.'],
-        [b('🧪 Sàn thử kỹ năng'), ' (thẻ cạnh Xưởng kỹ năng): bấm một kỹ năng là xem ngay - nhân vật bất tử tự tung chiêu vào hình nộm, sửa tới đâu cập nhật tới đó.'],
+        [b('🧪 Sàn thử kỹ năng'), ' (thẻ cạnh Xưởng kỹ năng): bấm một kỹ năng là xem ngay - nhân vật bất tử tự tung chiêu vào hình nộm, sửa tới đâu cập nhật tới đó; chuyển "🏃 Màn hình ngang / 🧭 Đi tự do" để xem kỹ năng ở cả hai kiểu bản đồ.'],
+        [b('⌨ Bàn phím kỹ năng'), ' (trang 🧍 Nhân vật chính): 6 nút J K L U I O, mỗi nút một kỹ năng (chém, lăn, kỹ năng có sẵn hoặc tự tạo). ', b('Tổ hợp phím'), ': giữ một nút rồi bấm nút kia (J+K, J+K+L...) ra chiêu tổ hợp. Mỗi vùng đất bật / tắt được từng nút và chế độ tổ hợp.'],
+        [b('👻 Tàng hình'), ', ', b('🕺 Động tác'), ' và mọi dụng cụ khác; ý tưởng chưa có dụng cụ? Ô "🤖 AI tạo / sửa kỹ năng này theo mô tả" - AI lắp dụng cụ và tự viết mã cho phần còn thiếu. Mục "🔍 Kiểm tra kỹ năng" nhắc thêm âm thanh, hình, hiệu ứng va chạm, tàn ảnh, động tác.'],
+        [b('📚 Kho kỹ năng'), ': "💾 Lưu vào kho" để dùng kỹ năng ở mọi game (mang theo hình tự vẽ); game khác mở Xưởng kỹ năng → Kho → ＋.'],
       ),
       h('h4', {}, 'AI, trộn & mã'),
       ul(
