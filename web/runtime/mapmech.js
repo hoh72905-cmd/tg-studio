@@ -22,7 +22,7 @@ export const MECHANICS = {
   A: { name: 'Trang trí hình động', icon: '✨', color: '#8affc1', genre: 'both', desc: 'Hình động trang trí (người dân, cây, đuốc...), không va chạm. Kéo hình từ thư viện thả vào bản đồ.', props: [['sprite', 'Hình', 'sprite', ''], ['size', 'Chiều cao (px)', 'number', 0, { min: 0, max: 96 }], ['flip', 'Quay sang trái', 'checkbox', false]] },
 };
 /** Ô cơ chế tự tạo (Xưởng mã): tên, màu, ô đặc đặt trong project.code.tiles, hành vi viết bằng mã tile/<số>.js. */
-export const CUSTOM_TILES = '123456789';
+export const CUSTOM_TILES = '123456789CEFOQRUVXYZdgijlmnpqrtuwyz'; // 35 loại ô tự tạo
 /** Thông số chung của ô tự tạo (mã đọc bằng cell.props.value / cell.props.text). */
 export const CUSTOM_TILE_PROPS = [['value', 'Giá trị (số)', 'number', 0, { min: -9999, max: 9999 }], ['text', 'Chữ', 'text', '']];
 export const MECH_CHARS = Object.keys(MECHANICS).join('') + CUSTOM_TILES;

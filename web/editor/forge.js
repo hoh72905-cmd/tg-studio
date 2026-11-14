@@ -6,7 +6,7 @@ import { animCanvas, assetInfo, imageAssets } from './assets.js';
 import { setSelection } from './selection.js';
 import { field, h, selectFirstSlot, slotKeys, slotsOk } from './ui.js';
 import {
-  FX_KINDS, OWNERS, SKILL_SOUNDS, SPRITES, TOOLS, TOOL_GROUPS, TRIGGERS, TRIGGER_PARAMS,
+  FX_KINDS, OWNERS, SKILL_SOUNDS, SPRITES, STICKERS, TOOLS, TOOL_GROUPS, TRIGGERS, TRIGGER_PARAMS,
   abilityDamage, cleanAbility, compileAbility, mixAbilities, newAbility, newTool,
 } from '../runtime/abilities.js';
 import { initAudio, setVolumes, sfx } from '../runtime/audio.js';
@@ -17,12 +17,19 @@ const uid = () => Math.random().toString(36).slice(2, 8);
 /** File mã nhận kỹ năng khi "chuyển thành mã". */
 const ejectPath = (code, id) => (code.kind === 'skill' ? code.path : code.kind === 'enemy' ? `enemy/${code.id}.js` : code.kind === 'tile' ? `tile/${code.id}.js` : `game/forge-${id}.js`);
 /** Thông số ít dùng của "Bắn đạn": gom vào mục "thêm thông số". */
-const ADVANCED = new Set(['speed', 'range', 'pierce', 'homing', 'gravity', 'size', 'trail']);
+/** Thông số ít dùng của từng dụng cụ: gom vào mục "thêm thông số" cho gọn. */
+const ADVANCED = {
+  shoot: [new Set(['speed', 'range', 'pierce', 'homing', 'gravity', 'size', 'trail', 'flyEvery']), 'tốc độ, tầm, xuyên, đuổi mục tiêu, vòng cung, cỡ, vệt hạt, nhịp GĐ1'],
+  sticker: [new Set(['blend', 'alpha', 'fade', 'dir', 'ox', 'oy']), 'kiểu sáng, độ đậm, mờ dần, xoay theo hướng, lệch'],
+  orbit: [new Set(['size', 'trail']), 'cỡ, vệt hạt'],
+};
 
 // ---------------------------------------------------------------- đồ đóng sẵn (mẫu) - ghép từ chính các dụng cụ
 const T = newTool;
 export const PRESETS = [
-  ['🔥 Chưởng lửa', newAbility('hero', { name: 'Chưởng Lửa', desc: 'Quả cầu lửa lớn; trúng thì nổ và đốt cháy.', cooldown: 1.5, actions: [T('sound', { name: 'fire' }), T('shoot', { sprite: 'fireball', color: '#ff7a3d', size: 1.4, damage: 18, speed: 300, hit: [T('burn', { dps: 6, sec: 3 })], end: [T('area', { radius: 34, damage: 8, color: '#ff9a3d' }), T('shake', { power: 0.006 })] })] })],
+  ['🔥 Chưởng lửa', newAbility('hero', { name: 'Chưởng Lửa', desc: 'GĐ1 bay kéo lửa · GĐ2 trúng thì đốt · GĐ3 nổ và để lại ấn lửa.', cooldown: 1.5, actions: [T('sound', { name: 'fire' }), T('sticker', { sprite: 'st:flash', color: '#ffb060', size: 1.2, duration: 0.2, anim: 'shrink' }), T('shoot', { sprite: 'fireball', color: '#ff7a3d', size: 1.4, damage: 18, speed: 300, trail: '', fly: [T('fx', { kind: 'fire', count: 3 })], hit: [T('burn', { dps: 6, sec: 3 }), T('sticker', { sprite: 'st:burst', color: '#ffb060', duration: 0.3 })], end: [T('area', { radius: 34, damage: 8, color: '#ff9a3d' }), T('shake', { power: 0.006 }), T('sticker', { sprite: 'st:rune', color: '#ff7a3d', size: 1.6, duration: 1.5, anim: 'spin' }), T('fx', { kind: 'smoke', count: 10 })] })] })],
+  ['🌀 Hư không trảm', newAbility('hero', { name: 'Hư Không Trảm', desc: 'Kiếm khí tím để lại tàn ảnh khi bay, trúng thì chém chữ thập, tan thành bóng tối.', icon: 'knives', cooldown: 2, actions: [T('sound', { name: 'whoosh' }), T('shoot', { pattern: 'wave', sprite: 'st:slash', color: '#b07aff', size: 1.6, damage: 20, speed: 360, trail: '', flyEvery: 0.05, fly: [T('sticker', { sprite: 'st:slash', color: '#7a4aff', size: 1.4, duration: 0.25, anim: 'none', dir: 'yes' })], hit: [T('sticker', { sprite: 'st:cross', color: '#e0c0ff', size: 1.2, duration: 0.3 }), T('fx', { kind: 'shadow', count: 8 }), T('slow', { pct: 40, sec: 1.5 })], end: [T('sticker', { sprite: 'st:puff', color: '#2a1640', blend: 'normal', size: 2, duration: 0.8 }), T('fx', { kind: 'shadow', count: 14 })] })] })],
+  ['🔢 Đòn thứ ba bùng nổ', newAbility('hero', { name: 'Tam Liên Bộc', desc: 'Mỗi lần chém có tỉ lệ bắn tên; cứ lần thứ 3 thì gọi thêm kỹ năng khác (ghép kỹ năng bằng biến đếm).', trigger: { type: 'attack', chance: 100 }, cooldown: 0.3, actions: [T('setvar', { name: 'tamlien', op: 'add', value: 1 }), T('cond', { test: 'varAtLeast', name: 'tamlien', value: 3, do: [T('setvar', { name: 'tamlien', op: 'set', value: 0 }), T('area', { radius: 44, damage: 16, color: '#ffe066' }), T('sticker', { sprite: 'st:star', color: '#ffe066', size: 2, duration: 0.4 }), T('say', { text: 'Bùng!' })], else: [T('shoot', { sprite: 'arrow', color: '#ffe08a', damage: 6, trail: '' })] })] })],
   ['🌙 Kiếm khí', newAbility('hero', { name: 'Kiếm Khí', desc: 'Chém ra luồng kiếm khí xuyên mọi kẻ địch.', icon: 'knives', cooldown: 1.8, actions: [T('sound', { name: 'whoosh' }), T('shoot', { pattern: 'wave', sprite: 'orb', color: '#bfe6ff', size: 1.3, damage: 22, speed: 380, trail: 'magic', hit: [T('knock', { power: 140 }), T('fx', { kind: 'sparks', count: 8 })] })] })],
   ['🌩 Sét dây chuyền', newAbility('hero', { name: 'Lôi Điện', desc: 'Sét nảy qua 4 kẻ địch, làm choáng.', cooldown: 2.5, actions: [T('sound', { name: 'zap' }), T('flash', { color: '#dff4ff' }), T('chain', { count: 4, damage: 16, hit: [T('stun', { sec: 0.5 })] })] })],
   ['❄ Băng phong', newAbility('hero', { name: 'Băng Phong', desc: 'Vòng băng toả ra làm chậm, rồi dựng tường băng.', cooldown: 4, actions: [T('sound', { name: 'ice' }), T('shoot', { pattern: 'ring', count: 12, sprite: 'orb', color: '#9fd8ff', damage: 10, speed: 200, trail: 'magic', hit: [T('slow', { pct: 60, sec: 2.5 })] }), T('wall', { length: 3, duration: 3, color: '#9fd8ff' })] })],
@@ -50,28 +57,61 @@ export function syncForgeSkills(p) {
   if (!p.skills[p.hero.startSkill]) p.hero.startSkill = Object.keys(p.skills)[0];
 }
 
-/** Nút "▶ Thử phần này" / khung xem song song ở Xưởng kỹ năng: { label, build(), note }. */
-export function forgeTestTarget(p, { testArena, enemyT }) {
-  const a = p.abilities?.[state.id];
+/**
+ * Sàn thử kỹ năng: sân phẳng, hình nộm (không đánh, rất trâu), nhân vật bất tử, tự tung chiêu đều đặn (runtime runLab).
+ * Kỹ năng của kẻ địch: kẻ địch đó đứng ở sân và tung chiêu vào nhân vật; môi trường: chạy theo kích hoạt của nó.
+ */
+export function labProject(p, id, { dummies = 3, every = 1.6, auto = true } = {}) {
+  const a = p.abilities?.[id];
   if (!a) return null;
-  const name = a.name;
+  const t = structuredClone(p);
+  t.campaign.enabled = false;
+  const td = t.genre === 'topdown';
+  const roleBoss = (e) => ['warden', 'td-boss'].includes(e.archetype);
+  const base = Object.values(t.enemies).find((e) => !roleBoss(e) && !['bat', 'archer', 'td-shooter'].includes(e.archetype)) ?? Object.values(t.enemies)[0];
+  t.enemies.__dummy = { ...structuredClone(base), name: 'Hình nộm', hp: 3000, damage: 0, speed: 0, aggro: 0, gold: [0, 0], ash: 0 };
   const users = a.users ?? {};
-  if (a.owner === 'env') {
-    const i = a.tile ? p.biomes.findIndex((b) => b.map?.rows?.some((r) => r.includes(a.tile))) : Math.max(0, p.biomes.findIndex((b) => b.id === a.biome));
-    return { label: `Thử "${name}" (môi trường)`, build: () => testArena(p, { biomeIndex: Math.max(0, i), keepMap: true }), note: `Đang thử kỹ năng môi trường "${name}". ` };
+  const casters = a.owner !== 'env' ? (users.enemies ?? []).filter((e) => t.enemies[e]) : [];
+  for (const e of casters) t.enemies[e] = { ...t.enemies[e], hp: Math.max(t.enemies[e].hp, 2000) };
+  const W = 44;
+  const H = td ? 17 : 17; // cao bằng khung hình (270px)
+  const g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => (x === 0 || y === 0 || x === W - 1 || y === H - 1 || (!td && y >= H - 2) ? '#' : '.')));
+  const floor = td ? Math.floor(H / 2) : H - 3;
+  const props = {};
+  g[floor][4] = 'P';
+  g[floor][W - 3] = 'D';
+  const kinds = casters.length && !users.hero ? casters : ['__dummy'];
+  for (let i = 0; i < Math.max(1, Math.min(6, dummies)); i++) {
+    const x = 16 + i * 6;
+    g[floor][x] = 'e';
+    props[`${x},${floor}`] = { kind: kinds[i % kinds.length] };
   }
-  if (!users.hero && users.enemies?.length) return { ...enemyT(users.enemies[0]), label: `Thử "${name}" (kẻ địch)` };
-  return {
-    label: `Thử kỹ năng "${name}"`,
-    build: () => {
-      const t = testArena(p, users.enemies?.length ? { enemyId: users.enemies[0] } : {});
-      if (a.trigger.type === 'key' && t.skills[state.id]) t.hero.startSkill = state.id;
-      return t;
-    },
-    note: a.trigger.type === 'key' ? `Sân tập: bấm K để dùng "${name}". ` : `Sân tập: kỹ năng "${name}" kích hoạt ${TRIGGERS.hero[a.trigger.type]?.[0].toLowerCase()}. `,
-  };
+  if (a.owner === 'env' && a.tile) g[floor][10] = a.tile;
+  t.biomes = [{ ...t.biomes[0], map: { rows: g.map((r) => r.join('')), props }, useMap: true, boss: null, enemies: { [kinds[0]]: 1 }, density: 0.3 }];
+  t.hero.hp = Math.max(t.hero.hp, 3000);
+  if (users.hero && a.trigger?.type === 'key' && t.skills[id]) t.hero.startSkill = id;
+  t.meta = { ...t.meta, lab: { ability: id, trigger: a.owner !== 'env' && users.hero ? a.trigger?.type : null, every, auto } };
+  return t;
 }
 
+/** Nút "▶ Thử phần này" / khung xem song song ở Xưởng kỹ năng: sàn thử kỹ năng của kỹ năng đang chọn. */
+export function forgeTestTarget(p) {
+  const a = p.abilities?.[state.id];
+  if (!a) return null;
+  return { label: `Thử kỹ năng "${a.name}"`, build: () => labProject(p, state.id), note: `🧪 Sàn thử: đang thử "${a.name}" - nhân vật tự tung chiêu vào hình nộm. ` };
+}
+export const currentAbility = () => state.id;
+
+/** Tạo một hình trống (4 khung 32×32) trong tài nguyên để vẽ ở Xưởng vẽ. Trả về mã hình. */
+export function newDrawing(project, name) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 32;
+  const id = `ve-${uid()}`;
+  project.assets ??= {};
+  project.assets[id] = { kind: 'image', name: String(name).slice(0, 40), src: c.toDataURL('image/png'), w: 128, h: 32, frameW: 32, frameH: 32, frames: 4, start: 0, fps: 10, size: 0, facesLeft: false, drawn: true };
+  return id;
+}
 /** Mở Xưởng kỹ năng tại một kỹ năng (từ trang nhân vật / kẻ địch). */
 export function focusAbility(id) {
   state.id = id;
@@ -197,7 +237,7 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
     return id;
   };
   const soundOptions = { '': '(không)', ...SKILL_SOUNDS, ...Object.fromEntries(Object.entries(project.assets ?? {}).filter(([, a]) => a.kind === 'sound').map(([id, a]) => [`asset:${id}`, `🎵 ${a.name}`])) };
-  const spriteOptions = { ...SPRITES, ...Object.fromEntries(imageAssets(project).map(([id, a]) => [id, `🎨 ${a.name}`])), ...Object.fromEntries(LIBRARY.slice(0, 40).map((e) => [`lib:${e.id}`, `📚 ${e.name}`])) };
+  const spriteOptions = { ...STICKERS, ...SPRITES, ...Object.fromEntries(imageAssets(project).map(([id, a]) => [id, `🎨 ${a.name}`])), ...Object.fromEntries(LIBRARY.slice(0, 40).map((e) => [`lib:${e.id}`, `📚 ${e.name}`])) };
   const enemyOptions = { '': '(cùng loại / theo vùng)', ...Object.fromEntries(Object.entries(project.enemies).map(([id, e]) => [id, e.name])) };
 
   // ---- cột trái: bộ sưu tập + trộn + đồ đóng sẵn
@@ -299,8 +339,36 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
       else if (type === 'sound') input = h('span', { class: 'row tight-row' }, select(x[k], soundOptions, (v) => (set(v), preview(project, v)), { 'data-param': k }), h('button', { type: 'button', class: 'btn small', title: 'Nghe thử', onclick: () => preview(project, x[k]) }, '🔊'));
       else if (type === 'sprite') {
         const info = assetInfo(project, x[k]);
-        input = h('span', { class: 'row tight-row' }, select(x[k], spriteOptions, (v) => set(v, true), { 'data-param': k }), info ? h('span', { class: 'forge-thumb' }, animCanvas(info, 28)) : null);
+        const mine = project.assets?.[x[k]]?.kind === 'image';
+        input = h('span', { class: 'row tight-row' }, select(x[k], spriteOptions, (v) => set(v, true), { 'data-param': k }), info ? h('span', { class: 'forge-thumb' }, animCanvas(info, 28)) : null,
+          h('button', { type: 'button', class: 'btn small', 'data-draw-new': k, title: 'Vẽ một hình / hoạt ảnh mới cho chỗ này ở Xưởng vẽ (vẽ xong bấm "← Quay lại")', onclick: () => {
+            const id = newDrawing(project, `${a.name} - ${TOOLS[x.t].name}`);
+            x[k] = id;
+            save();
+            window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id, back: 'forge' } }));
+          } }, '✏ Vẽ mới'),
+          mine ? h('button', { type: 'button', class: 'btn small', title: 'Sửa hình này ở Xưởng vẽ', onclick: () => window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id: x[k], back: 'forge' } })) }, '✏ Sửa') : null);
       } else if (type === 'enemy') input = select(x[k], enemyOptions, (v) => set(v), { 'data-param': k });
+      else if (type === 'ability') input = select(x[k], { '': '(chọn kỹ năng)', ...Object.fromEntries(Object.entries(abilities).filter(([id]) => id !== state.id).map(([id, ab]) => [id, ab.name])) }, (v) => set(v, true), { 'data-param': k });
+      else if (type === 'code') {
+        // mã tự viết: kiểm tra cú pháp ngay khi gõ
+        const ok = h('small', { class: 'forge-code-ok' });
+        const check = () => {
+          try {
+            new Function('tg', 'caster', 'c', input.value);
+            ok.textContent = '✓ mã hợp lệ';
+            ok.className = 'forge-code-ok good';
+          } catch (err) {
+            ok.textContent = `✕ ${err.message}`;
+            ok.className = 'forge-code-ok bad';
+          }
+        };
+        input = h('textarea', { rows: Math.min(10, Math.max(3, String(x[k]).split('\n').length + 1)), class: 'forge-code-src', spellcheck: 'false', 'data-param': k }, x[k]);
+        input.addEventListener('input', check);
+        input.addEventListener('change', () => set(input.value));
+        check();
+        return h('label', { class: 'forge-param wide' }, h('small', {}, `${label} - dùng tg, caster, c.x, c.y, c.angle, c.target (xem "📚 Lệnh tg" ở Xưởng mã)`), input, ok);
+      }
       else {
         input = h('input', { value: x[k], maxlength: 60, 'data-param': k });
         input.addEventListener('change', () => set(input.value));
@@ -318,8 +386,9 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
       const spec = TOOLS[x.t];
       const me = path ? `${path}.${i}` : String(i);
       const bad = spec.group === 'target' && !hitCtx;
-      const params = spec.params.filter((p) => !(x.t === 'shoot' && ADVANCED.has(p[0])) && !(x.t === 'shoot' && p[0] === 'spread' && !['fan', 'rain'].includes(x.pattern))).map((p) => paramEl(x, p));
-      const adv = x.t === 'shoot' ? h('details', { class: 'forge-adv' }, h('summary', {}, 'thêm thông số (tốc độ, tầm, xuyên, đuổi mục tiêu, vòng cung, cỡ, vệt hạt)'), h('div', { class: 'forge-params' }, ...spec.params.filter((p) => ADVANCED.has(p[0])).map((p) => paramEl(x, p)))) : null;
+      const [advSet, advLabel] = ADVANCED[x.t] ?? [new Set(), ''];
+      const params = spec.params.filter((p) => !advSet.has(p[0]) && !(x.t === 'shoot' && p[0] === 'spread' && !['fan', 'rain'].includes(x.pattern))).map((p) => paramEl(x, p));
+      const adv = advSet.size ? h('details', { class: 'forge-adv' }, h('summary', {}, `thêm thông số (${advLabel})`), h('div', { class: 'forge-params' }, ...spec.params.filter((p) => advSet.has(p[0])).map((p) => paramEl(x, p)))) : null;
       const move = (d) => {
         const j = i + d;
         if (j < 0 || j >= list.length) return;
@@ -337,7 +406,17 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
           h('button', { type: 'button', class: 'icon', title: 'Tháo ra', 'data-remove': me, onclick: () => (list.splice(i, 1), (state.slot = ''), save(true)) }, '✕')),
         params.length ? h('div', { class: 'forge-params' }, ...params) : null,
         adv,
-        ...Object.entries(spec.slots ?? {}).map(([k, label]) => h('div', { class: 'forge-slot' }, h('div', { class: 'forge-slot-label' }, `↳ ${label}`), listEl(x[k], `${me}.${k}`))));
+        ...Object.entries(spec.slots ?? {}).map(([k, label]) => {
+          const phase = label.match(/^GĐ(\d)/)?.[1];
+          const quick = (t, extra) => h('button', { type: 'button', class: 'btn small', 'data-quick': `${me}.${k}:${t}`, title: `Lắp nhanh "${TOOLS[t].name}" vào ${label}`, onclick: () => (x[k].push(newTool(t, extra)), save(true)) }, `＋ ${TOOLS[t].icon}`);
+          return h('div', { class: `forge-slot${phase ? ` phase-${phase}` : ''}` },
+            h('div', { class: 'forge-slot-label' }, `↳ ${label}`,
+              h('span', { class: 'forge-quick' },
+                quick('sticker', phase === '3' ? { sprite: 'st:rune', duration: 2, anim: 'spin' } : phase === '2' ? { sprite: 'st:burst', duration: 0.35 } : { sprite: 'st:flash', duration: 0.25, anim: 'shrink' }),
+                quick('fx', phase === '3' ? { kind: 'smoke' } : phase === '2' ? { kind: 'sparks' } : { kind: 'magic', count: 3 }),
+                quick('sound', { name: phase === '2' ? 'hit' : 'magic' }))),
+            listEl(x[k], `${me}.${k}`));
+        }));
     };
     const mods = compileAbility(a, state.id, project);
     const code = mods[0] ?? { kind: 'game', id: state.id, path: '', code: '// (chưa gán cho ai)' };

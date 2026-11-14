@@ -32,12 +32,14 @@ export class Fx {
     const [a0, a1] = pair(cfg.angle, [0, 360]);
     const [z0, z1] = pair(cfg.size, [1.2, 0]);
     const colors = (Array.isArray(cfg.colors) ? cfg.colors : [cfg.colors ?? cfg.color ?? '#ffffff']).map((c) => parseInt(String(c).replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0xffffff);
-    this.custom[name] = this.scene.add.particles(0, 0, 'px', {
+    const tex = cfg.texture && this.scene.textures.exists(cfg.texture) ? cfg.texture : 'px';
+    const k = tex === 'px' ? 1 : 0.45; // hình hạt (sao, tuyết...) lớn hơn chấm 2x2
+    this.custom[name] = this.scene.add.particles(0, 0, tex, {
       emitting: false,
       lifespan: Math.max(50, Number(cfg.life) || 500),
       speed: { min: Number(smin) || 0, max: Number(smax) || 0 },
       angle: { min: Number(a0) || 0, max: Number(a1) || 360 },
-      scale: { start: Number(z0) || 1, end: Number(z1) || 0 },
+      scale: { start: (Number(z0) || 1) * k, end: (Number(z1) || 0) * k },
       alpha: cfg.fade === false ? 1 : { start: 1, end: 0 },
       gravityY: Number(cfg.gravity) || 0,
       tint: colors,

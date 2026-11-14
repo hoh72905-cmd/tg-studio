@@ -4,13 +4,14 @@ import { clearCodeRuntime, codeIssues, codeMessage, codePanel, currentCodePath }
 import { focusAbility, forgePanel, forgeTestTarget } from './forge.js';
 import { selection } from './selection.js';
 import { advisorPanel, bindAdvisor, stopBot } from './advisor.js';
+import { labPanel, labRefresh } from './lab.js';
 import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
 import { guidePanel, sectionsForTab, visualStep } from './guide.js';
 import { visualForTab, VISUAL_STEPS } from './guide-steps.js';
 import { endTour, openPalette, startTour, tourDone } from './tour.js';
-import { spritePanel } from './sprite.js';
+import { openAssetInStudio, spritePanel } from './sprite.js';
 import { campaignPanel } from './campaign.js';
 import { wizardPanel } from './wizard.js';
 import { libraryPanel } from './library.js';
@@ -42,6 +43,7 @@ const TABS = [
   ['enemies', '👹 Kẻ địch'],
   ['weapons', '⚔ Vũ khí & kỹ năng'],
   ['forge', '⚗ Xưởng kỹ năng'],
+  ['lab', '🧪 Sàn thử kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
   ['assets', '🖼 Tài nguyên'],
   ['code', '💻 Xưởng mã (lập trình)'],
@@ -131,7 +133,7 @@ const SECTIONS = [
   { id: 'project', icon: '🧍', label: 'Nhân vật', step: 2, tabs: ['project', 'sprite', 'library', 'assets'] },
   { id: 'rooms', icon: '🧱', label: 'Bản đồ', step: 3, tabs: ['rooms', 'biomes'] },
   { id: 'enemies', icon: '👹', label: 'Kẻ địch', step: 4, tabs: ['enemies'] },
-  { id: 'forge', icon: '✨', label: 'Kỹ năng & cơ chế', step: 5, tabs: ['forge', 'weapons', 'code'] },
+  { id: 'forge', icon: '✨', label: 'Kỹ năng & cơ chế', step: 5, tabs: ['forge', 'lab', 'weapons', 'code'] },
   { id: 'campaign', icon: '🗺', label: 'Nội dung', step: 6, tabs: ['campaign', 'upgrades'] },
   { id: 'play', icon: '🚀', label: 'Chơi & xuất bản', step: 7, tabs: ['play', 'advisor', 'export'] },
 ];
@@ -153,6 +155,7 @@ const TAB_INFO = {
   biomes: ['Vùng đất', 'Vùng đất', 'Thứ tự các vùng, hình nền, kẻ địch xuất hiện, trùm cuối, nhạc.'],
   enemies: ['Kẻ địch', 'Kẻ địch', 'Hình, chỉ số và kiểu hành vi của từng loại kẻ địch / trùm.'],
   forge: ['Xưởng kỹ năng', 'Xưởng kỹ năng', 'Hộp đồ nghề: lắp các dụng cụ (bắn, nổ, tia, sét, choáng, đốt, hồi máu, chờ, lặp, nếu...) lồng vào nhau thành kỹ năng mới cho nhân vật, kẻ địch, môi trường.'],
+  lab: ['Sàn thử kỹ năng', 'Sàn thử kỹ năng', 'Bấm một kỹ năng là xem ngay: nhân vật bất tử tự tung chiêu vào hình nộm; sửa ở Xưởng kỹ năng thì cập nhật ngay.'],
   weapons: ['Vũ khí & kỹ năng', 'Vũ khí & kỹ năng có sẵn', 'Chuỗi đòn của vũ khí (phím J) và các kỹ năng (phím K).'],
   code: ['Xưởng mã', 'Xưởng mã (lập trình)', 'Viết mã cho từng phần để can thiệp sâu - AI viết, sửa, giải thích mã.'],
   campaign: ['Chiến dịch', 'Chiến dịch & cốt truyện', 'Chương, màn, mục tiêu và lời thoại trước / sau mỗi màn.'],
@@ -319,7 +322,9 @@ function show(id) {
     frame = null;
   }
   if (id !== 'advisor' && stopBot()) paneEls.advisor.replaceChildren(); // rời Cố vấn khi bot đang chơi: tắt bot
-  if (id === 'play' && tab !== 'play') returnTab = tab; // nút "← Quay lại chỗ đang chỉnh" sau khi chơi thử
+  if (id !== 'lab' && tab === 'lab') paneEls.lab.replaceChildren(); // rời Sàn thử: tắt game thử (không chạy ngầm)
+  if (id === 'play' && tab !== 'play') returnTab = tab;
+  if (backTo && id === backTo) backTo = null; // nút "← Quay lại chỗ đang chỉnh" sau khi chơi thử
   tab = id;
   syncDock();
   // ghi nhớ các bước đã ghé (cho thanh bước)
@@ -382,6 +387,7 @@ function render(id) {
   else if (id === 'upgrades') upgradesPanel(el, p, changed);
   else if (id === 'assets') assetsPanel(el, p, changed);
   else if (id === 'advisor') advisorPanel(el, p, changed, { go: show });
+  else if (id === 'lab') labPanel(el, p, changed, { go: show });
   else if (id === 'forge') forgePanel(el, p, changed, { go: show, onTest: () => testCurrent() });
   else if (id === 'code') {
     const open = codeOpen;
@@ -587,6 +593,17 @@ window.addEventListener('tg-open-map', (e) => {
   setMapBiome(biome, store.project.id);
   if (stage) selection.stage = stage;
   show('rooms');
+});
+// vẽ / sửa một hình cho kỹ năng (nút "✏ Vẽ mới / Sửa" ở Xưởng kỹ năng): mở Xưởng vẽ, có nút quay lại đúng chỗ
+let backTo = null;
+window.addEventListener('tg-draw-asset', async (e) => {
+  const { id, back } = e.detail ?? {};
+  if (!id) return;
+  store.saveNow();
+  if (await openAssetInStudio(store.project, id)) {
+    backTo = back ?? tab;
+    show('sprite');
+  }
 });
 // mở Xưởng kỹ năng tại một kỹ năng (ô "✨ Kỹ năng" ở trang nhân vật / kẻ địch)
 window.addEventListener('tg-open-forge', (e) => {
@@ -830,7 +847,7 @@ function renderContext() {
   );
   const info = TAB_INFO[tab] ?? ['', plainName(tab), ''];
   const next = sec.step ? STEPS[sec.step] : STEPS[0];
-  const target = ['home', 'projects', 'wizard', 'ai', 'guide', 'play', 'advisor', 'export'].includes(tab) ? null : testTarget();
+  const target = ['home', 'projects', 'wizard', 'ai', 'guide', 'play', 'advisor', 'lab', 'export'].includes(tab) ? null : testTarget();
   context.replaceChildren(
     h('div', { class: 'head-row' },
       h('div', { class: 'head-title' }, h('small', {}, sec.step ? `Bước ${sec.step}/${STEPS.length} · ${sec.label}` : sec.label), h('strong', {}, info[1])),
@@ -839,6 +856,7 @@ function renderContext() {
       target ? h('button', { type: 'button', class: 'btn small test-btn', id: 'btn-test-step', title: 'Chơi thử đúng phần đang làm ở trang này', onclick: testCurrent }, `▶ ${target.label}`) : null,
       h('button', { type: 'button', class: `btn small${dockOpen ? ' on' : ''}`, id: 'btn-split', title: 'Xem song song: vừa chỉnh vừa thấy kết quả chạy ngay bên cạnh', onclick: toggleDock }, dockOpen ? '⇆ Đang xem song song' : '⇆ Xem song song'),
       h('button', { type: 'button', class: 'btn small icon-btn', id: 'btn-phone', title: 'Chơi thử trên điện thoại', onclick: () => (drawerMode === 'phone' ? closeDrawer() : openPhone()) }, '📱'),
+      backTo && backTo !== tab ? h('button', { type: 'button', class: 'btn primary small', id: 'btn-back-to', title: 'Vẽ xong - lưu hình rồi bấm để quay lại', onclick: () => { const t = backTo; backTo = null; show(t); } }, `← Xong, quay lại ${TAB_INFO[backTo]?.[1] ?? ''}`) : null,
       next && sec.id !== 'play' ? h('button', { type: 'button', class: 'btn primary small', id: 'btn-next-step', title: `Bước ${next.step}: ${next.label}`, onclick: () => show(lastTab[next.id] ?? next.tabs[0]) }, sec.step ? `Bước ${next.step}: ${next.label} →` : 'Bắt đầu làm →') : null,
     ),
     info[2] ? h('p', { class: 'head-desc' }, info[2]) : null,
@@ -878,7 +896,7 @@ function dockProject() {
   return { t, p, sig };
 }
 function reloadDock() {
-  if (!dockOpen || tab === 'play') return;
+  if (!dockOpen || OWN_GAME.includes(tab)) return;
   const { t, p, sig } = dockProject();
   dockSig = sig;
   dockTarget = p;
@@ -888,7 +906,7 @@ function reloadDock() {
 }
 /** Sau mỗi lần sửa / đổi mục đang chọn: cập nhật nóng (chơi lại màn với dữ liệu mới) hoặc tải lại khung. */
 function refreshDock(delay = 350) {
-  if (!dockOpen || tab === 'play' || !$('#dock-auto').checked) return;
+  if (!dockOpen || OWN_GAME.includes(tab) || !$('#dock-auto').checked) return;
   clearTimeout(dockTimer);
   dockTimer = setTimeout(() => {
     if (!dockFrame?.contentWindow) return reloadDock();
@@ -900,9 +918,10 @@ function refreshDock(delay = 350) {
   }, delay);
 }
 // đang ở tab Chơi thử thì khung xem song song bị ẩn: dừng nó để hai game không chạy cùng lúc (gây giật)
+const OWN_GAME = ['play', 'lab', 'advisor']; // trang đã có khung game riêng: tạm dừng khung xem song song
 function syncDock() {
   if (!dockOpen) return;
-  if (tab === 'play') {
+  if (OWN_GAME.includes(tab)) {
     if (dockFrame) dock.querySelector('.dock-frame').replaceChildren();
     dockFrame = null;
   } else if (!dockFrame) reloadDock();
@@ -924,7 +943,9 @@ $('#dock-close').addEventListener('click', toggleDock);
 $('#dock-reload').addEventListener('click', reloadDock);
 $('#dock-full').addEventListener('click', () => testCurrent());
 store.on((reason) => {
-  if (reason === 'saved') refreshDock();
+  if (reason !== 'saved') return;
+  refreshDock();
+  if (tab === 'lab') labRefresh(store.project);
 });
 window.addEventListener('tg-selection', () => refreshDock(150));
 // thanh kéo đổi độ rộng khung xem song song

@@ -118,6 +118,7 @@ export class Player {
     if (input.pressed('roll') && this.rollCd === 0 && canRoll) {
       if (dir) this.facing = dir;
       this.state = 'roll';
+      this.scene.scripts?.emit('roll');
       this.stateTime = 0;
       this.iframes = Math.max(this.iframes, CORE.rollInvincible);
       this.play('k-roll', false);

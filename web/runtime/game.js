@@ -833,7 +833,7 @@ export class GameScene extends Phaser.Scene {
    * scale, tint, pierce (số mục tiêu xuyên thêm), onHit(mục tiêu), trail (hiệu ứng hạt kéo theo), homing (độ bám mục tiêu),
    * radius (cỡ vùng trúng), ghost (xuyên tường), spin (tự xoay), glow (màu phát sáng).
    */
-  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false, scale = 1, tint = null, pierce = 0, onHit = null, onEnd = null, trail = null, homing = 0, radius = 4, ghost = false, spin = false, glow = null }) {
+  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false, scale = 1, tint = null, pierce = 0, onHit = null, onEnd = null, onFly = null, flyEvery = 0.08, trail = null, homing = 0, radius = 4, ghost = false, spin = false, glow = null }) {
     const sprite = this.add.sprite(x, y, key, 0).setDepth(35).setScale(scale);
     if (anim) sprite.play(anim);
     else if (this.anims.exists(key) && key.startsWith('user-')) sprite.play(key);
@@ -841,7 +841,7 @@ export class GameScene extends Phaser.Scene {
     if (key === 'fireball' || glow != null) {
       sprite.glow = this.add.image(x, y, 'glow').setTint(glow ?? 0xff7a3d).setAlpha(0.6).setBlendMode('ADD').setDepth(34).setScale(Math.max(0.6, scale * 0.9));
     }
-    const p = { sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set(), pierce, onHit, onEnd, trail, homing, radius, ghost, spin };
+    const p = { sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set(), pierce, onHit, onEnd, onFly, flyEvery, flyT: 0, trail, homing, radius, ghost, spin };
     this.projectiles.push(p);
     return p;
   }
@@ -879,6 +879,15 @@ export class GameScene extends Phaser.Scene {
       else if (p.key === 'bomb') s.rotation += p.vx * dt * 0.08;
       if (s.glow) s.glow.setPosition(s.x, s.y);
       if (p.trail && Math.random() < 0.6) this.fx.burst(p.trail, s.x, s.y, 1);
+      // kỹ năng tự tạo - GĐ1 "trước va chạm": chạy lặp lại khi đạn đang bay
+      if (p.onFly && (p.flyT += dt) >= p.flyEvery) {
+        p.flyT = 0;
+        try {
+          p.onFly(s.x, s.y, Math.atan2(p.vy, p.vx));
+        } catch (err) {
+          console.warn('Lỗi hiệu ứng khi đạn bay', err);
+        }
+      }
       let done = p.life <= 0;
       if (!done && !p.ghost && this.solidAt(s.x, s.y)) {
         done = true;

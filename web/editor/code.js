@@ -242,12 +242,12 @@ export function codePanel(host, project, changed, { go, onPlay, open } = {}) {
   function newTile() {
     const ch = [...CUSTOM_TILES].find((c) => !code.tiles[c]);
     if (!ch) {
-      alert('Đã dùng hết 9 ô cơ chế tự tạo (1-9). Xoá bớt một ô để tạo ô mới.');
+      alert(`Đã dùng hết ${CUSTOM_TILES.length} ô cơ chế tự tạo. Xoá bớt một ô để tạo ô mới.`);
       return redraw({ open: null });
     }
     const name = prompt(`Tên ô cơ chế mới (ký hiệu "${ch}" trên bản đồ):`, 'Ô băng trơn');
     if (!name?.trim()) return redraw({ open: null });
-    code.tiles[ch] = { name: name.trim().slice(0, 40), color: TILE_COLORS[CUSTOM_TILES.indexOf(ch)], solid: false, label: '' };
+    code.tiles[ch] = { name: name.trim().slice(0, 40), color: TILE_COLORS[CUSTOM_TILES.indexOf(ch) % TILE_COLORS.length], solid: false, label: '' };
     state.path = `tile/${ch}.js`;
     code.files[state.path] = { code: starterCode(state.path, project), on: true };
     changed('code');

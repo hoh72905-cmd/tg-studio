@@ -146,3 +146,54 @@ export function runAutoplay(game, scene, { maxStages = 12, timePer = 30 } = {}) 
   }, 100);
   return () => clearInterval(timer);
 }
+
+/**
+ * Sàn thử kỹ năng (dự án có meta.lab): nhân vật bất tử, tự quay về hình nộm gần nhất và tung chiêu đều đặn
+ * để xem kỹ năng ngay. meta.lab = { ability, trigger (cách nhân vật dùng), every (giây), auto }.
+ * Trình biên tập gửi { type: 'tg-lab-cast' } để tung chiêu ngay.
+ */
+export function runLab(game, scene) {
+  let last = 0;
+  const press = (action, ms = 90) => {
+    input.setVirtual(action, true);
+    setTimeout(() => input.setVirtual(action, false), ms);
+  };
+  window.addEventListener('message', (e) => {
+    if (e.source === window.parent && e.data?.type === 'tg-lab-cast') last = -Infinity;
+  });
+  return setInterval(() => {
+    const lab = project().meta?.lab;
+    const s = scene;
+    if (!lab) return;
+    if (['victory', 'dead', 'rest'].includes(s.mode)) {
+      if (s.scene.isPaused()) s.scene.resume();
+      s.startRun(null);
+      return;
+    }
+    if (s.mode !== 'playing' || !s.player) return;
+    s.run.hp = s.run.maxHp; // không gục khi đang thử
+    input.enabled = true;
+    const pl = s.player;
+    const alive = s.enemies.filter((e) => !e.dead);
+    const tgt = alive.sort((a, b) => Math.hypot(a.x - pl.x, a.y - pl.y) - Math.hypot(b.x - pl.x, b.y - pl.y))[0];
+    if (tgt) {
+      tgt.active = true;
+      pl.facing = Math.sign(tgt.x - pl.x) || 1;
+      if (s.topdown) {
+        pl.aim = Math.atan2(tgt.y - pl.y, tgt.x - pl.x);
+        pl.lastMouse = -Infinity;
+      }
+    }
+    if (lab.auto === false && last !== -Infinity) return;
+    if (performance.now() - last < (lab.every ?? 1.6) * 1000) return;
+    last = performance.now();
+    if (lab.trigger === 'key') {
+      if (project().skills[lab.ability]) s.run.skill = lab.ability;
+      pl.skillCd = 0;
+      pl.useSkill();
+    } else if (lab.trigger === 'attack') press('attack', 80);
+    else if (lab.trigger === 'jump') press('jump', 120);
+    else if (lab.trigger === 'roll') press('roll', 80);
+    else if (lab.trigger === 'interact') press('interact', 80);
+  }, 100);
+}

@@ -22,6 +22,7 @@ const GAME_HOOKS = [
   ['jump', 'tg', 'Người chơi nhảy.'],
   ['attack', 'tg, step', 'Người chơi vung vũ khí (step = đòn thứ mấy trong chuỗi, từ 0).'],
   ['skill', 'tg, id', 'Người chơi dùng kỹ năng (phím K).'],
+  ['roll', 'tg', 'Người chơi lăn / lướt né.'],
   ['gold', 'tg', 'Nhặt vàng.'],
   ['lowhp', 'tg', 'Máu xuống dưới 30%.'],
   ['interact', 'tg, label', 'Bấm E vào một vật (rương, biển báo...).'],

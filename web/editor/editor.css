@@ -879,3 +879,25 @@ body.split .pane-rooms .map-side { width: 210px; }
 body.split .pane-rooms .map-props { width: 230px; }
 .map-main .toolbar { flex-wrap: wrap; row-gap: 6px; }
 .map-main .toolbar .map-nav { flex-basis: 100%; }
+
+/* Sàn thử kỹ năng + 3 giai đoạn của kỹ năng */
+body[data-tab="lab"] .preview-dock, body[data-tab="advisor"] .preview-dock { display: none; }
+.lab-main { display: flex; flex-direction: column; gap: 8px; }
+.lab-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lab-stage { flex: 1; min-height: 0; display: grid; place-items: center; background: #050308; border-radius: 12px; padding: 8px; container-type: size; }
+.lab-frame { width: min(100cqw - 16px, (100cqh - 16px) * 16 / 9); aspect-ratio: 16 / 9; }
+.lab-side .item { display: block; width: 100%; text-align: left; }
+.forge-slot.phase-1 { border-left-color: #7ae0ff; }
+.forge-slot.phase-2 { border-left-color: #ff8a3d; }
+.forge-slot.phase-3 { border-left-color: #b07aff; }
+.forge-slot.phase-1 > .forge-slot-label { color: #9fe8ff; }
+.forge-slot.phase-2 > .forge-slot-label { color: #ffb07a; }
+.forge-slot.phase-3 > .forge-slot-label { color: #d0b0ff; }
+.forge-slot-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.forge-quick { display: inline-flex; gap: 3px; }
+.forge-quick .btn { padding: 1px 7px; font-size: 11.5px; }
+.forge-param.wide { grid-column: 1 / -1; }
+.forge-code-src { width: 100%; box-sizing: border-box; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #0d0914; color: #d7d2e6; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; tab-size: 2; }
+.forge-code-ok { font-size: 11px; }
+.forge-code-ok.good { color: var(--ok); }
+.forge-code-ok.bad { color: #ff9aa5; }

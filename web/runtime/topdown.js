@@ -108,6 +108,7 @@ class TdPlayer {
     const dodge = input.pressed('roll') || input.pressed('jumpkey'); // Space lướt (kể cả khi đang giữ W / ↑ để đi lên)
     if (dodge && this.rollCd === 0 && (this.state === 'normal' || (this.state === 'attack' && this.hitDone) || (this.state === 'hurt' && this.stateTime > 0.12))) {
       this.state = 'roll';
+      this.scene.scripts?.emit('roll');
       this.stateTime = 0;
       this.iframes = Math.max(this.iframes, 0.28);
       this.rollAngle = dx || dy ? Math.atan2(this.moveDir.y, this.moveDir.x) : this.aim;

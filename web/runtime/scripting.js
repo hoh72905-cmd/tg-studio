@@ -7,7 +7,7 @@ import { input } from './input.js';
 import { CORE, CORE_DEFAULTS } from './player.js';
 import { project } from './project.js';
 import { CUSTOM_TILES, CUSTOM_TILE_PROPS, MECHANICS } from './mapmech.js';
-import { compiledAbilities } from './abilities.js';
+import { FX_PRESETS, compiledAbilities } from './abilities.js';
 import { userKey } from './custom.js';
 
 const T = 16;
@@ -23,8 +23,8 @@ export function kindOf(path) {
 }
 /** Các hàm móc sự kiện mỗi loại file dùng được. */
 export const HOOKS = {
-  game: ['start', 'update', 'kill', 'hurt', 'jump', 'attack', 'skill', 'gold', 'lowhp', 'boss', 'lever', 'key', 'interact', 'finish', 'event'],
-  hero: ['start', 'update', 'kill', 'hurt', 'jump', 'attack', 'skill', 'gold', 'lowhp', 'interact', 'finish'],
+  game: ['start', 'update', 'kill', 'hurt', 'jump', 'attack', 'skill', 'roll', 'gold', 'lowhp', 'boss', 'lever', 'key', 'interact', 'finish', 'event'],
+  hero: ['start', 'update', 'kill', 'hurt', 'jump', 'attack', 'skill', 'roll', 'gold', 'lowhp', 'interact', 'finish'],
   biome: ['start', 'update', 'kill', 'hurt', 'gold', 'lever', 'key', 'interact', 'finish', 'event'],
   enemy: ['spawn', 'update', 'hit', 'die'],
   skill: ['use'],
@@ -76,6 +76,46 @@ export function resetCore() {
 }
 
 const hex = (c) => (typeof c === 'number' ? c : parseInt(String(c ?? '#ffffff').replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0);
+
+/** Vẽ (một lần) các hình hiệu ứng để "dán" (st-*) và hình hạt (fx-*), màu trắng để tô màu được. */
+function ensureFxTextures(scene) {
+  if (scene.textures.exists('st-ring')) return;
+  const make = (key, w, hgt, draw) => {
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    draw(g, w, hgt);
+    g.generateTexture(key, w, hgt);
+    g.destroy();
+  };
+  const star = (g, cx, cy, r1, r2, n = 5) => {
+    const pts = [];
+    for (let i = 0; i < n * 2; i++) {
+      const r = i % 2 ? r2 : r1;
+      const a = -Math.PI / 2 + (i * Math.PI) / n;
+      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    g.fillPoints(pts, true);
+  };
+  make('st-ring', 32, 32, (g) => { g.lineStyle(3, 0xffffff, 1).strokeCircle(16, 16, 14); g.lineStyle(1, 0xffffff, 0.5).strokeCircle(16, 16, 10); });
+  make('st-flash', 32, 32, (g) => { for (let r = 15; r > 0; r -= 3) g.fillStyle(0xffffff, 0.12 + (15 - r) * 0.04).fillCircle(16, 16, r); });
+  make('st-slash', 32, 32, (g) => { g.lineStyle(4, 0xffffff, 1).beginPath().arc(8, 24, 20, -1.35, -0.1).strokePath(); g.lineStyle(1, 0xffffff, 0.5).beginPath().arc(8, 24, 15, -1.3, -0.15).strokePath(); });
+  make('st-cross', 32, 32, (g) => { g.lineStyle(3, 0xffffff, 1).lineBetween(5, 5, 27, 27).lineBetween(27, 5, 5, 27); });
+  make('st-bolt', 16, 32, (g) => g.fillStyle(0xffffff).fillPoints([{ x: 10, y: 0 }, { x: 3, y: 17 }, { x: 8, y: 17 }, { x: 5, y: 32 }, { x: 14, y: 12 }, { x: 9, y: 12 }, { x: 13, y: 0 }], true));
+  make('st-star', 32, 32, (g) => { g.fillStyle(0xffffff); star(g, 16, 16, 15, 6); });
+  make('st-burst', 32, 32, (g) => { g.fillStyle(0xffffff); star(g, 16, 16, 15, 7, 9); g.fillStyle(0xffffff, 0.6).fillCircle(16, 16, 5); });
+  make('st-puff', 32, 32, (g) => { g.fillStyle(0xffffff, 0.8).fillCircle(12, 18, 9).fillCircle(20, 14, 9).fillCircle(18, 22, 8); });
+  make('st-heart', 32, 32, (g) => { g.fillStyle(0xffffff).fillCircle(11, 12, 7).fillCircle(21, 12, 7).fillTriangle(4, 15, 28, 15, 16, 28); });
+  make('st-snow', 32, 32, (g) => { g.lineStyle(2, 0xffffff, 1); for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; g.lineBetween(16 - Math.cos(a) * 14, 16 - Math.sin(a) * 14, 16 + Math.cos(a) * 14, 16 + Math.sin(a) * 14); } });
+  make('st-leaf', 32, 32, (g) => { g.fillStyle(0xffffff).fillEllipse(16, 16, 12, 26); g.lineStyle(1, 0x000000, 0.4).lineBetween(16, 4, 16, 28); });
+  make('st-rune', 32, 32, (g) => { g.lineStyle(2, 0xffffff, 1).strokeCircle(16, 16, 14).strokeCircle(16, 16, 9); g.lineStyle(1, 0xffffff, 0.8); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; g.lineBetween(16 + Math.cos(a) * 9, 16 + Math.sin(a) * 9, 16 + Math.cos(a) * 14, 16 + Math.sin(a) * 14); } });
+  // hình hạt nhỏ
+  make('fx-star', 8, 8, (g) => { g.fillStyle(0xffffff); star(g, 4, 4, 4, 1.6); });
+  make('fx-snow', 7, 7, (g) => g.fillStyle(0xffffff).fillRect(3, 0, 1, 7).fillRect(0, 3, 7, 1).fillRect(1, 1, 1, 1).fillRect(5, 5, 1, 1).fillRect(5, 1, 1, 1).fillRect(1, 5, 1, 1));
+  make('fx-leaf', 6, 8, (g) => g.fillStyle(0xffffff).fillEllipse(3, 4, 5, 8));
+  make('fx-bubble', 8, 8, (g) => { g.lineStyle(1, 0xffffff, 1).strokeCircle(4, 4, 3); g.fillStyle(0xffffff, 0.8).fillRect(2, 2, 1, 1); });
+  make('fx-heart', 8, 7, (g) => g.fillStyle(0xffffff).fillCircle(2.5, 2.5, 2.2).fillCircle(5.5, 2.5, 2.2).fillTriangle(0.4, 3.2, 7.6, 3.2, 4, 7));
+  make('fx-spark', 6, 6, (g) => g.fillStyle(0xffffff).fillPoints([{ x: 3, y: 0 }, { x: 4, y: 2 }, { x: 6, y: 3 }, { x: 4, y: 4 }, { x: 3, y: 6 }, { x: 2, y: 4 }, { x: 0, y: 3 }, { x: 2, y: 2 }], true));
+  make('fx-puff', 8, 8, (g) => { g.fillStyle(0xffffff, 0.5).fillCircle(4, 4, 4); g.fillStyle(0xffffff, 0.6).fillCircle(4, 4, 2.5); });
+}
 
 /** Bật / tắt ô đặc trên lớp va chạm (giống cơ chế khối công tắc). */
 export function setSolid(scene, x, y, on) {
@@ -366,6 +406,7 @@ export function createScripts(scene) {
   };
   const spriteKey = (sprite) => {
     if (sprite === 'orb') return 'glow';
+    if (String(sprite).startsWith('st:') && scene.textures.exists(`st-${sprite.slice(3)}`)) return `st-${sprite.slice(3)}`;
     if (['arrow', 'knife', 'bomb', 'fireball'].includes(sprite)) return sprite;
     const k = userKey(sprite);
     return sprite && scene.textures.exists(k) ? k : 'glow';
@@ -518,12 +559,19 @@ export function createScripts(scene) {
       const y = o.side === 'player' ? playerApi.y + (scene.topdown ? 0 : 6) : o.y;
       const mine = keep(scene.add.circle(x, y, 4, hex(o.color ?? '#ff5050'), 1).setDepth(9));
       scene.tweens.add({ targets: mine, alpha: 0.2, duration: 120, yoyo: true, repeat: -1 });
-      tg.after(o.delay ?? 1.2, () => { mine.destroy(); tg.nova({ ...o, x, y, delay: 0 }); scene.fx.shake(0.008, 160); sfx('explode'); });
+      o.onPlace?.(x, y); // GĐ1: lúc đặt bẫy
+      tg.after(o.delay ?? 1.2, () => {
+        mine.destroy();
+        tg.nova({ ...o, x, y, delay: 0 });
+        scene.fx.shake(0.008, 160);
+        sfx('explode');
+        o.onEnd?.(x, y); // GĐ3: sau khi nổ
+      });
     },
     /** Bắn theo kiểu: single | fan | ring | rain | wave (Xưởng kỹ năng). range = tầm bay, onEnd(x, y) = khi đạn biến mất. */
     shot(o = {}) {
       const speed = o.speed ?? 320;
-      const extra = { life: (o.range ?? 260) / speed, gravity: o.gravity ?? 0, onEnd: o.onEnd ?? null };
+      const extra = { life: (o.range ?? 260) / speed, gravity: o.gravity ?? 0, onEnd: o.onEnd ?? null, onFly: o.onFly ?? null, flyEvery: o.flyEvery ?? 0.08 };
       const a0 = o.angle ?? playerApi.aim;
       const n = Math.max(1, o.count ?? 1);
       if (o.pattern === 'ring') for (let i = 0; i < n; i++) projectile(o, a0 + (Math.PI * 2 * i) / n, extra);
@@ -607,6 +655,31 @@ export function createScripts(scene) {
         });
       }
     },
+    /**
+     * Dán một hình / hoạt ảnh tại (x, y): sprite = 'st:ring' (hình vẽ sẵn) | mã hình tự vẽ / thư viện | fireball | orb...
+     * anim: grow | shrink | spin | pulse | rise | shake | none; fade: mờ dần cuối đời; blend 'add' = phát sáng.
+     */
+    sticker(o = {}) {
+      const key = spriteKey(o.sprite ?? 'st:ring');
+      const sp = keep(scene.add.sprite(o.x ?? playerApi.x, o.y ?? playerApi.y, key, 0).setDepth(38).setRotation(o.angle ?? 0));
+      if (key === 'fireball') sp.play('fireball-spin');
+      else if (key.startsWith('user-') && scene.anims.exists(key)) sp.play(key);
+      const base = (o.size ?? 1) * (key === 'glow' ? 0.5 : key.startsWith('st-') ? 0.5 : 1);
+      sp.setScale(base).setAlpha(o.alpha ?? 0.9);
+      if (o.color && !key.startsWith('user-')) sp.setTint(hex(o.color));
+      if ((o.blend ?? 'add') === 'add') sp.setBlendMode('ADD');
+      const ms = Math.max(50, (o.duration ?? 0.5) * 1000);
+      const anim = o.anim ?? 'grow';
+      if (anim === 'grow') { sp.setScale(base * 0.3); scene.tweens.add({ targets: sp, scale: base * 1.3, duration: ms, ease: 'Cubic.out' }); }
+      else if (anim === 'shrink') scene.tweens.add({ targets: sp, scale: base * 0.1, duration: ms, ease: 'Cubic.in' });
+      else if (anim === 'spin') scene.tweens.add({ targets: sp, angle: sp.angle + 360, duration: Math.min(ms, 700), repeat: -1 });
+      else if (anim === 'pulse') scene.tweens.add({ targets: sp, scale: base * 1.25, duration: 180, yoyo: true, repeat: -1 });
+      else if (anim === 'rise') scene.tweens.add({ targets: sp, y: sp.y - 24, duration: ms });
+      else if (anim === 'shake') scene.tweens.add({ targets: sp, x: sp.x + 2, duration: 40, yoyo: true, repeat: -1 });
+      if (o.fade !== false) scene.tweens.add({ targets: sp, alpha: 0, delay: ms * 0.55, duration: ms * 0.45 });
+      scene.time.delayedCall(ms, () => sp.destroy());
+      return sp;
+    },
     /** Gọi thêm kẻ địch quanh (x, y). */
     summon(o = {}) {
       const ids = o.enemy && project().enemies[o.enemy] ? [o.enemy] : o.caster?.id ? [o.caster.id] : level.enemyIds;
@@ -658,6 +731,9 @@ export function createScripts(scene) {
   const byKind = (kind, id) => mods.find((m) => m.kind === kind && m.id === id);
   const enemyMods = (id) => mods.filter((m) => m.kind === 'enemy' && m.id === id);
 
+  // hình hiệu ứng + hạt dựng sẵn (lửa, băng, độc, điện...) cho kỹ năng
+  ensureFxTextures(scene);
+  for (const [name, [, cfg]] of Object.entries(FX_PRESETS)) if (!scene.fx.custom?.[name]) scene.fx.define(name, cfg);
   // thông số lõi + hiệu ứng tự tạo (một lần mỗi lượt)
   for (const m of mods.filter((x) => x.kind === 'core')) {
     const cfg = typeof m.api.core === 'function' ? call(m, 'core') : m.api.core;
@@ -826,7 +902,7 @@ export function createScripts(scene) {
       call(m, 'use', { id, ...skill, damage: Math.round((skill.damage ?? 10) * (scene.skillMul?.() ?? 1)) });
       return true;
     },
-    /** Ô bản đồ do mã điều khiển: ô tự tạo (1-9) hoặc cơ chế có sẵn đã có file tile/<ký hiệu>.js. */
+    /** Ô bản đồ do mã điều khiển: ô tự tạo (35 ký hiệu) hoặc cơ chế có sẵn đã có file tile/<ký hiệu>.js. */
     ownsTile(ch) {
       return CUSTOM_TILE_CHARS.includes(ch) || Boolean(byKind('tile', ch)?.api);
     },

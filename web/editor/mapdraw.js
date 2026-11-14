@@ -34,7 +34,7 @@ const TERRAIN_MECH = '~LHx';
 const CODE_TILES = 'JL~NhT';
 const THING_MECH = 'NhA';
 /** Các nhóm cọ hiện ở cột trái. */
-/** Ô cơ chế tự tạo trong Xưởng mã (ký hiệu 1-9): như một cơ chế, hành vi do mã quyết định. */
+/** Ô cơ chế tự tạo trong Xưởng mã (35 ký hiệu: 1-9 và một số chữ cái): như một cơ chế, hành vi do mã quyết định. */
 const customTile = (project, ch) => {
   const t = project.code?.tiles?.[ch];
   return t && CUSTOM_TILES.includes(ch) ? { name: t.name, icon: '🧩', color: t.color, desc: `Ô cơ chế tự tạo${t.solid ? ' (ô đặc)' : ''} - hành vi viết bằng mã ở Xưởng mã (file tile/${ch}.js).`, props: CUSTOM_TILE_PROPS } : null;
