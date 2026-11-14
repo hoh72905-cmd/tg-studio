@@ -70,7 +70,7 @@ export { EMOJI };
 export const SKILL_SOUNDS = { magic: 'Phép thuật', fire: 'Lửa', ice: 'Băng', zap: 'Sét / điện', laser: 'Laze', whoosh: 'Gió / kiếm khí', charge: 'Tụ lực', explode: 'Nổ', arrow: 'Bắn', swing: 'Vung', heavy: 'Đòn nặng', hit: 'Trúng', crit: 'Chí mạng', heal: 'Hồi máu', roar: 'Gầm', shoot: 'Kẻ địch bắn' };
 
 /** Động tác của người tung chiêu (xem trước bằng hình nhân động ở Xưởng kỹ năng). */
-export const POSES = { attack: 'Vung chém', spin: 'Xoay vòng', flip: 'Lộn nhào', hop: 'Bật nhẹ', lunge: 'Lao tới', recoil: 'Giật lùi', stomp: 'Dậm đất', crouch: 'Nhún tụ lực', squash: 'Bẹp xuống', stretch: 'Vươn cao', grow: 'Phình to', shrink: 'Thu nhỏ', tremble: 'Run rẩy', wobble: 'Nảy dẻo', flash: 'Chớp trắng', glow: 'Phát sáng', ghost: 'Bóng mờ (tàn ảnh)', vanish: 'Biến mất chớp hiện', custom: '✏ Tự vẽ / nhập ảnh' };
+export const POSES = { attack: 'Vung chém', heavy: 'Chém mạnh', stab: 'Đâm tới', cast: 'Tụ phép (giơ kiếm)', guard: 'Giơ khiên đỡ', spin: 'Xoay vòng', flip: 'Lộn nhào', hop: 'Bật nhẹ', lunge: 'Lao tới', recoil: 'Giật lùi', stomp: 'Dậm đất', crouch: 'Nhún tụ lực', squash: 'Bẹp xuống', stretch: 'Vươn cao', grow: 'Phình to', shrink: 'Thu nhỏ', tremble: 'Run rẩy', wobble: 'Nảy dẻo', flash: 'Chớp trắng', glow: 'Phát sáng', ghost: 'Bóng mờ (tàn ảnh)', vanish: 'Biến mất chớp hiện', custom: '✏ Tự vẽ / nhập ảnh' };
 /** Nhóm dụng cụ. */
 export const TOOL_GROUPS = {
   emit: '💥 Tung chiêu',

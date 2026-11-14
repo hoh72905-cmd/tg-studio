@@ -92,7 +92,6 @@ export function labProject(p, id, { dummies = 3, every = 1.6, auto = true, view 
     for (const e of Object.values(t.enemies)) if (ARCH_MAP[e.archetype]) e.archetype = ARCH_MAP[e.archetype];
     const tpl = TEMPLATES[view];
     t.biomes = [{ ...structuredClone(tpl.biomes[0]), id: t.biomes[0].id, name: t.biomes[0].name }];
-    if (view === 'topdown') delete t.hero.asset;
   }
   const td = t.genre === 'topdown';
   const roleBoss = (e) => ['warden', 'td-boss'].includes(e.archetype);

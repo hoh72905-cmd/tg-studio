@@ -4,6 +4,7 @@ import { sfx } from './audio.js';
 import { input } from './input.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
+import { bodyScale, heroScale, newFx } from './actor.js';
 
 /** Thông số lõi của nhân vật màn hình ngang. File "Thông số lõi" trong Xưởng mã đổi được (scripting.js đặt lại mỗi lượt chơi). */
 export const CORE_DEFAULTS = { gravity: 1000, accelGround: 1600, accelAir: 1000, coyote: 0.1, jumpBuffer: 0.13, rollTime: 0.36, rollInvincible: 0.3, rollCooldown: 0.18, hurtInvincible: 0.9, maxFall: 520, rallyTime: 2.5, extraJumps: 1 };
@@ -13,13 +14,23 @@ export class Player {
   constructor(scene, x, y) {
     this.scene = scene;
     this.run = scene.run;
-    this.body = scene.physics.add.image(x, y - 9, 'px').setVisible(false);
-    this.body.body.setSize(10, 18);
+    // kích thước nhân vật chỉnh được (hero.scale): hình to theo, thân va chạm to tối đa 1.5 lần
+    const sc = (this.sc = heroScale());
+    const bs = bodyScale(sc);
+    this.body = scene.physics.add.image(x, y - 9 * bs, 'px').setVisible(false);
+    this.body.body.setSize(Math.round(10 * bs), Math.round(18 * bs));
     this.body.body.setMaxVelocityY(CORE.maxFall);
     // nhân vật chính: hiệp sĩ có sẵn (11 động tác) hoặc hình bất kỳ (thư viện / tự vẽ / AI) - "chế độ hình tuỳ chọn"
-    const custom = project().hero.asset ? userSprite(scene, project().hero.asset, x, y, 24, { min: 16, max: 44 }) : null;
+    const heroDef = project().hero;
+    let custom = heroDef.asset ? userSprite(scene, heroDef.asset, x, y, 24, { min: 16, max: 44 }) : null;
+    // nhân vật kiểu ô Kenney (game nhìn từ trên) mang sang bản đồ ngang: dùng như hình tuỳ chọn 1 khung
+    if (!custom && Number.isInteger(heroDef.sprite) && scene.textures.exists(`tdtiles-${scene.run.biome}`)) custom = scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, heroDef.sprite).setScale(1.4);
     this.custom = Boolean(custom);
     this.sprite = (custom ?? scene.add.sprite(x, y, 'k-idle')).setOrigin(0.5, 1).setDepth(30);
+    this.sprite.setScale(this.sprite.scaleX * sc, this.sprite.scaleY * sc);
+    this.baseSX = this.sprite.scaleX;
+    this.baseSY = this.sprite.scaleY;
+    this.fx = newFx(); // biến đổi tạm của động tác kỹ năng (tg.pose)
     if (this.custom) {
       this.loopKey = this.sprite.anims.currentAnim?.key ?? null;
       this.pose = 'k-idle';
@@ -80,6 +91,16 @@ export class Player {
       return;
     }
     if (this.sprite.anims.currentAnim?.key !== key || !ignoreIfPlaying) this.sprite.play(key, ignoreIfPlaying);
+  }
+
+  /** Động tác kỹ năng của hiệp sĩ: phát một hoạt ảnh có sẵn (chém, tụ phép, giơ khiên) rồi về tư thế thường. Trả về false nếu hình không phải hiệp sĩ. */
+  playPose(key) {
+    if (this.custom || !this.scene.anims.exists(key) || this.state === 'attack' || this.state === 'roll' || this.state === 'dead') return false;
+    const a = this.scene.anims.get(key);
+    this.sprite.play(key);
+    this.sprite.anims.timeScale = 1;
+    this.poseUntil = this.scene.time.now + Math.min(700, (a.frames.length / a.frameRate) * 1000);
+    return true;
   }
 
   update(dt) {
@@ -175,7 +196,7 @@ export class Player {
       else if (input.pressed('heal')) this.startHeal();
 
       // chỉ chọn hoạt ảnh di chuyển nếu vẫn ở trạng thái thường (không vừa bắt đầu chém / uống máu)
-      if (this.state === 'normal') {
+      if (this.state === 'normal' && !(this.poseUntil > this.scene.time.now)) {
         if (grounded) this.play(Math.abs(body.velocity.x) > 10 ? 'k-run' : 'k-idle');
         else this.play(body.velocity.y < 0 ? 'k-jump' : 'k-fall');
       }
@@ -195,10 +216,12 @@ export class Player {
   }
 
   syncSprite() {
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.feet));
-    // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy
-    this.sprite.setAlpha(this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
-    if (!this.custom) return this.sprite.setFlipX(this.facing < 0);
+    const f = this.fx;
+    this.sprite.setPosition(Math.round(this.x + f.dx), Math.round(this.feet + f.dy));
+    this.sprite.setScale(this.baseSX * f.sx, this.baseSY * f.sy);
+    // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy (đang gục: để hiệu ứng mờ dần tự chạy)
+    if (this.state !== 'dead') this.sprite.setAlpha((this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1) * f.alpha);
+    if (!this.custom) return this.sprite.setFlipX(this.facing < 0).setAngle(f.angle);
     // hình tuỳ chọn: chạy = hoạt ảnh, đứng = thở chậm, trên không = đứng yên, lăn = lộn vòng
     faceTo(this.sprite, this.facing);
     const anims = this.sprite.anims;
@@ -210,7 +233,7 @@ export class Player {
         anims.timeScale = this.pose === 'k-idle' || this.state === 'heal' ? 0.35 : 1;
       }
     }
-    this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1500 * this.facing : 0);
+    this.sprite.setAngle((this.state === 'roll' ? this.stateTime * 1500 * this.facing : 0) + f.angle);
     // vũ khí trên tay, vung theo đòn chém
     const w = this.weapon();
     const hgt = this.sprite.displayHeight;

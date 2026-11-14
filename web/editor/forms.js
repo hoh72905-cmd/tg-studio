@@ -3,6 +3,7 @@ import { abilityAssignBox } from './forge.js';
 import { setSelection } from './selection.js';
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
 import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES, SYSTEMS, systemsOf } from '../runtime/defaults.js';
+import { ENEMY_SCALE_DEFAULT } from '../runtime/actor.js';
 import { THEMES } from '../runtime/themes.js';
 import { animCanvas, assetInfo, imageOptions } from './assets.js';
 import { draggable, dropZone } from './studio.js';
@@ -368,6 +369,7 @@ export function enemiesPanel(host, project, changed, { onTest } = {}) {
             field('Sát thương', bound(e, 'damage', changed, { type: 'number', min: 0, max: 500 })),
             field('Tốc độ', bound(e, 'speed', changed, { type: 'number', min: 0, max: 400 })),
             field('Tầm phát hiện', bound(e, 'aggro', changed, { type: 'number', min: 20, max: 800 })),
+            field('📏 Kích thước (×)', (() => { e.scale ??= ENEMY_SCALE_DEFAULT; return bound(e, 'scale', changed, { type: 'number', min: 0.4, max: 4, step: 0.05, 'data-enemy-scale': item.id }); })()),
             field('Tro rơi ra', bound(e, 'ash', changed, { type: 'number', min: 0, max: 100 })),
             field('Vàng ít nhất', bound(goldMin, 'v', setGold, { type: 'number', min: 0 })),
             field('Vàng nhiều nhất', bound(goldMax, 'v', setGold, { type: 'number', min: 0 })),

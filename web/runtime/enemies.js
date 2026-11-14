@@ -3,6 +3,7 @@ import { sfx } from './audio.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
 import { rules } from './rules.js';
+import { bodyScale, enemyScale, newFx } from './actor.js';
 
 const SIZE = {
   shambler: [12, 20],
@@ -21,7 +22,10 @@ export class Enemy {
     this.def = def;
     this.arch = def.archetype;
     this.boss = this.arch === 'warden';
-    const [w, h] = SIZE[this.arch];
+    // kích thước chỉnh được (ô "Kích thước" của kẻ địch): hình to theo, thân va chạm to tối đa 1.5 lần
+    const sc = (this.sc = enemyScale(def));
+    const bs = bodyScale(sc);
+    const [w, h] = SIZE[this.arch].map((v) => Math.round(v * bs));
     const R = rules(); // luật chơi: hệ số máu / sát thương / tốc độ kẻ địch
     this.maxHp = Math.max(1, Math.round(def.hp * scale * (R.enemyHp || 1)));
     this.hp = this.maxHp;
@@ -34,6 +38,10 @@ export class Enemy {
     const custom = userSprite(scene, def.asset, x, y, h * 1.25, { min: h * (this.boss ? 1.2 : 0.9), max: h * 2.3 });
     this.custom = Boolean(custom); // hình nhập vào: một hoạt ảnh lặp cho mọi trạng thái
     this.sprite = (custom ?? scene.add.sprite(x, y, this.arch, 0)).setOrigin(0.5, 1).setDepth(this.boss ? 26 : 25);
+    this.sprite.setScale(this.sprite.scaleX * (custom ? sc / bs : sc), this.sprite.scaleY * (custom ? sc / bs : sc)); // hình nhập vào đã tính theo chiều cao thân
+    this.baseSX = this.sprite.scaleX;
+    this.baseSY = this.sprite.scaleY;
+    this.fx = newFx(); // biến đổi tạm của động tác kỹ năng (tg.pose)
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;
     this.restoreTint();
     this.facing = Math.random() < 0.5 ? -1 : 1;
@@ -122,6 +130,8 @@ export class Enemy {
   /** Vùng đánh phía trước: chạm người chơi thì gây sát thương (mỗi đòn một lần). */
   strike(reach, height, dmg = this.damage) {
     if (this.hitThisAttack) return;
+    reach *= this.sc;
+    height *= this.sc;
     const left = this.facing > 0 ? this.x : this.x - reach;
     const zone = new Phaser.Geom.Rectangle(left, this.feet - height, reach, height);
     const player = this.scene.player;
@@ -139,18 +149,22 @@ export class Enemy {
 
   update(dt, player) {
     if (this.dead) return;
+    let wobble = 0;
     if (this.stun > 0) {
       this.stun -= dt;
       this.body.body.setVelocityX(this.body.body.velocity.x * 0.85);
-      this.sprite.setAngle(Math.sin(this.scene.time.now / 40) * 3);
+      wobble = Math.sin(this.scene.time.now / 40) * 3;
       if (this.stun <= 0) {
-        this.sprite.setAngle(0);
+        wobble = 0;
         this.setState('recover', 0.3);
       }
     } else if (player && player.state !== 'dead' && this.active) {
       AI[this.arch](this, dt, player);
     }
-    this.sprite.setPosition(Math.round(this.x), Math.round(this.feet + (this.arch === 'bat' ? 2 : 0)));
+    const f = this.fx;
+    const k = this.fxScale ?? 1;
+    this.sprite.setPosition(Math.round(this.x + f.dx), Math.round(this.feet + (this.arch === 'bat' ? 2 : 0) + f.dy)).setAngle(wobble + f.angle).setScale(this.baseSX * k * f.sx, this.baseSY * k * f.sy);
+    if (f.alpha !== 1 || this.sprite.alpha !== 1) this.sprite.setAlpha(f.alpha);
     faceTo(this.sprite, this.facing);
   }
 

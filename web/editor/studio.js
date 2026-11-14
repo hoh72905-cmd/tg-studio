@@ -2,6 +2,7 @@
 // phải là thông số. Kèm "sân tập" để thử ngay nhân vật / kẻ địch / bản đồ.
 import { abilityAssignBox, skillKeysBox } from './forge.js';
 import { ARCHETYPES, TD_CHARACTERS } from '../runtime/defaults.js';
+import { HERO_SCALE_DEFAULT } from '../runtime/actor.js';
 import { LIBRARY } from '../runtime/library.js';
 import { aiReady } from './ai.js';
 import { aiCharacter } from './ai-gen.js';
@@ -41,7 +42,7 @@ export function testArena(p, { biomeIndex = 0, enemyId = null, keepMap = false }
 function heroLook(p) {
   const a = assetInfo(p, p.hero.asset);
   if (a) return a;
-  if (p.genre === 'topdown') return { tile: p.hero.sprite ?? 97 };
+  if (Number.isInteger(p.hero.sprite)) return { tile: p.hero.sprite };
   return { src: 'assets/knight/run.png', frameW: 22, frameH: 24, frames: 6, start: 0, fps: 10 };
 }
 function tileCanvas(index, size) {
@@ -142,8 +143,10 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
   let gallery;
   if (galleryTab === 'default') {
     gallery = td
-      ? h('div', { class: 'tile-picker' }, ...Object.entries(TD_CHARACTERS).map(([i, label]) => option(tileCanvas(Number(i), 32), label, !hero.asset && Number(i) === hero.sprite, () => pick(null, Number(i)))))
-      : h('div', { class: 'tile-picker' }, option(animCanvas({ src: 'assets/knight/combat-ready-idle.png', frameW: 22, frameH: 24, frames: 5, start: 0, fps: 6 }, 40), 'Hiệp sĩ (11 động tác)', !hero.asset, () => pick(null)));
+      ? h('div', { class: 'tile-picker' },
+        option(animCanvas({ src: 'assets/knight/run.png', frameW: 22, frameH: 24, frames: 6, start: 0, fps: 10 }, 32), '⭐ Hiệp sĩ có hoạt ảnh (chạy, chém, lăn)', !hero.asset && !Number.isInteger(hero.sprite), () => pick(null, 'knight'), { 'data-hero-knight': '1' }),
+        ...Object.entries(TD_CHARACTERS).map(([i, label]) => option(tileCanvas(Number(i), 32), label, !hero.asset && Number(i) === hero.sprite, () => pick(null, Number(i)))))
+      : h('div', { class: 'tile-picker' }, option(animCanvas({ src: 'assets/knight/combat-ready-idle.png', frameW: 22, frameH: 24, frames: 5, start: 0, fps: 6 }, 40), 'Hiệp sĩ (11 động tác)', !hero.asset && !Number.isInteger(hero.sprite), () => pick(null, 'knight')));
   } else if (galleryTab === 'library') {
     gallery = h('div', { class: 'tile-picker' }, ...libs.map((e) => option(animCanvas({ src: e.file, frameW: e.frameW, frameH: e.frameH, frames: e.frames, start: 0, fps: e.fps }, 40), e.name, hero.asset === `lib:${e.id}`, () => pick(`lib:${e.id}`), { 'data-hero-lib': e.id }, `lib:${e.id}`)));
   } else {
@@ -207,6 +210,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
         gallery,
         aiBox,
         hero.asset && !td ? h('p', { class: 'muted small' }, 'Hình tuỳ chọn ở màn hình ngang: chạy dùng hoạt ảnh của hình, đòn chém có vệt chém và vũ khí trên tay, lăn né thì lộn vòng.') : null,
+        td ? h('p', { class: 'muted small' }, 'Bản đồ đi tự do: hình đứng yên (Kenney, hình 1 khung) được game tự làm sống động - nhún bước, lắc lư khi đi, lao người khi chém. Muốn đủ hoạt ảnh thật thì chọn "⭐ Hiệp sĩ có hoạt ảnh" hoặc hình nhiều khung.') : null,
       ),
       h('div', { class: 'studio-props' },
         card('Thông tin game',
@@ -215,6 +219,7 @@ export function heroStudio(host, p, changed, { onTest, go } = {}) {
         ),
         card('Chỉ số nhân vật chính',
           field('Tên nhân vật', bound(hero, 'name', c)),
+          (() => { hero.scale ??= HERO_SCALE_DEFAULT; return stat('📏 Kích thước nhân vật (×)', hero, 'scale', { min: 0.6, max: 2.5, step: 0.05, hint: '1 = cỡ hình gốc; 1.25 = to hơn một chút cho dễ nhìn. Tầm chém to theo.', onChange: c }); })(),
           stat('❤ Máu', hero, 'hp', { min: 10, max: 500, step: 5, hint: 'Kẻ địch thường gây 8-20 sát thương → 100 máu chịu ~6-10 đòn.', onChange: c }),
           stat('🧪 Bình máu', hero, 'flasks', { min: 0, max: 9, hint: 'Mỗi bình hồi gần nửa thanh máu (phím Q).', onChange: c }),
           stat('🏃 Tốc độ chạy', hero, 'speed', { min: 60, max: 300, step: 5, hint: 'Mặc định 140-150.', onChange: c }),

@@ -140,6 +140,10 @@ export function posePreview(kind, size = 44, color = '#ffd166') {
     let ang = 0, sx = 1, sy = 1, dx = 0, dy = 0, alpha = 1, tint = null, ghosts = 0;
     switch (kind) {
       case 'attack': ang = e * 0.45; break;
+      case 'heavy': ang = t < 0.4 ? -t * 1.2 : (1 - t) * 1.6; sy = 1 + e * 0.1; break;
+      case 'stab': dx = e * 8; sx = 1 + e * 0.2; sy = 1 - e * 0.1; break;
+      case 'cast': sy = 1 + e * 0.18; sx = 1 - e * 0.1; dy = -e * 2; tint = e > 0.6 ? '#bfe6ff' : null; break;
+      case 'guard': sx = 1 + e * 0.15; sy = 1 - e * 0.12; tint = t < 0.15 ? '#bfe6ff' : null; break;
       case 'spin': ang = t * Math.PI * 2; break;
       case 'flip': ang = -t * Math.PI * 2; dy = -e * 10; break;
       case 'hop': dy = -e * 8; break;

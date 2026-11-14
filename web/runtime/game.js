@@ -817,9 +817,10 @@ export class GameScene extends Phaser.Scene {
 
   // ================================================================ chiến đấu
   playerHit(player, step) {
-    const reach = step.range;
+    const k = player.sc ?? 1; // nhân vật to hơn thì tầm chém dài hơn tương ứng
+    const reach = step.range * k;
     const left = player.facing > 0 ? player.x - 4 : player.x - reach + 4;
-    const zone = new Phaser.Geom.Rectangle(left, player.feet - step.height - 2, reach, step.height + 2);
+    const zone = new Phaser.Geom.Rectangle(left, player.feet - step.height * k - 2, reach, step.height * k + 2);
     const mul = this.damageMul();
     let hits = 0;
     for (const enemy of this.enemies) {

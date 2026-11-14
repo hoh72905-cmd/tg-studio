@@ -8,6 +8,7 @@ import { generateDungeon, handDungeon } from './dungeon.js';
 import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
 import { faceTo, userSprite } from './custom.js';
+import { bodyScale, enemyScale, heroLookKind, heroScale, newFx } from './actor.js';
 import { rules } from './rules.js';
 
 const FLOORS = [48, 48, 48, 48, 48, 49, 50, 51];
@@ -29,11 +30,26 @@ class TdPlayer {
     const hero = project().hero;
     this.scene = scene;
     this.run = scene.run;
+    // kích thước chỉnh được (hero.scale): hình to theo, thân va chạm to tối đa 1.5 lần
+    const sc = (this.sc = heroScale());
+    const bs = bodyScale(sc);
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
-    this.body.body.setSize(10, 8).setAllowGravity(false);
-    this.shadow = scene.add.ellipse(x, y + 4, 12, 5, 0x000000, 0.35).setDepth(18);
-    this.sprite = (userSprite(scene, hero.asset, x, y, 16, { max: 26 }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite)).setOrigin(0.5, 0.92);
-    this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.2, 0.8);
+    this.body.body.setSize(Math.round(10 * bs), Math.round(8 * bs)).setAllowGravity(false);
+    this.shadow = scene.add.ellipse(x, y + 4, 12 * sc, 5 * sc, 0x000000, 0.35).setDepth(18);
+    // hình: hình tự vẽ / thư viện, ô Kenney (đứng yên - game tự làm nhún nhảy), hoặc hiệp sĩ đủ hoạt ảnh (chạy, chém, lăn...)
+    this.look = heroLookKind(hero, true);
+    const custom = this.look === 'asset' ? userSprite(scene, hero.asset, x, y, 16, { max: 26 }) : null;
+    if (this.look === 'asset' && !custom) this.look = Number.isInteger(hero.sprite) ? 'tile' : 'knight';
+    this.knight = this.look === 'knight';
+    this.sprite = custom ?? (this.knight ? scene.add.sprite(x, y, 'k-idle').play('k-idle') : scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, hero.sprite));
+    this.sprite.setOrigin(0.5, this.knight ? 1 : 0.92);
+    const k = this.knight ? 0.85 : 1; // hiệp sĩ cao 24px, nhân vật Kenney cao 16px: thu bớt cho cân với thế giới ô 16px
+    this.sprite.setScale(this.sprite.scaleX * sc * k, this.sprite.scaleY * sc * k);
+    this.baseSX = this.sprite.scaleX;
+    this.baseSY = this.sprite.scaleY;
+    this.fx = newFx(); // biến đổi tạm của động tác kỹ năng (tg.pose)
+    this.loopKey = custom ? this.sprite.anims.currentAnim?.key ?? null : null;
+    this.weaponSprite = scene.add.image(x, y, 'icon-sword').setOrigin(0.2, 0.8).setScale(Math.min(1.4, sc));
     this.facing = 1;
     this.aim = 0;
     this.state = 'normal';
@@ -69,10 +85,23 @@ class TdPlayer {
   rect() {
     const b = this.body?.body;
     if (!b) return new Phaser.Geom.Rectangle(this.x, this.y, 0, 0); // đã chết
-    return new Phaser.Geom.Rectangle(b.x - 1, b.y - 8, b.width + 2, b.height + 8);
+    return new Phaser.Geom.Rectangle(b.x - 1, b.y - 8 * this.sc, b.width + 2, b.height + 8 * this.sc);
   }
   weapon() {
     return project().weapons[this.run.weapon];
+  }
+  /** Động tác kỹ năng của hiệp sĩ: phát một hoạt ảnh có sẵn rồi về tư thế thường. Trả về false nếu hình không phải hiệp sĩ. */
+  playPose(key) {
+    if (!this.knight || !this.scene.anims.exists(key) || this.state === 'attack' || this.state === 'roll' || this.state === 'dead') return false;
+    const a = this.scene.anims.get(key);
+    this.sprite.play(key);
+    this.poseUntil = this.scene.time.now + Math.min(700, (a.frames.length / a.frameRate) * 1000);
+    return true;
+  }
+  /** Hiệp sĩ: chuyển hoạt ảnh theo trạng thái (hình khác: không làm gì). */
+  play(key, restart = false) {
+    if (!this.knight) return;
+    if (restart || this.sprite.anims.currentAnim?.key !== key) this.sprite.play(key);
   }
 
   update(dt) {
@@ -112,6 +141,8 @@ class TdPlayer {
       this.stateTime = 0;
       this.iframes = Math.max(this.iframes, 0.28);
       this.rollAngle = dx || dy ? Math.atan2(this.moveDir.y, this.moveDir.x) : this.aim;
+      if (Math.cos(this.rollAngle) !== 0) this.facing = Math.cos(this.rollAngle) < 0 ? -1 : 1;
+      this.play('k-roll', true);
       sfx('swing');
     }
 
@@ -159,32 +190,77 @@ class TdPlayer {
   }
 
   afterimage() {
-    const ghost = this.scene.add.image(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame.name).setOrigin(0.5, 0.92).setFlipX(this.sprite.flipX).setScale(this.sprite.scaleX, this.sprite.scaleY).setTint(0x9fdcff).setAlpha(0.5).setDepth(this.sprite.depth - 0.01);
+    const ghost = this.scene.add.image(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame.name).setOrigin(this.sprite.originX, this.sprite.originY).setFlipX(this.sprite.flipX).setScale(this.sprite.scaleX, this.sprite.scaleY).setAngle(this.sprite.angle).setTint(0x9fdcff).setAlpha(0.5).setDepth(this.sprite.depth - 0.01);
     this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
   }
 
   sync(dt) {
-    const moving = Math.hypot(this.body.body.velocity.x, this.body.body.velocity.y) > 15;
-    this.walk += moving ? dt * 14 : 0;
-    const bob = moving && this.state === 'normal' ? Math.abs(Math.sin(this.walk)) * 1.5 : 0;
+    const v = this.body.body.velocity;
+    const moving = Math.hypot(v.x, v.y) > 15;
+    this.walk += moving ? dt * 14 : dt * 3;
+    const f = this.fx;
     const x = Math.round(this.x);
     const y = Math.round(this.feet);
-    faceTo(this.sprite.setPosition(x, y - bob), this.facing).setDepth(20 + y * 0.001);
-    this.sprite.setAngle(this.state === 'roll' ? this.stateTime * 1600 * (this.facing || 1) : 0);
-    // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy
-    this.sprite.setAlpha(this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && this.state !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1);
+    const st = this.state;
+    // tư thế gốc theo trạng thái (hình đứng yên được game làm sống động: nhún bước, nghiêng người, lao tới khi chém...)
+    let dy = 0, dx = 0, angle = 0, sx = 1, sy = 1;
+    if (this.knight) {
+      if (st === 'normal' && !(this.poseUntil > this.scene.time.now)) this.play(moving ? 'k-run' : 'k-idle');
+      this.sprite.anims.timeScale = st === 'attack' ? this.attackScale ?? 1 : 1;
+    } else {
+      const anims = this.sprite.anims;
+      if (this.loopKey) {
+        if (st === 'dead') anims.isPlaying && anims.pause();
+        else {
+          if (!anims.isPlaying) anims.isPaused ? anims.resume() : this.sprite.play(this.loopKey);
+          anims.timeScale = moving || st === 'roll' || st === 'attack' ? 1 : 0.35; // đứng yên: thở chậm
+        }
+      }
+      if (st === 'roll') angle = this.stateTime * 1600 * (this.facing || 1);
+      else if (st === 'attack') {
+        // lao người về hướng chém rồi thu về
+        const t = Math.min(1, this.stateTime / (0.3 / this.step.speed));
+        const k = Math.sin(t * Math.PI);
+        dx = Math.cos(this.aim) * 4 * k;
+        dy = Math.sin(this.aim) * 3 * k;
+        angle = (this.facing || 1) * 14 * k;
+        sx = 1 + 0.12 * k;
+        sy = 1 - 0.08 * k;
+      } else if (st === 'hurt') {
+        const k = 1 - Math.min(1, this.stateTime / 0.25);
+        angle = -(this.facing || 1) * 18 * k;
+        sy = 1 - 0.15 * k;
+      } else if (st === 'heal') {
+        sy = 1 + Math.sin(this.stateTime * 20) * 0.05;
+      } else if (moving) {
+        // bước đi: nhún lên xuống, lắc lư, co giãn nhẹ
+        const sw = Math.sin(this.walk);
+        dy = -Math.abs(sw) * 2 * this.sc;
+        angle = Math.sin(this.walk * 0.5) * 6;
+        sy = 1 + Math.abs(sw) * 0.07;
+        sx = 1 - Math.abs(sw) * 0.05;
+      } else sy = 1 + Math.sin(this.walk) * 0.03; // đứng yên: thở
+    }
+    faceTo(this.sprite.setPosition(x + dx + f.dx, y + dy + f.dy), this.facing).setDepth(20 + y * 0.001);
+    if (st !== 'dead') {
+      this.sprite.setAngle(angle + f.angle);
+      // tàng hình (kỹ năng): mờ suốt thời gian ẩn; bất tử sau trúng đòn: nhấp nháy
+      this.sprite.setAlpha((this.scene.hiddenUntil > this.scene.time.now ? 0.3 : this.iframes > 0 && st !== 'roll' && Math.floor(this.scene.time.now / 70) % 2 ? 0.35 : 1) * f.alpha);
+    }
+    this.sprite.setScale(this.baseSX * sx * f.sx, this.baseSY * sy * f.sy);
     this.shadow.setPosition(x, y);
-    // vũ khí quay quanh người theo hướng ngắm / đường chém
+    // vũ khí quay quanh người theo hướng ngắm / đường chém (hiệp sĩ đã cầm kiếm trong hình: chỉ hiện vũ khí khi chém)
     const w = this.weapon();
     this.weaponSprite.setTexture(`icon-${w?.icon ?? 'sword'}`);
-    let angle = this.aim;
-    if (this.state === 'attack') {
+    let wa = this.aim;
+    if (st === 'attack') {
       const t = Math.min(1, this.stateTime / (0.3 / this.step.speed));
       const dir = this.combo % 2 ? -1 : 1;
-      angle = this.aim + dir * (-1.3 + 2.6 * Phaser.Math.Easing.Cubic.Out(t));
+      wa = this.aim + dir * (-1.3 + 2.6 * Phaser.Math.Easing.Cubic.Out(t));
     }
-    this.weaponSprite.setPosition(x + Math.cos(angle) * 5, y - 6 + Math.sin(angle) * 5).setRotation(angle + Math.PI / 4).setDepth(20 + y * 0.001 + (Math.sin(angle) > 0 ? 0.0005 : -0.0005));
-    this.weaponSprite.setVisible(this.state !== 'roll' && this.state !== 'dead');
+    const hand = 6 * this.sc;
+    this.weaponSprite.setPosition(x + Math.cos(wa) * 5 * this.sc, y - hand + Math.sin(wa) * 5 * this.sc).setRotation(wa + Math.PI / 4).setDepth(20 + y * 0.001 + (Math.sin(wa) > 0 ? 0.0005 : -0.0005));
+    this.weaponSprite.setVisible(st !== 'roll' && st !== 'dead' && (!this.knight || st === 'attack'));
   }
 
   startAttack() {
@@ -196,6 +272,15 @@ class TdPlayer {
     this.hitDone = false;
     this.queued = false;
     this.scene.scripts?.emit('attack', this.combo % weapon.combo.length);
+    if (Math.cos(this.aim) !== 0) this.facing = Math.cos(this.aim) < 0 ? -1 : 1;
+    if (this.knight) {
+      // hiệp sĩ: hoạt ảnh chém chạy vừa khít thời gian của đòn
+      const key = this.scene.anims.exists(this.step.anim) ? this.step.anim : 'k-attack-1';
+      this.sprite.play(key);
+      const a = this.sprite.anims.currentAnim;
+      this.attackScale = a ? (a.frames.length / a.frameRate) / (0.3 / this.step.speed) : 1;
+      this.sprite.anims.timeScale = this.attackScale;
+    }
     sfx(this.step.damage >= 25 ? 'heavy' : 'swing');
   }
   useSkill() {
@@ -211,6 +296,7 @@ class TdPlayer {
     }
     this.state = 'heal';
     this.stateTime = 0;
+    this.play('k-channel', true);
   }
   finishHeal() {
     this.state = 'normal';
@@ -249,13 +335,24 @@ class TdPlayer {
     if (this.run.hp <= 0) {
       this.run.hp = 0;
       this.state = 'dead';
-      this.scene.tweens.add({ targets: this.sprite, alpha: 0.2, angle: 90, duration: 700 });
+      this.play('k-hurt', true);
+      this.scene.tweens.add({ targets: this.sprite, alpha: 0.2, angle: this.knight ? 0 : 90, duration: 700 });
       this.scene.time.delayedCall(1100, () => this.scene.onPlayerDead());
       return true;
     }
     this.state = 'hurt';
     this.stateTime = 0;
+    this.play('k-hurt', true);
     return true;
+  }
+  /** Gục ngã (mã / trạng thái gọi trực tiếp). */
+  die() {
+    if (this.state === 'dead') return;
+    this.run.hp = 0;
+    this.state = 'dead';
+    this.play('k-hurt', true);
+    this.scene.tweens.add({ targets: this.sprite, alpha: 0.2, angle: this.knight ? 0 : 90, duration: 700 });
+    this.scene.time.delayedCall(1100, () => this.scene.onPlayerDead());
   }
   destroy() {
     this.body.destroy();
@@ -280,13 +377,19 @@ class TdEnemy {
     this.hp = this.maxHp;
     this.damage = Math.round(def.damage * (1 + (scale - 1) * 0.6) * (R.enemyDamage ?? 1));
     this.speed = def.speed * (R.enemySpeed || 1);
+    // kích thước chỉnh được (ô "Kích thước" của kẻ địch): hình to theo, thân va chạm to tối đa 1.5 lần
+    const sc = (this.sc = enemyScale(def));
+    const bs = bodyScale(sc);
     this.body = scene.physics.add.image(x, y, 'px').setVisible(false);
-    this.body.body.setSize(this.boss ? 22 : this.big ? 14 : 10, this.boss ? 14 : 8).setAllowGravity(false);
-    this.shadow = scene.add.ellipse(x, y, this.boss ? 28 : this.big ? 18 : 12, this.boss ? 9 : 5, 0x000000, 0.35).setDepth(18);
+    this.body.body.setSize(Math.round((this.boss ? 22 : this.big ? 14 : 10) * bs), Math.round((this.boss ? 14 : 8) * bs)).setAllowGravity(false);
+    this.shadow = scene.add.ellipse(x, y, (this.boss ? 28 : this.big ? 18 : 12) * sc, (this.boss ? 9 : 5) * sc, 0x000000, 0.35).setDepth(18);
     const mul = this.boss ? 2.2 : this.big ? 1.4 : 1;
     this.sprite = userSprite(scene, def.asset, x, y, 16 * mul, { min: 12 * mul, max: 22 * mul }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setScale(mul);
     this.sprite.setOrigin(0.5, 0.92);
+    this.sprite.setScale(this.sprite.scaleX * sc, this.sprite.scaleY * sc);
     this.baseScale = this.sprite.scaleX;
+    this.swell = 1; // phình to khi tụ lực
+    this.fx = newFx(); // biến đổi tạm của động tác kỹ năng (tg.pose)
     this.baseTint = def.tint && def.tint.toLowerCase() !== '#ffffff' ? parseInt(def.tint.slice(1), 16) : null;
     this.restoreTint();
     this.state = 'idle';
@@ -321,7 +424,7 @@ class TdEnemy {
   rect() {
     const b = this.body?.body;
     if (!b) return new Phaser.Geom.Rectangle(this.x, this.y, 0, 0); // đã chết
-    const h = this.boss ? 30 : this.big ? 18 : 12;
+    const h = (this.boss ? 30 : this.big ? 18 : 12) * this.sc;
     return new Phaser.Geom.Rectangle(b.x - 1, b.bottom - h, b.width + 2, h);
   }
   restoreTint() {
@@ -333,7 +436,7 @@ class TdEnemy {
     else this.restoreTint();
   }
   telegraph() {
-    this.scene.fx.warn({ x: this.x, y: this.feet }, this.boss ? 42 : this.big ? 26 : 20);
+    this.scene.fx.warn({ x: this.x, y: this.feet }, (this.boss ? 42 : this.big ? 26 : 20) * this.sc);
     sfx('warn');
   }
   idleOffscreen() {
@@ -375,8 +478,18 @@ class TdEnemy {
     }
     const x = Math.round(this.x);
     const y = Math.round(this.feet);
-    const hop = Math.hypot(body.velocity.x, body.velocity.y) > 10 ? Math.abs(Math.sin(this.t * 12)) * 1.5 : 0;
-    faceTo(this.sprite.setPosition(x, y - hop), this.facing).setDepth(20 + y * 0.001);
+    // hình đứng yên được làm sống động: nhún bước + lắc lư khi đi, rung khi choáng, vươn dài khi lao tới
+    const f = this.fx;
+    const moving = Math.hypot(body.velocity.x, body.velocity.y) > 10;
+    const sw = Math.sin(this.t * 12);
+    let hop = 0, angle = 0, sx = 1, sy = 1;
+    if (this.stun > 0) angle = Math.sin(this.scene.time.now / 40) * 8;
+    else if (this.state === 'lunge' || this.state === 'charge') { sx = 1.15; sy = 0.9; angle = this.facing * 10; }
+    else if (moving) { hop = Math.abs(sw) * 1.5 * this.sc; angle = Math.sin(this.t * 6) * 5; sy = 1 + Math.abs(sw) * 0.06; }
+    else sy = 1 + Math.sin(this.t * 3) * 0.03;
+    const k = this.baseScale * this.swell * (this.fxScale ?? 1);
+    faceTo(this.sprite.setPosition(x + f.dx, y - hop + f.dy), this.facing).setDepth(20 + y * 0.001).setAngle(angle + f.angle).setScale(k * sx * f.sx, k * sy * f.sy);
+    if (f.alpha !== 1 || this.sprite.alpha !== 1) this.sprite.setAlpha(f.alpha);
     this.shadow.setPosition(x, y);
   }
 
@@ -496,10 +609,10 @@ const BEHAVIOR = {
     if (e.state === 'windup') {
       body.setVelocity(0, 0);
       e.flashWarn();
-      e.sprite.setScale(e.baseScale * (1 + (0.6 - e.timer) * 0.2));
+      e.swell = 1 + (0.6 - e.timer) * 0.2;
       if (e.timer <= 0) {
         e.restoreTint();
-        e.sprite.setScale(e.baseScale);
+        e.swell = 1;
         e.scene.fx.shake(0.012, 200);
         e.scene.fx.burst('dust', e.x, e.feet, 20);
         sfx('heavy');
@@ -800,7 +913,7 @@ export class TopdownScene extends GameScene {
 
   /** Chém theo hình quạt trước hướng ngắm. */
   playerHit(player, step) {
-    const reach = step.range + 8;
+    const reach = (step.range + 8) * (player.sc ?? 1); // nhân vật to hơn thì tầm chém dài hơn tương ứng
     const mul = this.damageMul();
     const arc = this.add.graphics().setDepth(40);
     arc.lineStyle(2, 0xffffff, 0.9);
@@ -814,7 +927,7 @@ export class TopdownScene extends GameScene {
       const dx = enemy.x - player.x;
       const dy = enemy.y - player.y;
       const dist = Math.hypot(dx, dy);
-      const size = enemy.boss ? 14 : enemy.big ? 8 : 4;
+      const size = (enemy.boss ? 14 : enemy.big ? 8 : 4) * (enemy.sc ?? 1);
       if (dist > reach + size || (dist > 10 && angleDiff(Math.atan2(dy, dx), player.aim) > 1.15)) continue;
       const crit = Boolean(step.backstab) && Math.sign(player.x - enemy.x) !== enemy.facing;
       const dmg = Math.round(step.damage * mul * (crit ? step.backstab : 1) * (0.92 + Math.random() * 0.16));

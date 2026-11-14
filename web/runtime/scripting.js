@@ -238,7 +238,7 @@ export function createScripts(scene) {
       heal(n = 10) { e.hp = Math.min(e.maxHp, e.hp + n); scene.fx.number(e.x, e.y - 14, n, 'gold'); },
       invincible(sec = 1) { e.invUntil = st.time + sec; },
       tint(color) { if (color == null) e.restoreTint?.(); else e.sprite.setTint(hex(color)); },
-      scale(k = 1) { e.sprite.setScale(k); },
+      scale(k = 1) { e.fxScale = Math.max(0.1, Number(k) || 1); },
     };
     st.wraps.set(e, w);
     return w;
@@ -706,49 +706,61 @@ export function createScripts(scene) {
       return sp;
     },
     /**
-     * Động tác của người tung chiêu. kind: attack | spin | hop | flash | grow | crouch | flip | lunge | recoil | stomp | tremble
-     * | squash | stretch | shrink | ghost | vanish | glow | wobble | custom (o.sprite: hình / hoạt ảnh tự vẽ phủ lên người, o.hide: ẩn người thật).
+     * Động tác của người tung chiêu. kind: attack | heavy | stab | cast | guard | spin | hop | flash | grow | crouch | flip | lunge | recoil
+     * | stomp | tremble | squash | stretch | shrink | ghost | vanish | glow | wobble | custom (o.sprite: hình / hoạt ảnh tự vẽ phủ lên người,
+     * o.hide: ẩn người thật). Động tác cộng thêm vào tư thế đang có (raw.fx) nên chạy được ở mọi kiểu bản đồ, mọi loại hình.
      */
     pose(who, kind = 'attack', o = {}) {
       const raw = who === playerApi ? pl() : who?.raw;
       const sp = raw?.sprite;
-      if (!sp) return;
+      if (!sp || raw.dead || raw.state === 'dead') return;
+      const f = (raw.fx ??= { angle: 0, sx: 1, sy: 1, dy: 0, dx: 0, alpha: 1 });
       const face = raw.facing ?? (sp.flipX ? -1 : 1);
-      const sx = sp.scaleX;
-      const sy = sp.scaleY;
       const sec = Math.max(0.1, o.sec ?? 0.5);
       const restore = () => (raw.restoreTint ? raw.restoreTint() : sp.clearTint());
-      if (kind === 'attack' && raw === pl() && !raw.custom && raw.play) { raw.play('k-attack-2', false); return; }
+      const tw = (cfg) => scene.tweens.add({ targets: f, ...cfg });
+      const back = (keys) => () => { for (const k of keys) f[k] = k === 'sx' || k === 'sy' || k === 'alpha' ? 1 : 0; };
+      // hiệp sĩ có sẵn hoạt ảnh thật cho vài động tác
+      const KNIGHT = { attack: 'k-attack-2', heavy: 'k-attack-3', stab: 'k-attack-1', cast: 'k-channel', guard: 'k-shield' };
+      if (KNIGHT[kind] && raw.playPose?.(KNIGHT[kind])) {
+        if (kind === 'stab' && raw.body?.body) raw.body.body.setVelocityX(face * 160);
+        return;
+      }
       switch (kind) {
-        case 'attack': case 'spin': scene.tweens.add({ targets: sp, angle: face * (kind === 'spin' ? 360 : 25), duration: kind === 'spin' ? 260 : 120, yoyo: kind !== 'spin', onComplete: () => sp.setAngle(0) }); break;
-        case 'flip': scene.tweens.add({ targets: sp, angle: -face * 360, duration: 380, ease: 'Cubic.out', onComplete: () => sp.setAngle(0) }); if (raw === pl()) tg.leap(playerApi, 260); break;
-        case 'hop': scene.tweens.add({ targets: sp, y: sp.y - 8, duration: 110, yoyo: true }); break;
+        case 'attack': tw({ angle: face * 28, duration: 110, yoyo: true, onComplete: back(['angle']) }); break;
+        case 'heavy': scene.tweens.chain({ targets: f, tweens: [{ angle: -face * 30, sy: 1.12, duration: 150 }, { angle: face * 55, sy: 0.92, sx: 1.1, duration: 90 }, { angle: 0, sx: 1, sy: 1, duration: 160 }] }); break;
+        case 'stab': tw({ dx: face * 7, sx: 1.2, sy: 0.9, duration: 80, yoyo: true, onComplete: back(['dx', 'sx', 'sy']) }); break;
+        case 'cast': tw({ sy: 1.18, sx: 0.9, dy: -2, duration: 160, yoyo: true, hold: sec * 400, onComplete: back(['sx', 'sy', 'dy']) }); scene.fx.burst('magic', raw.x, raw.y - 12, 8); break;
+        case 'guard': tw({ sx: 1.15, sy: 0.88, duration: 90, yoyo: true, hold: sec * 500, onComplete: back(['sx', 'sy']) }); sp.setTintFill(0xbfe6ff); scene.time.delayedCall(90, restore); break;
+        case 'spin': tw({ angle: face * 360, duration: 260, onComplete: back(['angle']) }); break;
+        case 'flip': tw({ angle: -face * 360, duration: 380, ease: 'Cubic.out', onComplete: back(['angle']) }); if (raw === pl()) tg.leap(playerApi, 260); if (scene.topdown) tw({ dy: -10, duration: 190, yoyo: true, onComplete: back(['dy']) }); break;
+        case 'hop': tw({ dy: -8, duration: 110, yoyo: true, onComplete: back(['dy']) }); break;
         case 'flash': sp.setTintFill(0xffffff); scene.time.delayedCall(90, restore); break;
-        case 'glow': { const c = hex(o.color ?? '#ffd166'); let n = 0; const t = scene.time.addEvent({ delay: 80, repeat: Math.round(sec / 0.08), callback: () => { if (++n % 2) sp.setTint(c); else restore(); } }); scene.time.delayedCall(sec * 1000 + 100, () => { t.remove(); restore(); }); break; }
-        case 'grow': scene.tweens.add({ targets: sp, scaleX: sx * 1.3, scaleY: sy * 1.3, duration: 140, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
-        case 'shrink': scene.tweens.add({ targets: sp, scaleX: sx * 0.6, scaleY: sy * 0.6, duration: 160, yoyo: true, hold: sec * 500, onComplete: () => sp.setScale(sx, sy) }); break;
-        case 'crouch': scene.tweens.add({ targets: sp, scaleY: sy * 0.75, duration: 140, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
-        case 'squash': scene.tweens.add({ targets: sp, scaleX: sx * 1.35, scaleY: sy * 0.65, duration: 90, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
-        case 'stretch': scene.tweens.add({ targets: sp, scaleX: sx * 0.75, scaleY: sy * 1.35, duration: 120, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
-        case 'stomp': scene.tweens.chain({ targets: sp, tweens: [{ scaleX: sx * 0.8, scaleY: sy * 1.25, duration: 110 }, { scaleX: sx * 1.4, scaleY: sy * 0.6, duration: 70 }, { scaleX: sx, scaleY: sy, duration: 140 }] }); scene.time.delayedCall(180, () => { tg.shake(0.006, 120); scene.fx.burst('dust', raw.x, raw.y + 6, 10); }); break;
-        case 'tremble': scene.tweens.add({ targets: sp, angle: { from: -6, to: 6 }, duration: 45, yoyo: true, repeat: Math.round(sec / 0.09), onComplete: () => sp.setAngle(0) }); break;
-        case 'wobble': scene.tweens.add({ targets: sp, scaleX: { from: sx * 1.15, to: sx * 0.9 }, duration: 90, yoyo: true, repeat: 3, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'glow': { const c = hex(o.color ?? '#ffd166'); let n = 0; const t = scene.time.addEvent({ delay: 80, repeat: Math.round(sec / 0.08), callback: () => { if (!sp.active) return; if (++n % 2) sp.setTint(c); else restore(); } }); scene.time.delayedCall(sec * 1000 + 100, () => { t.remove(); if (sp.active) restore(); }); break; }
+        case 'grow': tw({ sx: 1.3, sy: 1.3, duration: 140, yoyo: true, onComplete: back(['sx', 'sy']) }); break;
+        case 'shrink': tw({ sx: 0.6, sy: 0.6, duration: 160, yoyo: true, hold: sec * 500, onComplete: back(['sx', 'sy']) }); break;
+        case 'crouch': tw({ sy: 0.75, duration: 140, yoyo: true, onComplete: back(['sy']) }); break;
+        case 'squash': tw({ sx: 1.35, sy: 0.65, duration: 90, yoyo: true, onComplete: back(['sx', 'sy']) }); break;
+        case 'stretch': tw({ sx: 0.75, sy: 1.35, duration: 120, yoyo: true, onComplete: back(['sx', 'sy']) }); break;
+        case 'stomp': scene.tweens.chain({ targets: f, tweens: [{ sx: 0.8, sy: 1.25, dy: -5, duration: 110 }, { sx: 1.4, sy: 0.6, dy: 0, duration: 70 }, { sx: 1, sy: 1, duration: 140 }] }); scene.time.delayedCall(180, () => { tg.shake(0.006, 120); scene.fx.burst('dust', raw.x, (raw.feet ?? raw.y + 6), 10); }); break;
+        case 'tremble': tw({ angle: { from: -6, to: 6 }, duration: 45, yoyo: true, repeat: Math.round(sec / 0.09), onComplete: back(['angle']) }); break;
+        case 'wobble': tw({ sx: { from: 1.15, to: 0.9 }, duration: 90, yoyo: true, repeat: 3, onComplete: back(['sx']) }); break;
         case 'lunge': case 'recoil': {
           const d = (kind === 'lunge' ? 1 : -1) * face;
           if (raw.body?.body) raw.body.body.setVelocityX(d * (kind === 'lunge' ? 260 : 180));
-          scene.tweens.add({ targets: sp, angle: d * 12, duration: 90, yoyo: true, onComplete: () => sp.setAngle(0) });
+          tw({ angle: d * 12, duration: 90, yoyo: true, onComplete: back(['angle']) });
           break;
         }
         case 'ghost': {
           const ev = scene.time.addEvent({ delay: 45, repeat: Math.round(sec / 0.045), callback: () => {
             if (!sp.active) return;
-            const g = keep(scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name).setOrigin(sp.originX, sp.originY).setScale(sp.scaleX, sp.scaleY).setFlipX(sp.flipX).setDepth(sp.depth - 1).setAlpha(0.55).setTint(hex(o.color ?? '#b07aff')).setBlendMode('ADD'));
+            const g = keep(scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name).setOrigin(sp.originX, sp.originY).setScale(sp.scaleX, sp.scaleY).setFlipX(sp.flipX).setAngle(sp.angle).setDepth(sp.depth - 0.01).setAlpha(0.55).setTint(hex(o.color ?? '#b07aff')).setBlendMode('ADD'));
             scene.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() });
           } });
           scene.time.delayedCall(sec * 1000 + 60, () => ev.remove());
           break;
         }
-        case 'vanish': scene.tweens.add({ targets: sp, alpha: 0, duration: 80, yoyo: true, hold: sec * 1000, onComplete: () => sp.setAlpha(1) }); scene.fx.burst('magic', raw.x, raw.y, 10); break;
+        case 'vanish': tw({ alpha: 0.05, duration: 80, yoyo: true, hold: sec * 1000, onComplete: back(['alpha']) }); scene.fx.burst('magic', raw.x, raw.y, 10); break;
         case 'custom': {
           if (!o.sprite) return;
           const key = spriteKey(o.sprite);
@@ -757,10 +769,10 @@ export function createScripts(scene) {
           if (key.startsWith('user-') && scene.anims.exists(key)) ov.play(key);
           ov.setScale((h0 * (o.size ?? 1.2)) / Math.max(1, ov.height)).setFlipX(face < 0);
           if (o.color && !key.startsWith('user-')) ov.setTint(hex(o.color));
-          if (o.hide) sp.setAlpha(0);
-          const follow = () => { if (ov.active) ov.setPosition(raw.x, raw.y - 2); };
+          if (o.hide) f.alpha = 0;
+          const follow = () => { if (ov.active) ov.setPosition(raw.x, raw.y - 2).setFlipX((raw.facing ?? 1) < 0); };
           scene.events.on('update', follow);
-          scene.time.delayedCall(sec * 1000, () => { scene.events.off('update', follow); ov.destroy(); if (o.hide && !(scene.hiddenUntil > scene.time.now)) sp.setAlpha(1); });
+          scene.time.delayedCall(sec * 1000, () => { scene.events.off('update', follow); ov.destroy(); if (o.hide) f.alpha = 1; });
           break;
         }
         default: break;
