@@ -9,6 +9,7 @@ import { project } from './project.js';
 import { CUSTOM_TILES, CUSTOM_TILE_PROPS, MECHANICS } from './mapmech.js';
 import { FX_PRESETS, compiledAbilities } from './abilities.js';
 import { userKey } from './custom.js';
+import { STICKER_SHAPES, drawSticker, emojiKey } from './stickers.js';
 
 const T = 16;
 /** Ký hiệu ô cơ chế tự tạo trên bản đồ (người làm game đặt tên, màu, viết mã cho từng ô). */
@@ -115,6 +116,18 @@ function ensureFxTextures(scene) {
   make('fx-heart', 8, 7, (g) => g.fillStyle(0xffffff).fillCircle(2.5, 2.5, 2.2).fillCircle(5.5, 2.5, 2.2).fillTriangle(0.4, 3.2, 7.6, 3.2, 4, 7));
   make('fx-spark', 6, 6, (g) => g.fillStyle(0xffffff).fillPoints([{ x: 3, y: 0 }, { x: 4, y: 2 }, { x: 6, y: 3 }, { x: 4, y: 4 }, { x: 3, y: 6 }, { x: 2, y: 4 }, { x: 0, y: 3 }, { x: 2, y: 2 }], true));
   make('fx-puff', 8, 8, (g) => { g.fillStyle(0xffffff, 0.5).fillCircle(4, 4, 4); g.fillStyle(0xffffff, 0.6).fillCircle(4, 4, 2.5); });
+  // các hình vector còn lại: vẽ bằng Canvas 2D (cùng hàm với ô xem trước ở trình chỉnh sửa)
+  for (const k of Object.keys(STICKER_SHAPES)) canvasSticker(scene, k);
+}
+/** Tạo (một lần) hình dán st:* / em:* bằng Canvas 2D. Trả về mã hình. */
+function canvasSticker(scene, sprite) {
+  const key = sprite.startsWith('em:') ? emojiKey(sprite.slice(3)) : `st-${sprite.slice(3)}`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, 32, 32);
+  if (!tex) return 'glow';
+  drawSticker(tex.getContext(), sprite, 16, 16, 14, '#ffffff');
+  tex.refresh();
+  return key;
 }
 
 /** Bật / tắt ô đặc trên lớp va chạm (giống cơ chế khối công tắc). */
@@ -407,6 +420,7 @@ export function createScripts(scene) {
       if (!pl().hurt(dmg, o.x ?? raw.x, { trap: true, fromY: o.y })) return false;
     } else {
       if (raw.invUntil > st.time) return false;
+      dmg = Math.round(dmg * (scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1) * (raw.markUntil > scene.time.now ? raw.markMul ?? 1 : 1));
       const applied = raw.takeHit(dmg, { fromX: o.x ?? raw.x - 1, fromY: o.y, knock: 70 });
       scene.fx.number(raw.x, raw.y - 14, applied, 'white');
       pl()?.onDealDamage?.(applied);
@@ -417,6 +431,7 @@ export function createScripts(scene) {
   const spriteKey = (sprite) => {
     if (sprite === 'orb') return 'glow';
     if (String(sprite).startsWith('st:') && scene.textures.exists(`st-${sprite.slice(3)}`)) return `st-${sprite.slice(3)}`;
+    if (String(sprite).startsWith('em:')) return canvasSticker(scene, sprite);
     if (['arrow', 'knife', 'bomb', 'fireball'].includes(sprite)) return sprite;
     const k = userKey(sprite);
     return sprite && scene.textures.exists(k) ? k : 'glow';
@@ -428,7 +443,7 @@ export function createScripts(scene) {
     return scene.spawnProjectile({
       key, anim: key === 'fireball' ? 'fireball-spin' : undefined,
       x: (o.x ?? playerApi.x) + Math.cos(angle) * 6, y: (o.y ?? playerApi.y) + Math.sin(angle) * 6,
-      angle, speed: o.speed ?? 300, owner: o.side === 'enemy' ? 'enemy' : 'player', damage: Math.max(0, Math.round(o.damage ?? 10)),
+      angle, speed: o.speed ?? 300, owner: o.side === 'enemy' ? 'enemy' : 'player', damage: Math.max(0, Math.round((o.damage ?? 10) * (o.side !== 'enemy' && scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1))),
       life: o.life ?? 1.6, scale: (o.size ?? 1) * (key === 'glow' ? 0.5 : 1), tint: custom || key === 'fireball' ? null : color,
       glow: key === 'glow' || key === 'fireball' ? color : null, pierce: o.pierce ?? 0, homing: o.homing ?? 0, trail: o.trail || null,
       radius: 4 * (o.size ?? 1), onHit: onHitOf(o), ...extra,
@@ -674,7 +689,7 @@ export function createScripts(scene) {
       const sp = keep(scene.add.sprite(o.x ?? playerApi.x, o.y ?? playerApi.y, key, 0).setDepth(38).setRotation(o.angle ?? 0));
       if (key === 'fireball') sp.play('fireball-spin');
       else if (key.startsWith('user-') && scene.anims.exists(key)) sp.play(key);
-      const base = (o.size ?? 1) * (key === 'glow' ? 0.5 : key.startsWith('st-') ? 0.5 : 1);
+      const base = (o.size ?? 1) * (key === 'glow' ? 0.5 : key.startsWith('st-') || key.startsWith('em-') ? 0.5 : 1);
       sp.setScale(base).setAlpha(o.alpha ?? 0.9);
       if (o.color && !key.startsWith('user-')) sp.setTint(hex(o.color));
       if ((o.blend ?? 'add') === 'add') sp.setBlendMode('ADD');
@@ -690,17 +705,217 @@ export function createScripts(scene) {
       scene.time.delayedCall(ms, () => sp.destroy());
       return sp;
     },
-    /** Động tác của người tung chiêu: attack | spin | hop | flash | grow | crouch. */
-    pose(who, kind = 'attack') {
+    /**
+     * Động tác của người tung chiêu. kind: attack | spin | hop | flash | grow | crouch | flip | lunge | recoil | stomp | tremble
+     * | squash | stretch | shrink | ghost | vanish | glow | wobble | custom (o.sprite: hình / hoạt ảnh tự vẽ phủ lên người, o.hide: ẩn người thật).
+     */
+    pose(who, kind = 'attack', o = {}) {
       const raw = who === playerApi ? pl() : who?.raw;
       const sp = raw?.sprite;
       if (!sp) return;
+      const face = raw.facing ?? (sp.flipX ? -1 : 1);
+      const sx = sp.scaleX;
+      const sy = sp.scaleY;
+      const sec = Math.max(0.1, o.sec ?? 0.5);
+      const restore = () => (raw.restoreTint ? raw.restoreTint() : sp.clearTint());
       if (kind === 'attack' && raw === pl() && !raw.custom && raw.play) { raw.play('k-attack-2', false); return; }
-      if (kind === 'attack' || kind === 'spin') scene.tweens.add({ targets: sp, angle: (raw.facing ?? 1) * (kind === 'spin' ? 360 : 25), duration: kind === 'spin' ? 260 : 120, yoyo: kind !== 'spin', onComplete: () => sp.setAngle(0) });
-      else if (kind === 'hop') scene.tweens.add({ targets: sp, y: sp.y - 8, duration: 110, yoyo: true });
-      else if (kind === 'flash') { sp.setTintFill(0xffffff); scene.time.delayedCall(90, () => (raw.restoreTint ? raw.restoreTint() : sp.clearTint())); }
-      else if (kind === 'grow') { const k = sp.scaleX; scene.tweens.add({ targets: sp, scaleX: k * 1.3, scaleY: sp.scaleY * 1.3, duration: 140, yoyo: true }); }
-      else if (kind === 'crouch') scene.tweens.add({ targets: sp, scaleY: sp.scaleY * 0.75, duration: 140, yoyo: true });
+      switch (kind) {
+        case 'attack': case 'spin': scene.tweens.add({ targets: sp, angle: face * (kind === 'spin' ? 360 : 25), duration: kind === 'spin' ? 260 : 120, yoyo: kind !== 'spin', onComplete: () => sp.setAngle(0) }); break;
+        case 'flip': scene.tweens.add({ targets: sp, angle: -face * 360, duration: 380, ease: 'Cubic.out', onComplete: () => sp.setAngle(0) }); if (raw === pl()) tg.leap(playerApi, 260); break;
+        case 'hop': scene.tweens.add({ targets: sp, y: sp.y - 8, duration: 110, yoyo: true }); break;
+        case 'flash': sp.setTintFill(0xffffff); scene.time.delayedCall(90, restore); break;
+        case 'glow': { const c = hex(o.color ?? '#ffd166'); let n = 0; const t = scene.time.addEvent({ delay: 80, repeat: Math.round(sec / 0.08), callback: () => { if (++n % 2) sp.setTint(c); else restore(); } }); scene.time.delayedCall(sec * 1000 + 100, () => { t.remove(); restore(); }); break; }
+        case 'grow': scene.tweens.add({ targets: sp, scaleX: sx * 1.3, scaleY: sy * 1.3, duration: 140, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'shrink': scene.tweens.add({ targets: sp, scaleX: sx * 0.6, scaleY: sy * 0.6, duration: 160, yoyo: true, hold: sec * 500, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'crouch': scene.tweens.add({ targets: sp, scaleY: sy * 0.75, duration: 140, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'squash': scene.tweens.add({ targets: sp, scaleX: sx * 1.35, scaleY: sy * 0.65, duration: 90, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'stretch': scene.tweens.add({ targets: sp, scaleX: sx * 0.75, scaleY: sy * 1.35, duration: 120, yoyo: true, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'stomp': scene.tweens.chain({ targets: sp, tweens: [{ scaleX: sx * 0.8, scaleY: sy * 1.25, duration: 110 }, { scaleX: sx * 1.4, scaleY: sy * 0.6, duration: 70 }, { scaleX: sx, scaleY: sy, duration: 140 }] }); scene.time.delayedCall(180, () => { tg.shake(0.006, 120); scene.fx.burst('dust', raw.x, raw.y + 6, 10); }); break;
+        case 'tremble': scene.tweens.add({ targets: sp, angle: { from: -6, to: 6 }, duration: 45, yoyo: true, repeat: Math.round(sec / 0.09), onComplete: () => sp.setAngle(0) }); break;
+        case 'wobble': scene.tweens.add({ targets: sp, scaleX: { from: sx * 1.15, to: sx * 0.9 }, duration: 90, yoyo: true, repeat: 3, onComplete: () => sp.setScale(sx, sy) }); break;
+        case 'lunge': case 'recoil': {
+          const d = (kind === 'lunge' ? 1 : -1) * face;
+          if (raw.body?.body) raw.body.body.setVelocityX(d * (kind === 'lunge' ? 260 : 180));
+          scene.tweens.add({ targets: sp, angle: d * 12, duration: 90, yoyo: true, onComplete: () => sp.setAngle(0) });
+          break;
+        }
+        case 'ghost': {
+          const ev = scene.time.addEvent({ delay: 45, repeat: Math.round(sec / 0.045), callback: () => {
+            if (!sp.active) return;
+            const g = keep(scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name).setOrigin(sp.originX, sp.originY).setScale(sp.scaleX, sp.scaleY).setFlipX(sp.flipX).setDepth(sp.depth - 1).setAlpha(0.55).setTint(hex(o.color ?? '#b07aff')).setBlendMode('ADD'));
+            scene.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() });
+          } });
+          scene.time.delayedCall(sec * 1000 + 60, () => ev.remove());
+          break;
+        }
+        case 'vanish': scene.tweens.add({ targets: sp, alpha: 0, duration: 80, yoyo: true, hold: sec * 1000, onComplete: () => sp.setAlpha(1) }); scene.fx.burst('magic', raw.x, raw.y, 10); break;
+        case 'custom': {
+          if (!o.sprite) return;
+          const key = spriteKey(o.sprite);
+          const h0 = sp.displayHeight || 24;
+          const ov = keep(scene.add.sprite(raw.x, raw.y, key, 0).setDepth((sp.depth ?? 20) + 1));
+          if (key.startsWith('user-') && scene.anims.exists(key)) ov.play(key);
+          ov.setScale((h0 * (o.size ?? 1.2)) / Math.max(1, ov.height)).setFlipX(face < 0);
+          if (o.color && !key.startsWith('user-')) ov.setTint(hex(o.color));
+          if (o.hide) sp.setAlpha(0);
+          const follow = () => { if (ov.active) ov.setPosition(raw.x, raw.y - 2); };
+          scene.events.on('update', follow);
+          scene.time.delayedCall(sec * 1000, () => { scene.events.off('update', follow); ov.destroy(); if (o.hide && !(scene.hiddenUntil > scene.time.now)) sp.setAlpha(1); });
+          break;
+        }
+        default: break;
+      }
+    },
+    // ---------------------------------------------------------------- cơ chế mới (Xưởng kỹ năng)
+    /** Mục tiêu (theo phe) trong bán kính r quanh (x, y), gần nhất trước. */
+    targetsNear(side, x, y, r = 200) {
+      return targetsOf({ side }).filter((t) => Math.hypot(t.x - x, t.y - y) < r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).map((t) => (t === pl() ? playerApi : wrapEnemy(t)));
+    },
+    /** Thiên thạch: bóng báo trước ở chỗ mục tiêu, rơi chéo từ trời xuống rồi nổ. */
+    meteor(o = {}) {
+      const n = Math.max(1, o.count ?? 1);
+      const list = tg.targetsNear(o.side, o.x, o.y, 320);
+      for (let i = 0; i < n; i++) {
+        const t = list[i % Math.max(1, list.length)];
+        const px = t ? t.x + (i >= list.length ? (Math.random() - 0.5) * 60 : 0) : o.x + Math.cos(o.angle ?? 0) * (60 + i * 30);
+        const py = t ? t.y : o.y;
+        tg.after(i * (o.every ?? 0.2), () => {
+          const fall = Math.max(0.15, o.delay ?? 0.6);
+          const shadow = keep(scene.add.ellipse(px, py + 4, (o.radius ?? 40) * 1.2, (o.radius ?? 40) * 0.4, 0x000000, 0.35).setDepth(6));
+          scene.tweens.add({ targets: shadow, scaleX: { from: 0.3, to: 1 }, scaleY: { from: 0.3, to: 1 }, duration: fall * 1000 });
+          const key = spriteKey(o.sprite ?? 'fireball');
+          const rock = keep(scene.add.sprite(px - 90, py - 200, key, 0).setDepth(39).setScale((o.size ?? 2) * (key === 'glow' || key.startsWith('st-') || key.startsWith('em-') ? 0.5 : 1)));
+          if (key === 'fireball') rock.play('fireball-spin');
+          if (o.color && key !== 'fireball' && !key.startsWith('user-')) rock.setTint(hex(o.color));
+          rock.setRotation(Math.atan2(200, 90));
+          scene.tweens.add({ targets: rock, x: px, y: py, duration: fall * 1000, ease: 'Quad.in', onUpdate: () => { if (Math.random() < 0.5) scene.fx.burst('embers', rock.x, rock.y, 1); }, onComplete: () => {
+            rock.destroy();
+            shadow.destroy();
+            tg.nova({ ...o, x: px, y: py, delay: 0, onHit: o.onHit });
+            tg.shake(0.006, 160);
+            o.onEnd?.(px, py, o.angle);
+          } });
+        });
+      }
+    },
+    /** Sét giáng từ trời xuống tối đa count mục tiêu gần nhất. */
+    strike(o = {}) {
+      const list = tg.targetsNear(o.side, o.x, o.y, o.range ?? 260).slice(0, Math.max(1, o.count ?? 3));
+      if (!list.length) list.push({ x: o.x + Math.cos(o.angle ?? 0) * 70, y: o.y });
+      list.forEach((t, i) => tg.after(i * 0.08, () => {
+        bolt(t.x + (Math.random() - 0.5) * 16, t.y - 180, t.x, t.y, o.color ?? '#bfe6ff');
+        bolt(t.x + (Math.random() - 0.5) * 16, t.y - 180, t.x, t.y, '#ffffff');
+        tg.flash(o.color ?? '#bfe6ff', 50);
+        tg.nova({ ...o, x: t.x, y: t.y, radius: o.radius ?? 22, delay: 0, onHit: o.onHit });
+      }));
+    },
+    /** Hố đen / lốc xoáy: hút mục tiêu vào tâm và gây sát thương liên tục. */
+    vortex(o = {}) {
+      const r = o.radius ?? 70;
+      const col = hex(o.color ?? '#b07aff');
+      const ring = keep(scene.add.circle(o.x, o.y, r, col, 0.12).setStrokeStyle(2, col, 0.8).setDepth(7).setBlendMode('ADD'));
+      const core = keep(scene.add.circle(o.x, o.y, 6, 0x000000, 0.9).setStrokeStyle(2, col, 1).setDepth(8));
+      scene.tweens.add({ targets: ring, angle: 360, scale: { from: 1, to: 0.85 }, duration: 500, yoyo: true, repeat: -1 });
+      const ticks = Math.max(1, Math.round((o.duration ?? 2.5) / 0.1));
+      for (let i = 1; i <= ticks; i++) {
+        tg.after(i * 0.1, () => {
+          for (const t of targetsOf(o)) {
+            const d = Math.hypot(t.x - o.x, t.y - o.y);
+            if (d > r || d < 2) continue;
+            const k = (o.power ?? 120) / Math.max(20, d);
+            if (t === pl()) playerApi.knock(-(o.power ?? 120) * 0.4, o.x, o.y);
+            else t.body?.body?.setVelocity((o.x - t.x) * k, (scene.topdown ? (o.y - t.y) * k : t.body.body.velocity.y));
+            if (i % 5 === 0) strike({ ...o, onHit: o.onHit }, t, Math.max(1, Math.round((o.dps ?? 6) * 0.5)));
+          }
+          if (Math.random() < 0.6) { const a = Math.random() * 7; scene.fx.burst('magic', o.x + Math.cos(a) * r, o.y + Math.sin(a) * r * (scene.topdown ? 1 : 0.5), 1); }
+          if (i === ticks) { ring.destroy(); core.destroy(); o.onEnd?.(o.x, o.y, o.angle); }
+        });
+      }
+    },
+    /** Phi tiêu hồi: bay ra rồi quay về người tung chiêu, trúng cả lượt đi lẫn lượt về. */
+    boomerang(o = {}) {
+      const a = o.angle ?? 0;
+      const back = () => {
+        const cx = o.caster?.x ?? playerApi.x;
+        const cy = o.caster?.y ?? playerApi.y;
+        return Math.atan2(cy - (o.y + Math.sin(a) * (o.distance ?? 140)), cx - (o.x + Math.cos(a) * (o.distance ?? 140)));
+      };
+      const life = (o.distance ?? 140) / Math.max(60, o.speed ?? 260);
+      projectile({ ...o, life, pierce: 99 }, a, { spin: true, onEnd: (x, y) => projectile({ ...o, x, y, life: life * 1.2, pierce: 99 }, back(), { spin: true }) });
+    },
+    /** Sóng dậm đất: các cột sóng chạy ra hai bên (hoặc toả vòng khi nhìn từ trên). */
+    slam(o = {}) {
+      const n = Math.max(1, o.count ?? 5);
+      const step = (o.distance ?? 120) / n;
+      tg.shake(0.008, 200);
+      for (let i = 1; i <= n; i++) {
+        tg.after(i * 0.06, () => {
+          const dirs = scene.topdown ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4) : [0, Math.PI];
+          for (const d of dirs) {
+            const x = o.x + Math.cos(d) * step * i;
+            const y = o.y + (scene.topdown ? Math.sin(d) * step * i : 6);
+            tg.sticker({ sprite: 'st:crack', x, y, size: 0.9, duration: 0.4, anim: 'none', color: o.color ?? '#ffb060' });
+            scene.fx.burst('dust', x, y, 3);
+            for (const t of targetsOf(o)) if (Math.hypot(t.x - x, t.y - y) < step * 0.8 + 6 && !t.__slam) { t.__slam = true; strike({ ...o, x: o.x, y: o.y }, t); tg.after(0.6, () => { t.__slam = false; }); }
+          }
+        });
+      }
+    },
+    /** Gai mọc từ đất: một hàng gai lần lượt trồi lên theo hướng chiêu. */
+    spikes(o = {}) {
+      const n = Math.max(1, o.count ?? 6);
+      const a = scene.topdown ? o.angle ?? 0 : Math.cos(o.angle ?? 0) < 0 ? Math.PI : 0;
+      for (let i = 1; i <= n; i++) {
+        tg.after(i * (o.every ?? 0.07), () => {
+          const x = o.x + Math.cos(a) * (o.spacing ?? 18) * i;
+          const y = o.y + Math.sin(a) * (o.spacing ?? 18) * i + (scene.topdown ? 0 : 6);
+          if (scene.solidAt(x, y - 8)) return;
+          const sp = keep(scene.add.triangle(x, y, 0, 14, 5, 0, 10, 14, hex(o.color ?? '#d8d0e8')).setOrigin(0.5, 1).setDepth(30));
+          sp.setScale(1, 0.1);
+          scene.tweens.add({ targets: sp, scaleY: 1, duration: 80, yoyo: true, hold: 220, onComplete: () => sp.destroy() });
+          for (const t of targetsOf(o)) if (Math.abs(t.x - x) < 10 && Math.abs(t.y - y) < 18) strike({ ...o, x, y }, t);
+        });
+      }
+    },
+    /** Phân thân mồi nhử: để lại một bóng ở chỗ đứng, kẻ địch đuổi đánh bóng đó trong vài giây. */
+    decoy(o = {}) {
+      const raw = pl();
+      if (!raw?.sprite) return;
+      const sp = raw.sprite;
+      const img = keep(scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name).setOrigin(sp.originX, sp.originY).setScale(sp.scaleX, sp.scaleY).setFlipX(sp.flipX).setDepth(sp.depth - 1).setAlpha(0.75).setTint(hex(o.color ?? '#b07aff')));
+      scene.tweens.add({ targets: img, alpha: 0.45, duration: 300, yoyo: true, repeat: -1 });
+      const x = raw.x;
+      const y = raw.y;
+      scene.decoy = { x, y, feet: raw.feet ?? y + 8, state: 'normal', facing: 1, until: scene.time.now + (o.sec ?? 3) * 1000, rect: () => new Phaser.Geom.Rectangle(x - 5, y - 10, 10, 20), hurt: () => false };
+      tg.after(o.sec ?? 3, () => { img.destroy(); scene.fx.burst('magic', x, y, 12); if (o.boom) tg.nova({ side: 'player', x, y, radius: 40, damage: o.boom, color: o.color ?? '#b07aff' }); });
+    },
+    /** Cuồng nộ: kỹ năng của người chơi gây thêm % sát thương trong vài giây. */
+    rage(pct = 50, sec = 4) {
+      scene.rageUntil = scene.time.now + sec * 1000;
+      scene.rageMul = 1 + pct / 100;
+      const sp = pl()?.sprite;
+      if (sp) { sp.setTint(0xff6a6a); scene.time.delayedCall(sec * 1000, () => (pl().restoreTint ? pl().restoreTint() : sp.clearTint())); }
+    },
+    /** Đánh dấu mục tiêu: nhận thêm % sát thương từ kỹ năng. */
+    mark(t, pct = 50, sec = 4) {
+      const raw = t?.raw;
+      if (!raw || raw.dead) return;
+      raw.markUntil = scene.time.now + sec * 1000;
+      raw.markMul = 1 + pct / 100;
+      tg.sticker({ sprite: 'st:target', x: raw.x, y: raw.y - 18, size: 0.7, duration: sec, anim: 'pulse', color: '#ff5470' });
+    },
+    /** Dựng cầu / bục ngang dưới chân phía trước (màn hình ngang), tự biến mất. */
+    bridge(x, y, angle, length = 4, duration = 4, color = '#c8a26a') {
+      const dir = Math.cos(angle) < 0 ? -1 : 1;
+      const cy = Math.floor((y + 12) / T);
+      const cells = [];
+      for (let i = 1; i <= length; i++) {
+        const cx = Math.floor(x / T) + dir * i;
+        if (tg.tile(cx, cy) !== '.') continue;
+        setSolid(scene, cx, cy, true);
+        cells.push({ cx, cy, box: keep(scene.add.rectangle(cx * T + 8, cy * T + 8, 16, 16, hex(color), 0.9).setStrokeStyle(1, 0xffffff, 0.5).setDepth(11)) });
+      }
+      tg.after(duration, () => { for (const c of cells) { setSolid(scene, c.cx, c.cy, false); c.box.destroy(); } });
     },
     /** Gọi thêm kẻ địch quanh (x, y). */
     summon(o = {}) {

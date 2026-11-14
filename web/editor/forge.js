@@ -3,13 +3,15 @@
 // AI gợi ý danh sách kỹ năng, trộn kỹ năng; mỗi kỹ năng xem / chuyển được thành mã ở Xưởng mã.
 import { askAI, aiReady } from './ai.js';
 import { apiForAI } from './code-api.js';
-import { animCanvas, assetInfo, imageAssets } from './assets.js';
+import { animCanvas, assetInfo, imageAssets, importFiles } from './assets.js';
 import { setSelection } from './selection.js';
 import { field, h, selectFirstSlot, slotKeys, slotsOk } from './ui.js';
 import {
   FX_KINDS, OWNERS, SKILL_SOUNDS, SPRITES, STICKERS, TOOLS, TOOL_GROUPS, TRIGGERS, TRIGGER_PARAMS,
-  abilityDamage, cleanAbility, compileAbility, eachTool, mixAbilities, newAbility, newTool,
+  EMOJI, POSES, abilityDamage, cleanAbility, cleanTool, cleanToolDef, compileAbility, toolParams, eachTool, mixAbilities, newAbility, newTool,
 } from '../runtime/abilities.js';
+import { colorPicker, fxPreview, posePreview, spriteThumb, visualPicker } from './fxpreview.js';
+import { labCastNow, labOpts, labRefresh, mountLabPreview } from './lab.js';
 import { initAudio, setVolumes, sfx } from '../runtime/audio.js';
 import { LIBRARY } from '../runtime/library.js';
 import { TEMPLATES } from '../runtime/defaults.js';
@@ -66,6 +68,20 @@ export function syncForgeSkills(p) {
 /** Đổi kiểu hành vi kẻ địch giữa hai kiểu bản đồ (để thử kỹ năng ở kiểu bản đồ kia). */
 const ARCH_MAP = { shambler: 'td-chaser', archer: 'td-shooter', brute: 'td-tank', bat: 'td-chaser', warden: 'td-boss', 'td-chaser': 'shambler', 'td-shooter': 'archer', 'td-tank': 'brute', 'td-boss': 'warden' };
 export function labProject(p, id, { dummies = 3, every = 1.6, auto = true, view = null } = {}) {
+  // đang sửa một đồ nghề tự tạo: thử bằng một kỹ năng tạm chỉ chứa đồ nghề đó
+  if (String(id).startsWith('__tool:')) {
+    const tid = id.slice(7);
+    if (!p.toolkit?.[tid]) return null;
+    p = { ...p, abilities: { ...(p.abilities ?? {}), __tooltest: cleanAbility(newAbility('hero', { name: `Đồ nghề: ${p.toolkit[tid].name}`, cooldown: 0.5, actions: [newTool('pose'), newTool('custom', { tool: tid })] })) } };
+    id = '__tooltest';
+  }
+  // đang trộn: xem trước kỹ năng trộn nhanh từ các kỹ năng đã chọn
+  if (String(id).startsWith('__mix:')) {
+    const ids = id.slice(6).split(',').filter((k) => p.abilities?.[k]);
+    if (ids.length < 2) return null;
+    p = { ...p, abilities: { ...(p.abilities ?? {}), __mixtest: cleanAbility({ ...mixAbilities(ids.map((k) => p.abilities[k])), owner: 'char', users: { hero: true, enemies: [] }, trigger: { type: 'key' } }) } };
+    id = '__mixtest';
+  }
   const a = p.abilities?.[id];
   if (!a) return null;
   const t = structuredClone(p);
@@ -112,7 +128,7 @@ export function forgeTestTarget(p) {
   if (!a) return null;
   return { label: `Thử kỹ năng "${a.name}"`, build: () => labProject(p, state.id), note: `🧪 Sàn thử: đang thử "${a.name}" - nhân vật tự tung chiêu vào hình nộm. ` };
 }
-export const currentAbility = () => state.id;
+export const currentAbility = () => (state.editTool ? `__tool:${state.editTool}` : state.mixMode && state.mix.size >= 2 ? `__mix:${[...state.mix].join(',')}` : state.id);
 
 /** Tạo một hình trống (4 khung 32×32) trong tài nguyên để vẽ ở Xưởng vẽ. Trả về mã hình. */
 export function newDrawing(project, name) {
@@ -347,19 +363,105 @@ function listAt(a, path) {
 const inHit = (path) => path.split('.').includes('hit');
 const summary = (list) => list.map((x) => TOOLS[x.t]?.icon ?? '').join('');
 
+// ---------------------------------------------------------------- ⭐ đồ nghề tự tạo: kho dùng chung mọi game
+const TOOL_LIB_KEY = 'tg-web.toolLib';
+const TOOL_ICONS = ['⭐', '🔥', '❄', '⚡', '🌪', '💧', '🌙', '☀', '💀', '🗡', '🛡', '🌀', '💥', '🎯', '🌿', '🔮', '🐉', '👊'];
+export function toolLibrary() {
+  try {
+    return JSON.parse(localStorage.getItem(TOOL_LIB_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+function saveToolToLibrary(project, id) {
+  const def = project.toolkit?.[id];
+  if (!def) return false;
+  const lib = toolLibrary();
+  lib[id] = { def: structuredClone(def), assets: abilityAssets(project, def), savedAt: Date.now() };
+  try {
+    localStorage.setItem(TOOL_LIB_KEY, JSON.stringify(lib));
+    return true;
+  } catch {
+    alert('Kho đồ nghề đầy (bộ nhớ trình duyệt) - xoá bớt.');
+    return false;
+  }
+}
+function addToolFromLibrary(project, id) {
+  const it = toolLibrary()[id];
+  if (!it) return;
+  project.assets ??= {};
+  for (const [k, a] of Object.entries(it.assets ?? {})) project.assets[k] ??= a;
+  project.toolkit ??= {};
+  project.toolkit[id] = structuredClone(it.def);
+}
+/** Danh sách theo đường dẫn ô, tính từ danh sách gốc (kỹ năng hoặc đồ nghề đang sửa). */
+function listIn(root, path) {
+  let list = root;
+  const k = path ? path.split('.') : [];
+  for (let i = 0; i < k.length; i += 2) {
+    const x = list?.[Number(k[i])];
+    if (!x || !Array.isArray(x[k[i + 1]])) return null;
+    list = x[k[i + 1]];
+  }
+  return list;
+}
+function slotLabel(root, path) {
+  const k = path.split('.');
+  let list = root;
+  const names = [];
+  for (let i = 0; i < k.length; i += 2) {
+    const x = list[Number(k[i])];
+    names.push(`${TOOLS[x.t].name} → ${TOOLS[x.t].slots[k[i + 1]]}`);
+    list = x[k[i + 1]];
+  }
+  return names.join(' › ');
+}
+/** Dòng tóm tắt một dụng cụ (hiện khi thu gọn khối). */
+function blockSummary(project, x) {
+  const sel = (k) => {
+    const p = TOOLS[x.t].params.find((q) => q[0] === k);
+    return p?.[2] === 'select' ? p[3][x[k]] : x[k];
+  };
+  switch (x.t) {
+    case 'shoot': return `${sel('pattern')} ×${x.count} · ${x.damage} sát thương`;
+    case 'area': case 'trap': return `bán kính ${x.radius} · ${x.damage} sát thương`;
+    case 'beam': return `dài ${x.length} · ${x.damage} sát thương`;
+    case 'chain': return `nảy ${x.count} lần · ${x.damage} sát thương`;
+    case 'sticker': return `${STICKERS[x.sprite] ?? SPRITES[x.sprite] ?? project.assets?.[x.sprite]?.name ?? x.sprite} · ${x.duration}s · ${sel('anim')}`;
+    case 'fx': return FX_KINDS[x.kind] ?? '';
+    case 'sound': return SKILL_SOUNDS[x.name] ?? project.assets?.[x.name?.slice(6)]?.name ?? '';
+    case 'wait': return `${x.sec} giây`;
+    case 'repeat': return `${x.times} lần, cách ${x.every}s`;
+    case 'custom': return `${project.toolkit?.[x.tool]?.name ?? '(chưa chọn)'} · ×${x.power}`;
+    case 'code': return String(x.src).split('\n')[0].slice(0, 40);
+    default: return TOOLS[x.t].params.slice(0, 2).map((p) => `${p[1]} ${sel(p[0])}`).join(' · ');
+  }
+}
+
 // ---------------------------------------------------------------- giao diện
 export function forgePanel(host, project, changed, { go, onTest } = {}) {
   project.abilities ??= {};
+  project.toolkit ??= {};
   const abilities = project.abilities;
+  const toolkit = project.toolkit;
   const redraw = () => forgePanel(host, project, changed, { go, onTest });
   if (state.id && !abilities[state.id]) state.id = null;
+  if (state.editTool && !toolkit[state.editTool]) state.editTool = null;
   state.id ??= Object.keys(abilities)[0] ?? null;
+  state.collapsed ??= new Set();
   setSelection('ability', state.id);
   for (const [id, x] of Object.entries(abilities)) if (!Array.isArray(x.actions)) abilities[id] = cleanAbility(x); // kỹ năng kiểu cũ → hộp đồ nghề
-  if (state.id && abilities[state.id]) abilities[state.id] = cleanAbility(abilities[state.id]); // dữ liệu sửa tay / nhập file: đủ ô lồng trước khi vẽ
+  if (state.id && abilities[state.id]) abilities[state.id] = cleanAbility(abilities[state.id]); // dữ liệu sửa tay / nhập file: đủ ô lồng
   const td = project.genre === 'topdown';
+  const a = state.editTool ? null : abilities[state.id];
+  const tool = state.editTool ? toolkit[state.editTool] : null;
+  if (tool) tool.actions = (tool.actions ?? []).map((x) => cleanTool(x)).filter(Boolean);
+  /** Danh sách gốc đang chỉnh: chương trình của kỹ năng hoặc của đồ nghề đang sửa. */
+  const root = tool ? tool.actions : a?.actions;
+  if (root && !listIn(root, state.slot)) state.slot = '';
   const save = (structural = false) => {
-    if (state.id && abilities[state.id]) abilities[state.id] = cleanAbility(abilities[state.id]);
+    if (a && abilities[state.id]) abilities[state.id] = cleanAbility(abilities[state.id]);
+    if (tool) tool.actions = tool.actions.map((x) => cleanTool(x)).filter(Boolean);
     syncForgeSkills(project);
     changed('abilities');
     if (structural) redraw();
@@ -375,198 +477,308 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
     if (open) {
       state.id = id;
       state.slot = '';
+      state.editTool = null;
     }
     return id;
   };
-  const soundOptions = { '': '(không)', ...SKILL_SOUNDS, ...Object.fromEntries(Object.entries(project.assets ?? {}).filter(([, a]) => a.kind === 'sound').map(([id, a]) => [`asset:${id}`, `🎵 ${a.name}`])) };
-  const spriteOptions = { ...STICKERS, ...SPRITES, ...Object.fromEntries(imageAssets(project).map(([id, a]) => [id, `🎨 ${a.name}`])), ...Object.fromEntries(LIBRARY.slice(0, 40).map((e) => [`lib:${e.id}`, `📚 ${e.name}`])) };
+  const newCodeTool = () => {
+    const id = `dn-${uid()}`;
+    toolkit[id] = cleanToolDef({ name: 'Cơ chế mới', icon: '🧬', desc: '', mode: 'code', code: CODE_TOOL_START, params: [{ k: 'damage', label: 'Sát thương', min: 0, max: 200, step: 1, def: 20 }, { k: 'count', label: 'Số lượng', min: 1, max: 20, step: 1, def: 5 }] });
+    state.editTool = id;
+    state.slot = '';
+    state.mixMode = false;
+    syncForgeSkills(project);
+    changed('abilities');
+    return id;
+  };
+  const soundOptions = { '': '(không)', ...SKILL_SOUNDS, ...Object.fromEntries(Object.entries(project.assets ?? {}).filter(([, x]) => x.kind === 'sound').map(([id, x]) => [`asset:${id}`, `🎵 ${x.name}`])) };
   const enemyOptions = { '': '(cùng loại / theo vùng)', ...Object.fromEntries(Object.entries(project.enemies).map(([id, e]) => [id, e.name])) };
+  const spriteItems = () => [
+    ...Object.entries(STICKERS).map(([v, l]) => ({ value: v, label: l })),
+    ...Object.entries(SPRITES).map(([v, l]) => ({ value: v, label: l })),
+    ...imageAssets(project).map(([id, x]) => ({ value: id, label: `🎨 ${x.name}` })),
+    ...LIBRARY.slice(0, 40).map((e) => ({ value: `lib:${e.id}`, label: e.name })),
+  ];
+  const userBadge = (ab) => (ab.owner === 'env' ? '🌋' : `${ab.users.hero ? '🧍' : ''}${ab.users.enemies.length ? `👹${ab.users.enemies.length > 1 ? `×${ab.users.enemies.length}` : ''}` : ''}` || '⚠');
 
-  // ---- cột trái: bộ sưu tập + trộn + đồ đóng sẵn
-  const userBadge = (ab) => (ab.owner === 'env' ? '🌋' : `${ab.users.hero ? '🧍' : ''}${ab.users.enemies.length ? `👹${ab.users.enemies.length > 1 ? `×${ab.users.enemies.length}` : ''}` : ''}` || '⚠ chưa gán');
-  const groups = [['char', '🧍👹 Kỹ năng nhân vật & kẻ địch', 'hero'], ['env', '🌋 Kỹ năng môi trường', 'env']].map(([owner, title, kind]) => {
-    const list = Object.entries(abilities).filter(([, ab]) => (ab.owner === 'env') === (owner === 'env'));
-    return h('div', { class: 'forge-group', 'data-owner': owner },
-      h('div', { class: 'forge-group-head' }, h('strong', {}, title),
-        h('button', { type: 'button', class: 'btn small', 'data-forge-new': owner, title: 'Kỹ năng trống', onclick: () => (add(newAbility(kind, { actions: [] })), save(true)) }, '＋')),
-      ...list.map(([id, ab]) => {
-        const cb = h('input', { type: 'checkbox', title: 'Chọn để trộn' });
-        cb.checked = state.mix.has(id);
-        cb.addEventListener('change', () => (cb.checked ? state.mix.add(id) : state.mix.delete(id), redraw()));
-        return h('div', { class: `forge-item${id === state.id ? ' active' : ''}${ab.on === false ? ' off' : ''}`, 'data-ability': id },
-          cb,
-          h('button', { type: 'button', class: 'forge-item-name', onclick: () => ((state.id = id), (state.slot = ''), redraw()) },
-            ab.name, h('small', { class: 'muted' }, ` ${userBadge(ab)}`), ab.ejected ? h('small', { class: 'muted' }, ' · đã thành mã') : null));
-      }),
-      !list.length ? h('p', { class: 'muted small' }, 'Chưa có - bấm ＋, dùng đồ đóng sẵn hoặc AI.') : null);
+  // ---- khung cố định 3 cột: khung xem trực tiếp KHÔNG tải lại khi sửa
+  let shell = host.querySelector(':scope > .forge-shell');
+  if (!shell) {
+    shell = h('div', { class: 'forge-shell' },
+      h('aside', { class: 'side fs-tools', id: 'forge-toolbox' }),
+      h('section', { class: 'fs-main' }),
+      h('aside', { class: 'side right fs-preview' }, h('div', { class: 'fs-ph' }), h('div', { class: 'fs-stage', id: 'forge-stage' }), h('div', { class: 'fs-pb' })));
+    host.replaceChildren(shell);
+  }
+  const toolsCol = shell.querySelector(':scope > .fs-tools');
+  const mainCol = shell.querySelector(':scope > .fs-main');
+  const prevCol = shell.querySelector(':scope > .fs-preview');
+
+  // ================================================================ cột trái: 🧰 hộp đồ nghề (thẻ kéo thả)
+  const slotHit = root ? inHit(state.slot) : false;
+  const addTool = (t) => {
+    const list = root && listIn(root, state.slot);
+    if (!list) return;
+    if (TOOLS[t]?.group === 'target' && !slotHit && !confirm(`"${TOOLS[t].name}" chỉ có tác dụng trong ô "khi trúng mục tiêu". Vẫn lắp vào đây?`)) return;
+    list.push(t.startsWith('custom:') ? newTool('custom', { tool: t.slice(7) }) : newTool(t));
+    save(true);
+  };
+  const toolCard = (key, icon, name, desc, group, extra = null) => {
+    const b = h('button', { type: 'button', class: `fs-tool g-${group}${group === 'target' && !slotHit ? ' dim' : ''}`, 'data-tool': key, draggable: 'true', title: `${desc || name}\n(bấm để lắp vào ô đang chọn, hoặc kéo thả vào chỗ muốn lắp)`, disabled: !root, onclick: () => addTool(key) },
+      h('span', { class: 'fs-tool-icon' }, icon), h('span', { class: 'fs-tool-name' }, name), extra);
+    b.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/x-tg-tool', key);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    return b;
+  };
+  const q = norm(state.toolQuery ?? '');
+  const match = (txt) => !q || norm(txt).includes(q);
+  const search = h('input', { type: 'search', class: 'fs-search', id: 'forge-tool-search', placeholder: 'Tìm dụng cụ (nổ, băng, tàng hình...)', value: state.toolQuery ?? '' });
+  search.addEventListener('input', () => {
+    state.toolQuery = search.value;
+    const keep = search.selectionStart;
+    redraw();
+    const s2 = document.querySelector('#forge-tool-search');
+    s2?.focus();
+    s2?.setSelectionRange(keep, keep);
   });
-  const mixList = [...state.mix].filter((id) => abilities[id]);
-  const side = h('aside', { class: 'side forge-side' },
-    h('h3', {}, '⚗ Kỹ năng của bạn'),
-    ...groups,
-    h('div', { class: 'forge-mix' },
-      h('strong', {}, `🔀 Trộn kỹ năng (${mixList.length} đã chọn)`),
-      h('p', { class: 'muted small' }, 'Đánh dấu 2-3 kỹ năng rồi trộn: nối các chương trình thành một combo mới.'),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn small', id: 'forge-mix', disabled: mixList.length < 2, onclick: () => { add(mixAbilities(mixList.map((id) => abilities[id]))); state.mix.clear(); save(true); } }, '🔀 Trộn'),
-        h('button', { type: 'button', class: 'btn small', id: 'forge-ai-mix', disabled: mixList.length < 2 || state.aiBusy, onclick: () => aiMix(mixList) }, '🤖 AI trộn sáng tạo'))),
-    (() => {
-      const lib = Object.entries(skillLibrary());
-      return h('details', { class: 'forge-presets forge-lib', open: lib.length > 0 && lib.length < 8, id: 'forge-lib' },
-        h('summary', {}, `📚 Kho kỹ năng của tôi - dùng cho mọi game (${lib.length})`),
-        h('p', { class: 'muted small' }, 'Bấm "💾 Lưu vào kho" ở một kỹ năng; game khác vào đây lấy ra dùng (mang theo hình tự vẽ).'),
-        ...lib.sort((x, y) => y[1].savedAt - x[1].savedAt).map(([key, it]) => h('div', { class: 'forge-item', 'data-lib': key },
-          h('span', { class: 'grow small' }, it.ability.name),
-          h('button', { type: 'button', class: 'btn small', 'data-lib-add': key, title: 'Thêm vào game này', onclick: () => { const id = addFromLibrary(project, key); if (id) { state.id = id; state.slot = ''; changed('abilities'); redraw(); } } }, '＋'),
-          h('button', { type: 'button', class: 'btn small danger', title: 'Xoá khỏi kho', onclick: () => confirm(`Xoá "${it.ability.name}" khỏi kho?`) && (removeFromLibrary(key), redraw()) }, '🗑'))));
-    })(),
-    h('details', { class: 'forge-presets', open: !Object.keys(abilities).length },
-      h('summary', {}, '🪑 Đồ đóng sẵn (mẫu tham khảo)'),
-      h('p', { class: 'muted small' }, 'Ghép từ chính các dụng cụ trong hộp đồ nghề - thêm vào rồi tháo ra, lắp lại tuỳ ý.'),
-      h('div', { class: 'chips' }, ...PRESETS.map(([label, a]) => h('button', { type: 'button', class: 'chip', 'data-forge-preset': label, onclick: () => (add(a), save(true)) }, label)))),
+  const lib = toolLibrary();
+  const mine = Object.entries(toolkit);
+  const sharedOnly = Object.entries(lib).filter(([id]) => !toolkit[id]);
+  toolsCol.replaceChildren(
+    h('h3', {}, '🧰 Hộp đồ nghề'),
+    h('p', { class: 'fs-target small', id: 'forge-target' }, root ? (state.slot ? `▼ Đang lắp vào: ${slotLabel(root, state.slot)}` : '▼ Đang lắp vào: chương trình chính') : 'Tạo / chọn một kỹ năng để lắp.'),
+    search,
+    // ⭐ đồ nghề của tôi
+    h('div', { class: 'fs-group g-mine', id: 'forge-mine' },
+      h('div', { class: 'fs-group-head' }, h('strong', {}, '⭐ Đồ nghề của tôi'),
+        h('button', { type: 'button', class: 'btn small', id: 'forge-new-tool', title: 'Tạo đồ nghề trống rồi lắp dụng cụ vào', onclick: () => {
+          const name = prompt('Tên đồ nghề mới:', 'Đồ nghề của tôi');
+          if (!name?.trim()) return;
+          const id = `dn-${uid()}`;
+          toolkit[id] = { name: name.trim().slice(0, 40), icon: '⭐', desc: '', actions: [] };
+          state.editTool = id;
+          state.slot = '';
+          save(true);
+        } }, '＋')),
+      ...mine.filter(([, d]) => match(`${d.name} ${d.desc}`)).map(([id, d]) => h('div', { class: 'fs-mine-row' },
+        toolCard(`custom:${id}`, d.icon ?? '⭐', d.name, d.desc, 'mine'),
+        h('button', { type: 'button', class: 'icon', title: 'Sửa đồ nghề (lắp lại dụng cụ bên trong)', 'data-edit-tool': id, onclick: () => ((state.editTool = id), (state.slot = ''), redraw()) }, '✏'),
+        h('button', { type: 'button', class: 'icon', title: 'Lưu vào kho dùng chung mọi game', onclick: () => saveToolToLibrary(project, id) && (alert(`Đã lưu đồ nghề "${d.name}" vào kho - game khác dùng được.`), redraw()) }, lib[id] ? '✓' : '💾'))),
+      ...sharedOnly.filter(([, it]) => match(it.def.name)).map(([id, it]) => h('div', { class: 'fs-mine-row shared' },
+        h('span', { class: 'grow small' }, `${it.def.icon ?? '⭐'} ${it.def.name}`, h('small', { class: 'muted' }, ' · trong kho')),
+        h('button', { type: 'button', class: 'btn small', title: 'Thêm vào game này', 'data-tool-lib-add': id, onclick: () => (addToolFromLibrary(project, id), save(true)) }, '＋'))),
+      !mine.length && !sharedOnly.length ? h('p', { class: 'muted small' }, 'Tự tạo đồ nghề: gom một khối / cả chương trình bằng nút ⭐, bấm ＋ để lắp từ đầu, hoặc nhờ AI tạo bên dưới.') : null,
+      h('details', { class: 'fs-ai-tool' },
+        h('summary', {}, '🤖 AI tạo đồ nghề mới'),
+        (() => { const t = h('textarea', { id: 'forge-ai-tool', rows: 2, placeholder: 'Ví dụ: hố đen hút kẻ địch vào giữa rồi nổ tung' }, state.toolDesc ?? ''); t.addEventListener('input', () => (state.toolDesc = t.value)); return t; })(),
+        h('div', { class: 'row tight-row' },
+          h('button', { type: 'button', class: 'btn small primary', id: 'forge-ai-tool-run', disabled: state.aiBusy, title: 'AI ghép các dụng cụ có sẵn thành đồ nghề', onclick: () => aiTool() }, state.aiBusy ? '⏳…' : '✨ Ghép đồ nghề'),
+          h('button', { type: 'button', class: 'btn small', id: 'forge-ai-mech-new', disabled: state.aiBusy, title: 'AI viết mã cho một cơ chế mới hoàn toàn', onclick: () => { const id = newCodeTool(); state.mechDesc = state.toolDesc; aiMechanic(toolkit[id]); } }, '🧬 Cơ chế mới')))),
+      h('button', { type: 'button', class: 'btn small fs-build', id: 'forge-new-mech', title: 'Tự xây một cơ chế mới hoàn toàn bằng mã (có AI giúp)', onclick: () => { newCodeTool(); redraw(); } }, '🧬 Xây cơ chế mới (mã + AI)'),
+    ...Object.entries(TOOL_GROUPS).filter(([g]) => g !== 'mine').map(([g, gl]) => {
+      const list = Object.entries(TOOLS).filter(([k, t]) => t.group === g && k !== 'custom' && match(`${t.name} ${t.desc}`));
+      if (!list.length) return null;
+      return h('div', { class: `fs-group g-${g}` },
+        h('div', { class: 'fs-group-head' }, h('strong', {}, gl), g === 'target' ? h('small', { class: 'muted' }, 'trong ô "khi trúng"') : null),
+        h('div', { class: 'fs-tools-grid' }, ...list.map(([k, t]) => toolCard(k, t.icon, t.name, t.desc, g))));
+    }),
   );
 
-  // ---- giữa: kỹ năng đang làm
-  const a = abilities[state.id];
-  if (a && !listAt(a, state.slot)) state.slot = '';
-  let main;
-  if (!a) {
-    main = h('section', { class: 'main forge-main' },
-      h('div', { class: 'forge-empty' },
-        h('h2', {}, '🧰 Hộp đồ nghề làm kỹ năng'),
-        h('p', {}, 'Xưởng đưa bạn bộ đồ nghề - bạn tự đóng ra kỹ năng. Mỗi dụng cụ làm một việc nhỏ: bắn đạn, nổ vùng, bắn tia, sét nảy, lướt, choáng, đốt, hồi máu, dựng tường, chờ, lặp lại, nếu... không thì... Lắp chúng nối tiếp nhau hoặc lồng vào nhau ("khi trúng thì...", "khi đạn biến mất thì...") để tạo chưởng phép, ma thuật, kiếm khí, bẫy, chiêu của trùm - không giới hạn.'),
-        h('ol', {},
-          h('li', {}, 'Bấm ＋ ở cột trái (nhân vật / kẻ địch / môi trường) để có một kỹ năng trống.'),
-          h('li', {}, 'Bấm dụng cụ ở 🧰 Hộp đồ nghề (cột phải) để lắp vào ô đang chọn; bấm "＋ lắp vào đây" ở một ô lồng để chọn ô đó.'),
-          h('li', {}, 'Bấm "▶ Thử kỹ năng" để chơi thử ngay; chọn 2-3 kỹ năng để trộn; nhờ AI gợi ý cả danh sách.')),
-        h('div', { class: 'chips' },
-          h('button', { type: 'button', class: 'btn primary', onclick: () => (add(newAbility('hero', { actions: [] })), save(true)) }, '＋ Kỹ năng trống cho nhân vật'),
-          ...PRESETS.slice(0, 4).map(([label, ab]) => h('button', { type: 'button', class: 'chip', onclick: () => (add(ab), save(true)) }, label)))));
-  } else {
-    const card = (num, title, ...children) => h('section', { class: 'card forge-step' }, h('h3', {}, h('span', { class: 'forge-n' }, String(num)), title), ...children);
-    // 1. gán cho ai (một kỹ năng dùng chung được cho nhân vật chính và bất kỳ kẻ địch nào)
-    const who = [h('div', { class: 'seg-group' },
-      h('button', { type: 'button', class: `seg${a.owner !== 'env' ? ' active' : ''}`, 'data-forge-owner': 'char', onclick: () => { a.owner = 'char'; a.trigger.type = 'key'; save(true); } }, '🧍👹 Nhân vật / kẻ địch'),
-      h('button', { type: 'button', class: `seg${a.owner === 'env' ? ' active' : ''}`, 'data-forge-owner': 'env', onclick: () => { a.owner = 'env'; a.trigger.type = 'timer'; save(true); } }, '🌋 Môi trường'))];
-    const tiles = Object.entries(project.code?.tiles ?? {});
-    if (a.owner !== 'env') {
-      const chip = (key, label, on, toggle) => h('button', { type: 'button', class: `chip${on ? ' active' : ''}`, 'data-forge-user': key, onclick: () => (toggle(), save(true)) }, `${on ? '✓ ' : ''}${label}`);
-      who.push(h('p', { class: 'muted small' }, 'Bấm để gán / bỏ gán - một kỹ năng dùng chung được cho nhiều nhân vật:'),
-        h('div', { class: 'chips' },
-          chip('hero', `🧍 ${project.hero.name}`, a.users.hero, () => (a.users.hero = !a.users.hero)),
-          ...Object.entries(project.enemies).map(([id, e]) => chip(`enemy:${id}`, `👹 ${e.name}`, a.users.enemies.includes(id), () => (a.users.enemies = a.users.enemies.includes(id) ? a.users.enemies.filter((x) => x !== id) : [...a.users.enemies, id])))),
-        !a.users.hero && !a.users.enemies.length ? h('p', { class: 'warn small' }, '⚠ Chưa gán cho ai - kỹ năng sẽ không xuất hiện trong game.') : null);
-    } else if (['touch', 'use'].includes(a.trigger.type)) {
-      who.push(tiles.length
-        ? field('Ô cơ chế tự tạo (đặt ô này trên bản đồ)', select(a.tile ?? '', { '': '(chọn ô)', ...Object.fromEntries(tiles.map(([ch, t]) => [ch, `${ch} · ${t.name}`])) }, (v) => ((a.tile = v || null), save())))
-        : h('p', { class: 'warn small' }, 'Chưa có ô cơ chế tự tạo. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: 'tile/new' })) }, '＋ Tạo ô cơ chế'), ' rồi quay lại chọn.'));
-    } else who.push(field('Ở vùng đất', select(a.biome ?? 'all', { all: 'Mọi vùng', ...Object.fromEntries(project.biomes.map((b) => [b.id, b.name])) }, (v) => ((a.biome = v), save()))));
-    // 2. khi nào (mỗi phe một cách kích hoạt)
-    const trigBlock = (fam, obj, label, id) => {
-      const out = [field(label, select(obj.type, Object.fromEntries(Object.entries(TRIGGERS[fam]).map(([k, [l]]) => [k, l])), (v) => ((obj.type = v), save(true)), { id }))];
-      for (const k of TRIGGERS[fam][obj.type]?.[1] ?? []) out.push(slider(TRIGGER_PARAMS[k][0], obj[k] ?? TRIGGER_PARAMS[k][4], TRIGGER_PARAMS[k].slice(1, 4), (v) => ((obj[k] = v), save())));
-      return out;
-    };
-    const when = [];
-    if (a.owner === 'env') when.push(...trigBlock('env', a.trigger, 'Khi nào', 'forge-trigger'));
-    if (a.owner !== 'env' && a.users.hero) when.push(...trigBlock('hero', a.trigger, `🧍 ${project.hero.name} dùng khi`, 'forge-trigger'));
-    if (a.owner !== 'env' && a.users.enemies.length) when.push(...trigBlock('enemy', a.etrigger, '👹 Kẻ địch dùng khi', 'forge-etrigger'));
-    when.push(slider('Hồi chiêu (giây)', a.cooldown, [0.1, 30, 0.1], (v) => ((a.cooldown = v), save())));
-    if (a.owner !== 'env' && a.users.hero) {
-      // gắn nhanh vào nút của bàn phím kỹ năng
-      project.hero.slots = { ...SLOT_DEF, ...(project.hero.slots ?? {}) };
-      const bound = Object.entries(project.hero.slots).find(([, b]) => b === `ability:${state.id}`)?.[0] ?? '';
-      when.push(field('⌨ Gắn vào nút của nhân vật', select(bound, { '': '(không gắn - dùng theo "khi nào")', J: 'Nút J', K: 'Nút K', L: 'Nút L', U: 'Nút U', I: 'Nút I', O: 'Nút O' }, (k) => {
-        for (const [key, b] of Object.entries(project.hero.slots)) if (b === `ability:${state.id}`) project.hero.slots[key] = SLOT_DEF[key];
-        if (k) project.hero.slots[k] = `ability:${state.id}`;
-        changed('hero');
-        redraw();
-      }, { id: 'forge-bind' })), h('p', { class: 'muted small' }, 'Tổ hợp phím (giữ nút này bấm nút kia): trang 🧍 Nhân vật chính → ⌨ Bàn phím kỹ năng.'));
+  // ================================================================ cột giữa: chương trình kỹ năng
+  const card = (num, title, ...children) => h('section', { class: 'card forge-step' }, h('h3', {}, num ? h('span', { class: 'forge-n' }, String(num)) : null, title), ...children);
+  /** Ảnh biểu tượng của kỹ năng (cung / dao / bom, emoji, hình vẽ sẵn, hình tự vẽ). */
+  const abilityIcon = (ab, size = 34) => spriteThumb(project, ab.icon === 'bow' ? 'arrow' : ab.icon === 'knives' ? 'knife' : ab.icon || 'arrow', size);
+  // ---- thanh chọn kỹ năng
+  const abilityBar = h('div', { class: 'fs-bar' },
+    ...Object.entries(abilities).map(([id, ab]) => {
+      const chip = h('button', { type: 'button', class: `fs-chip${id === state.id && !tool ? ' active' : ''}${ab.on === false ? ' off' : ''}`, 'data-ability': id, title: ab.desc || ab.name, onclick: () => ((state.id = id), (state.slot = ''), (state.editTool = null), redraw()) },
+        abilityIcon(ab, 20), h('span', { class: 'forge-item-name' }, ab.name), h('span', { class: 'fs-chip-icons' }, summary(ab.actions).slice(0, 4)), h('small', {}, userBadge(ab)));
+      return chip;
+    }),
+    h('details', { class: 'fs-new' },
+      h('summary', { class: 'btn small primary', id: 'forge-new' }, '＋ Kỹ năng'),
+      h('div', { class: 'fs-new-menu' },
+        h('button', { type: 'button', class: 'btn small', 'data-forge-new': 'char', onclick: () => (add(newAbility('hero', { actions: [] })), save(true)) }, '🧍👹 Trống - cho nhân vật / kẻ địch'),
+        h('button', { type: 'button', class: 'btn small', 'data-forge-new': 'env', onclick: () => (add(newAbility('env', { actions: [] })), save(true)) }, '🌋 Trống - cho môi trường'),
+        h('strong', { class: 'small' }, '🪑 Đồ đóng sẵn (mẫu):'),
+        h('div', { class: 'chips' }, ...PRESETS.map(([label, ab]) => h('button', { type: 'button', class: 'chip', 'data-forge-preset': label, onclick: () => (add(ab), save(true)) }, label))),
+        (() => {
+          const libs = Object.entries(skillLibrary()).sort((x, y) => y[1].savedAt - x[1].savedAt);
+          return h('div', { id: 'forge-lib' },
+            h('strong', { class: 'small' }, `📚 Kho kỹ năng của tôi (${libs.length}):`),
+            ...libs.map(([key, it]) => h('div', { class: 'forge-item', 'data-lib': key },
+              h('span', { class: 'grow small' }, it.ability.name),
+              h('button', { type: 'button', class: 'btn small', 'data-lib-add': key, title: 'Thêm vào game này', onclick: () => { const id = addFromLibrary(project, key); if (id) { state.id = id; state.slot = ''; state.editTool = null; changed('abilities'); redraw(); } } }, '＋'),
+              h('button', { type: 'button', class: 'btn small danger', title: 'Xoá khỏi kho', onclick: () => confirm(`Xoá "${it.ability.name}" khỏi kho?`) && (removeFromLibrary(key), redraw()) }, '🗑'))),
+            !libs.length ? h('p', { class: 'muted small' }, 'Bấm "💾 Lưu vào kho" ở một kỹ năng để dùng ở mọi game.') : null);
+        })())),
+    h('button', { type: 'button', class: `btn small${state.mixMode ? ' on' : ''}`, id: 'forge-mix-mode', title: 'Mở bàn trộn: chọn 2-4 kỹ năng để trộn thành kỹ năng mới', onclick: () => ((state.mixMode = !state.mixMode), (state.editTool = null), redraw()) }, state.mixMode ? '✕ Đóng bàn trộn' : '🔀 Trộn kỹ năng'),
+  );
+
+  // ---- sửa thông số là thấy ngay: kéo thanh trượt → khung xem cập nhật + tung chiêu luôn
+  const liveSave = () => {
+    clearTimeout(state.liveT);
+    state.liveT = setTimeout(() => {
+      if (tool) tool.actions = tool.actions.map((y) => cleanTool(y)).filter(Boolean);
+      syncForgeSkills(project);
+      changed('abilities');
+      labRefresh(project);
+      clearTimeout(state.castT);
+      state.castT = setTimeout(labCastNow, 380);
+    }, 90);
+  };
+  /** Chọn file ảnh từ máy → thêm vào hình của game, trả về mã hình (hoặc null). */
+  const importImage = () => new Promise((resolve) => {
+    const f = h('input', { type: 'file', accept: 'image/png,image/gif,image/jpeg,image/webp' });
+    f.addEventListener('change', async () => {
+      const before = new Set(Object.keys(project.assets ?? {}));
+      const errs = await importFiles(project, [...f.files]);
+      if (errs.length) alert(errs.join('\n'));
+      resolve(Object.keys(project.assets ?? {}).find((k) => !before.has(k)) ?? null);
+    });
+    f.click();
+  });
+  /** Ô chọn hình bằng lưới ảnh + nút ✏ Vẽ / 📥 Nhập ảnh. */
+  const imagePicker = (value, onPick, { title = 'Chọn hình', attrs = {}, color = '#ffffff', drawName = 'Hình mới', icons = false, allowNone = false } = {}) => {
+    const items = [
+      ...(allowNone ? [{ value: '', label: '(không)', preview: () => h('span', { class: 'fx-thumb none' }, '∅') }] : []),
+      ...(icons ? [['bow', '🏹 Cung'], ['knives', '🔪 Dao'], ['bomb', '💣 Bom']].map(([v, l]) => ({ value: v, label: l, preview: () => spriteThumb(project, v === 'bow' ? 'arrow' : v === 'knives' ? 'knife' : 'bomb', 40) })) : []),
+      ...imageAssets(project).map(([id, x]) => ({ value: id, label: `🎨 ${x.name}`, preview: () => spriteThumb(project, id, 40) })),
+      ...Object.entries(STICKERS).map(([v, l]) => ({ value: v, label: l, preview: () => spriteThumb(project, v, 40, color) })),
+      ...EMOJI.map((e) => ({ value: `em:${e}`, label: e, preview: () => spriteThumb(project, `em:${e}`, 40) })),
+      ...(icons ? [] : Object.entries(SPRITES).map(([v, l]) => ({ value: v, label: l, preview: () => spriteThumb(project, v, 40, color) }))),
+      ...LIBRARY.slice(0, 60).map((e) => ({ value: `lib:${e.id}`, label: e.name, preview: () => spriteThumb(project, `lib:${e.id}`, 40) })),
+    ];
+    const mine = project.assets?.[value]?.kind === 'image';
+    return h('span', { class: 'row tight-row img-pick' },
+      visualPicker({ value, title, attrs, items, onPick }),
+      h('button', { type: 'button', class: 'btn small', 'data-draw-new': attrs['data-param'] ?? 'icon', title: 'Vẽ một hình / hoạt ảnh mới ở Xưởng vẽ (vẽ xong lưu rồi bấm "← Quay lại")', onclick: () => {
+        const id = newDrawing(project, drawName);
+        onPick(id);
+        window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id, back: 'forge' } }));
+      } }, '✏ Vẽ'),
+      h('button', { type: 'button', class: 'btn small', title: 'Nhập ảnh từ máy (PNG / GIF / JPG; dải nhiều khung tự cắt thành hoạt ảnh)', onclick: async () => { const id = await importImage(); if (id) onPick(id); } }, '📥 Nhập'),
+      mine ? h('button', { type: 'button', class: 'btn small', title: 'Sửa hình này ở Xưởng vẽ', onclick: () => window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id: value, back: 'forge' } })) }, '✏ Sửa') : null);
+  };
+  // ---- trình chỉnh một dụng cụ (thông số chọn bằng hình) + ô lồng (3 giai đoạn) có thả được
+  const paramEl = (x, p, owner) => {
+    const [k, label, type] = p;
+    const set = (v, structural = false) => ((x[k] = v), save(structural));
+    let input;
+    if (type === 'num') {
+      const soft = Math.min(p[4], Math.max(p[6] * 4, Math.abs(x[k]) * 1.5, p[3] + p[5] * 20));
+      const rng = h('input', { type: 'range', min: p[3], max: soft, step: p[5], value: x[k], class: 'forge-range', 'data-range': k, title: 'Kéo để xem thay đổi ngay ở khung bên phải' });
+      input = h('input', { type: 'number', min: p[3], max: p[4], step: p[5], value: x[k], class: 'forge-num', 'data-param': k });
+      rng.addEventListener('input', () => { input.value = rng.value; x[k] = Number(rng.value); liveSave(); });
+      input.addEventListener('change', () => { const v = Math.max(p[3], Math.min(p[4], Number(input.value) || 0)); rng.value = v; set(v); labCastNow(); });
+      return h('label', { class: 'forge-param' }, h('small', {}, label), h('span', { class: 'num-slide' }, rng, input));
     }
-    if (a.owner !== 'env' && a.users.hero && a.trigger.type === 'key') {
-      when.push(h('div', { class: 'row' },
-        project.hero.startSkill === state.id ? h('span', { class: 'ok-line small' }, '✓ Là kỹ năng phím K ban đầu') : h('button', { type: 'button', class: 'btn small', id: 'forge-equip', onclick: () => ((project.hero.startSkill = state.id), changed('hero'), redraw()) }, 'Dùng làm kỹ năng phím K ban đầu'),
-        field('Biểu tượng', select(a.icon, { bow: 'Cung', knives: 'Dao', bomb: 'Bom' }, (v) => ((a.icon = v), save())))));
-    }
-    // 3. chương trình: các dụng cụ lắp ghép, lồng nhau
-    const paramEl = (x, p) => {
-      const [k, label, type] = p;
-      const set = (v, structural = false) => ((x[k] = v), save(structural));
-      let input;
-      if (type === 'num') {
-        input = h('input', { type: 'number', min: p[3], max: p[4], step: p[5], value: x[k], class: 'forge-num', 'data-param': k });
-        input.addEventListener('change', () => set(Math.max(p[3], Math.min(p[4], Number(input.value) || 0))));
-      } else if (type === 'select') input = select(x[k], p[3], (v) => set(v, true), { 'data-param': k });
-      else if (type === 'color') input = h('input', { type: 'color', value: x[k], 'data-param': k, onchange: (e) => set(e.target.value) });
-      else if (type === 'fx') input = select(x[k], { '': '(không)', ...FX_KINDS }, (v) => set(v), { 'data-param': k });
-      else if (type === 'sound') input = h('span', { class: 'row tight-row' }, select(x[k], soundOptions, (v) => (set(v), preview(project, v)), { 'data-param': k }), h('button', { type: 'button', class: 'btn small', title: 'Nghe thử', onclick: () => preview(project, x[k]) }, '🔊'));
-      else if (type === 'sprite') {
-        const info = assetInfo(project, x[k]);
-        const mine = project.assets?.[x[k]]?.kind === 'image';
-        input = h('span', { class: 'row tight-row' }, select(x[k], spriteOptions, (v) => set(v, true), { 'data-param': k }), info ? h('span', { class: 'forge-thumb' }, animCanvas(info, 28)) : null,
-          h('button', { type: 'button', class: 'btn small', 'data-draw-new': k, title: 'Vẽ một hình / hoạt ảnh mới cho chỗ này ở Xưởng vẽ (vẽ xong bấm "← Quay lại")', onclick: () => {
-            const id = newDrawing(project, `${a.name} - ${TOOLS[x.t].name}`);
-            x[k] = id;
-            save();
-            window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id, back: 'forge' } }));
-          } }, '✏ Vẽ mới'),
-          mine ? h('button', { type: 'button', class: 'btn small', title: 'Sửa hình này ở Xưởng vẽ', onclick: () => window.dispatchEvent(new CustomEvent('tg-draw-asset', { detail: { id: x[k], back: 'forge' } })) }, '✏ Sửa') : null);
-      } else if (type === 'enemy') input = select(x[k], enemyOptions, (v) => set(v), { 'data-param': k });
-      else if (type === 'ability') input = select(x[k], { '': '(chọn kỹ năng)', ...Object.fromEntries(Object.entries(abilities).filter(([id]) => id !== state.id).map(([id, ab]) => [id, ab.name])) }, (v) => set(v, true), { 'data-param': k });
-      else if (type === 'code') {
-        // mã tự viết: kiểm tra cú pháp ngay khi gõ
-        const ok = h('small', { class: 'forge-code-ok' });
-        const check = () => {
-          try {
-            new Function('tg', 'caster', 'c', input.value);
-            ok.textContent = '✓ mã hợp lệ';
-            ok.className = 'forge-code-ok good';
-          } catch (err) {
-            ok.textContent = `✕ ${err.message}`;
-            ok.className = 'forge-code-ok bad';
-          }
-        };
-        input = h('textarea', { rows: Math.min(10, Math.max(3, String(x[k]).split('\n').length + 1)), class: 'forge-code-src', spellcheck: 'false', 'data-param': k }, x[k]);
-        input.addEventListener('input', check);
-        input.addEventListener('change', () => set(input.value));
-        check();
-        return h('label', { class: 'forge-param wide' }, h('small', {}, `${label} - dùng tg, caster, c.x, c.y, c.angle, c.target (xem "📚 Lệnh tg" ở Xưởng mã)`), input, ok);
-      }
-      else {
-        input = h('input', { value: x[k], maxlength: 60, 'data-param': k });
-        input.addEventListener('change', () => set(input.value));
-      }
-      return h('label', { class: 'forge-param' }, h('small', {}, label), input);
-    };
-    const listEl = (list, path) => {
-      const hitCtx = inHit(path);
-      return h('div', { class: `forge-list${state.slot === path ? ' active' : ''}`, 'data-list': path },
-        ...list.map((x, i) => blockEl(x, i, list, path, hitCtx)),
-        h('button', { type: 'button', class: `forge-add${state.slot === path ? ' active' : ''}`, 'data-slot-add': path, title: 'Chọn ô này rồi bấm dụng cụ ở 🧰 Hộp đồ nghề', onclick: () => ((state.slot = path), redraw()) },
-          state.slot === path ? '▼ Dụng cụ bạn bấm ở Hộp đồ nghề sẽ lắp vào đây' : '＋ lắp vào đây'));
-    };
-    const blockEl = (x, i, list, path, hitCtx) => {
-      const spec = TOOLS[x.t];
-      const me = path ? `${path}.${i}` : String(i);
-      const bad = spec.group === 'target' && !hitCtx;
-      const [advSet, advLabel] = ADVANCED[x.t] ?? [new Set(), ''];
-      const params = spec.params.filter((p) => !advSet.has(p[0]) && !(x.t === 'shoot' && p[0] === 'spread' && !['fan', 'rain'].includes(x.pattern))).map((p) => paramEl(x, p));
-      const adv = advSet.size ? h('details', { class: 'forge-adv' }, h('summary', {}, `thêm thông số (${advLabel})`), h('div', { class: 'forge-params' }, ...spec.params.filter((p) => advSet.has(p[0])).map((p) => paramEl(x, p)))) : null;
-      const move = (d) => {
-        const j = i + d;
-        if (j < 0 || j >= list.length) return;
-        [list[i], list[j]] = [list[j], list[i]];
-        save(true);
+    else if (type === 'pose') input = visualPicker({ value: x[k], title: 'Chọn động tác (xem hình nhân diễn thử)', attrs: { 'data-param': k }, items: Object.entries(POSES).map(([v, l]) => ({ value: v, label: l, preview: () => posePreview(v, 44) })), onPick: (v) => set(v, true) }); else if (type === 'select') input = select(x[k], p[3], (v) => set(v, true), { 'data-param': k });
+    else if (type === 'color') input = colorPicker(x[k], (v) => set(v, true));
+    else if (type === 'colorOpt') input = colorPicker(x[k], (v) => set(v, true), { allowEmpty: true });
+    else if (type === 'fx') input = visualPicker({ value: x[k], title: 'Chọn hiệu ứng hạt (xem chuyển động thật)', attrs: { 'data-param': k }, items: [{ value: '', label: '(không)', preview: () => h('span', { class: 'fx-thumb none' }, '∅') }, ...Object.entries(FX_KINDS).map(([v, l]) => ({ value: v, label: l, preview: () => fxPreview(v, 44) }))], onPick: (v) => set(v, true) });
+    else if (type === 'sound') input = h('span', { class: 'row tight-row' }, select(x[k], soundOptions, (v) => (set(v), preview(project, v)), { 'data-param': k }), h('button', { type: 'button', class: 'btn small', title: 'Nghe thử', onclick: () => preview(project, x[k]) }, '🔊'));
+    else if (type === 'sprite') {
+      if (x.t === 'pose' && x.kind !== 'custom') return null;
+      input = imagePicker(x[k], (v) => set(v, true), { title: 'Chọn hình (xem trước) - hoặc ✏ vẽ / 📥 nhập ảnh của bạn', attrs: { 'data-param': k }, color: x.color || '#ffffff', drawName: `${owner} - ${TOOLS[x.t].name}`, allowNone: x.t === 'pose' });
+    } else if (type === 'enemy') input = select(x[k], enemyOptions, (v) => set(v), { 'data-param': k });
+    else if (type === 'ability') input = select(x[k], { '': '(chọn kỹ năng)', ...Object.fromEntries(Object.entries(abilities).filter(([id]) => id !== state.id).map(([id, ab]) => [id, ab.name])) }, (v) => set(v, true), { 'data-param': k });
+    else if (type === 'tooldef') input = select(x[k], { '': '(chọn đồ nghề)', ...Object.fromEntries(Object.entries(toolkit).filter(([id]) => id !== state.editTool).map(([id, d]) => [id, `${d.icon ?? '⭐'} ${d.name}`])) }, (v) => set(v, true), { 'data-param': k });
+    else if (type === 'code') {
+      const ok = h('small', { class: 'forge-code-ok' });
+      const check = () => {
+        try {
+          new Function('tg', 'caster', 'c', input.value);
+          ok.textContent = '✓ mã hợp lệ';
+          ok.className = 'forge-code-ok good';
+        } catch (err) {
+          ok.textContent = `✕ ${err.message}`;
+          ok.className = 'forge-code-ok bad';
+        }
       };
-      return h('div', { class: `forge-tool g-${spec.group}${bad ? ' bad' : ''}`, 'data-block-path': me, 'data-tool-type': x.t },
-        h('div', { class: 'forge-tool-head' },
-          h('span', { class: 'forge-tool-icon' }, spec.icon), h('strong', {}, spec.name),
-          bad ? h('span', { class: 'warn small' }, ' ⚠ chỉ có tác dụng trong ô "khi trúng mục tiêu"') : null,
-          h('span', { class: 'spacer' }),
-          h('button', { type: 'button', class: 'icon', title: 'Lên', onclick: () => move(-1) }, '↑'),
-          h('button', { type: 'button', class: 'icon', title: 'Xuống', onclick: () => move(1) }, '↓'),
-          h('button', { type: 'button', class: 'icon', title: 'Nhân đôi', onclick: () => (list.splice(i + 1, 0, structuredClone(x)), save(true)) }, '⧉'),
-          h('button', { type: 'button', class: 'icon', title: 'Tháo ra', 'data-remove': me, onclick: () => (list.splice(i, 1), (state.slot = ''), save(true)) }, '✕')),
+      input = h('textarea', { rows: Math.min(10, Math.max(3, String(x[k]).split('\n').length + 1)), class: 'forge-code-src', spellcheck: 'false', 'data-param': k }, x[k]);
+      input.addEventListener('input', check);
+      input.addEventListener('change', () => set(input.value));
+      check();
+      return h('label', { class: 'forge-param wide' }, h('small', {}, `${label} - dùng tg, caster, c.x, c.y, c.angle, c.target (xem "📚 Lệnh tg" ở Xưởng mã)`), input, ok);
+    } else {
+      input = h('input', { value: x[k], maxlength: 60, 'data-param': k });
+      input.addEventListener('change', () => set(input.value));
+    }
+    return h('label', { class: `forge-param${['color', 'colorOpt', 'sprite', 'pose'].includes(type) ? ' wide' : ''}` }, h('small', {}, label), input);
+  };
+  const ownerName = tool ? tool.name : a?.name ?? '';
+  const dropTo = (el, list, path) => {
+    el.addEventListener('dragover', (e) => {
+      if (![...e.dataTransfer.types].includes('text/x-tg-tool')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.add('drop');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop'));
+    el.addEventListener('drop', (e) => {
+      const key = e.dataTransfer.getData('text/x-tg-tool');
+      if (!key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove('drop');
+      state.slot = path;
+      list.push(key.startsWith('custom:') ? newTool('custom', { tool: key.slice(7) }) : newTool(key));
+      save(true);
+    });
+  };
+  const listEl = (list, path) => {
+    const el = h('div', { class: `forge-list${state.slot === path ? ' active' : ''}`, 'data-list': path },
+      ...list.map((x, i) => blockEl(x, i, list, path, inHit(path))),
+      h('button', { type: 'button', class: `forge-add${state.slot === path ? ' active' : ''}`, 'data-slot-add': path, title: 'Chọn ô này - bấm dụng cụ ở Hộp đồ nghề để lắp vào, hoặc kéo thả dụng cụ vào đây', onclick: () => ((state.slot = path), redraw()) },
+        state.slot === path ? '▼ Bấm / kéo dụng cụ vào đây' : '＋ lắp vào đây'));
+    dropTo(el, list, path);
+    return el;
+  };
+  const blockEl = (x, i, list, path, hitCtx) => {
+    const spec = TOOLS[x.t];
+    const me = path ? `${path}.${i}` : String(i);
+    const bad = spec.group === 'target' && !hitCtx;
+    const collapsed = state.collapsed.has(x._k);
+    const [advSet, advLabel] = ADVANCED[x.t] ?? [new Set(), ''];
+    const hidePose = (k) => x.t === 'pose' && ((x.kind !== 'custom' && ['sprite', 'size', 'hide'].includes(k)) || (k === 'color' && !['glow', 'ghost', 'custom'].includes(x.kind)));
+    const params = spec.params.filter((p) => !advSet.has(p[0]) && !hidePose(p[0]) && !(x.t === 'shoot' && p[0] === 'spread' && !['fan', 'rain'].includes(x.pattern))).map((p) => paramEl(x, p, ownerName)).filter(Boolean);
+    // cơ chế viết bằng mã: thanh trượt riêng của nó (lưu ở x.args)
+    if (x.t === 'custom' && toolkit[x.tool]?.mode === 'code') {
+      x.args ??= {};
+      for (const q of toolParams(toolkit[x.tool])) {
+        x.args[q.k] ??= q.def;
+        params.push(paramEl(new Proxy(x, { get: (o, key) => (key === q.k ? o.args[q.k] : o[key]), set: (o, key, v) => ((key === q.k ? (o.args[q.k] = v) : (o[key] = v)), true) }), [q.k, `🧬 ${q.label}`, 'num', q.min, q.max, q.step, q.def], ownerName));
+      }
+    }
+    const adv = advSet.size ? h('details', { class: 'forge-adv' }, h('summary', {}, `thêm thông số (${advLabel})`), h('div', { class: 'forge-params' }, ...spec.params.filter((p) => advSet.has(p[0])).map((p) => paramEl(x, p, ownerName)))) : null;
+    const move = (d) => {
+      const j = i + d;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      save(true);
+    };
+    const look = x.sprite ? spriteThumb(project, x.sprite, 26, x.color ?? '#ffffff') : x.kind && FX_KINDS[x.kind] ? fxPreview(x.kind, 26) : null;
+    return h('div', { class: `forge-tool g-${spec.group}${bad ? ' bad' : ''}${collapsed ? ' collapsed' : ''}`, 'data-block-path': me, 'data-tool-type': x.t },
+      h('div', { class: 'forge-tool-head' },
+        h('button', { type: 'button', class: 'icon fold', title: collapsed ? 'Mở khối' : 'Thu gọn khối', 'data-fold': me, onclick: () => (collapsed ? state.collapsed.delete(x._k) : state.collapsed.add(x._k), redraw()) }, collapsed ? '▸' : '▾'),
+        h('span', { class: 'forge-tool-icon' }, x.t === 'custom' ? toolkit[x.tool]?.icon ?? '⭐' : spec.icon), h('strong', {}, x.t === 'custom' ? toolkit[x.tool]?.name ?? spec.name : spec.name),
+        look, h('span', { class: 'muted small fs-sum' }, blockSummary(project, x)),
+        bad ? h('span', { class: 'warn small' }, ' ⚠ chỉ có tác dụng trong ô "khi trúng mục tiêu"') : null,
+        h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'icon', title: 'Lên', onclick: () => move(-1) }, '↑'),
+        h('button', { type: 'button', class: 'icon', title: 'Xuống', onclick: () => move(1) }, '↓'),
+        h('button', { type: 'button', class: 'icon', title: 'Nhân đôi', onclick: () => (list.splice(i + 1, 0, { ...structuredClone(x), _k: undefined }), save(true)) }, '⧉'),
+        h('button', { type: 'button', class: 'icon', title: '⭐ Gom khối này thành đồ nghề của tôi (dùng lại ở mọi kỹ năng)', 'data-save-tool': me, onclick: () => {
+          const name = prompt('Tên đồ nghề mới (gom từ khối này):', `${spec.name} của tôi`);
+          if (!name?.trim()) return;
+          toolkit[`dn-${uid()}`] = { name: name.trim().slice(0, 40), icon: TOOLS[x.t].icon, desc: blockSummary(project, x), actions: [structuredClone(x)] };
+          save(true);
+        } }, '⭐'),
+        h('button', { type: 'button', class: 'icon', title: 'Tháo ra', 'data-remove': me, onclick: () => (list.splice(i, 1), (state.slot = ''), save(true)) }, '✕')),
+      collapsed ? null : h('div', { class: 'forge-tool-body' },
         params.length ? h('div', { class: 'forge-params' }, ...params) : null,
         adv,
         ...Object.entries(spec.slots ?? {}).map(([k, label]) => {
@@ -579,53 +791,176 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
                 quick('fx', phase === '3' ? { kind: 'smoke' } : phase === '2' ? { kind: 'sparks' } : { kind: 'magic', count: 3 }),
                 quick('sound', { name: phase === '2' ? 'hit' : 'magic' }))),
             listEl(x[k], `${me}.${k}`));
-        }));
+        })));
+  };
+
+  /** Trình sửa cơ chế viết bằng mã: thanh trượt riêng + mã + AI viết giúp. */
+  function codeToolEditor(t) {
+    t.params = toolParams(t);
+    const ok = h('small', { class: 'forge-code-ok' });
+    const src = h('textarea', { rows: Math.min(22, Math.max(8, String(t.code ?? '').split('\n').length + 2)), class: 'forge-code-src', id: 'tool-code', spellcheck: 'false' }, t.code ?? '');
+    const check = () => {
+      try {
+        new Function('tg', 'caster', 'c', 'P', 'side', src.value);
+        ok.textContent = '✓ mã hợp lệ - khung bên phải đang chạy';
+        ok.className = 'forge-code-ok good';
+        return true;
+      } catch (err) {
+        ok.textContent = `✕ ${err.message}`;
+        ok.className = 'forge-code-ok bad';
+        return false;
+      }
     };
+    src.addEventListener('input', check);
+    src.addEventListener('change', () => { t.code = src.value; if (check()) save(); });
+    check();
+    const pRow = (q, i) => {
+      const inp = (key, type = 'number', w = 'num') => {
+        const el = h('input', { type, value: q[key], class: w, title: key });
+        el.addEventListener('change', () => { t.params[i][key] = type === 'number' ? Number(el.value) : el.value; t.params = toolParams(t); save(true); });
+        return el;
+      };
+      return h('div', { class: 'fs-prow', 'data-tool-param': q.k }, h('code', {}, 'P.'), inp('k', 'text', 'fs-pk'), inp('label', 'text', 'fs-pl'), h('small', {}, 'từ'), inp('min'), h('small', {}, 'đến'), inp('max'), h('small', {}, 'mặc định'), inp('def'),
+        h('button', { type: 'button', class: 'icon', title: 'Bỏ thanh trượt này', onclick: () => { t.params.splice(i, 1); save(true); } }, '✕'));
+    };
+    const aiBox = h('textarea', { id: 'forge-ai-mech', rows: 2, placeholder: 'Mô tả cơ chế: vd "ném 3 quả bom nảy trên đất rồi nổ thành vòng lửa", "đóng băng thời gian 2 giây, kẻ địch đứng im xám lại"' }, state.mechDesc ?? '');
+    aiBox.addEventListener('input', () => (state.mechDesc = aiBox.value));
+    return h('section', { class: 'card fs-code-tool' },
+      h('h3', {}, '🧬 Cơ chế mới - mã'),
+      h('div', { class: 'fs-ai-inline' }, aiBox,
+        h('button', { type: 'button', class: 'btn primary small', id: 'forge-ai-mech-run', disabled: state.aiBusy, onclick: () => aiMechanic(t) }, state.aiBusy ? '⏳ AI đang viết…' : '🤖 AI viết / sửa cơ chế')),
+      state.aiMsg ? h('p', { class: 'small' }, state.aiMsg) : null,
+      h('strong', { class: 'small' }, '🎚 Thanh trượt riêng (dùng trong mã là P.khoá; lắp vào kỹ năng thì chỉnh được):'),
+      ...t.params.map(pRow),
+      h('button', { type: 'button', class: 'btn small', id: 'tool-param-add', onclick: () => { t.params.push({ k: `v${t.params.length + 1}`, label: 'Giá trị mới', min: 0, max: 100, step: 1, def: 10 }); save(true); } }, '＋ Thanh trượt'),
+      h('small', { class: 'muted' }, 'Có sẵn: tg (mọi lệnh game), caster (người tung), c.x c.y c.angle c.target (vị trí, hướng, mục tiêu), P (thanh trượt + P.power, P.scale, P.color), side ("player" / "enemy"). Ví dụ: tg.nova({ side, caster, x: c.x, y: c.y, radius: 40 * P.scale, damage: P.damage * P.power }).'),
+      src, ok,
+      h('details', {}, h('summary', { class: 'small' }, '📚 Lệnh tg hay dùng'), h('pre', { class: 'code-src small' }, MECH_API)));
+  }
+  let main;
+  if (state.mixMode) {
+    // ---- bàn trộn: chọn kỹ năng bằng thẻ, xem trước bản trộn ngay ở khung bên phải
+    const ids = [...state.mix].filter((id) => abilities[id]);
+    main = [h('section', { class: 'card fs-mix', id: 'forge-mix-studio' },
+      h('h3', {}, '🔀 Bàn trộn kỹ năng'),
+      h('p', { class: 'muted small' }, 'Bấm chọn 2-4 kỹ năng theo thứ tự muốn nối. Khung bên phải chạy thử ngay bản trộn. "Trộn nhanh" nối chương trình thành combo; "AI trộn" lồng dụng cụ vào nhau thành chiêu mới hẳn. Trộn xong vẫn sửa tiếp như mọi kỹ năng.'),
+      h('div', { class: 'fs-mix-grid' }, ...Object.entries(abilities).map(([id, ab]) => {
+        const order = ids.indexOf(id);
+        return h('button', { type: 'button', class: `fs-mix-card${order >= 0 ? ' on' : ''}`, 'data-mix': id, onclick: () => { if (state.mix.has(id)) state.mix.delete(id); else if (state.mix.size < 4) state.mix.add(id); redraw(); } },
+          order >= 0 ? h('span', { class: 'fs-mix-n' }, String(order + 1)) : null,
+          abilityIcon(ab, 38),
+          h('strong', {}, ab.name),
+          h('span', { class: 'fs-chip-icons' }, summary(ab.actions).slice(0, 10)),
+          h('small', { class: 'muted' }, ab.desc || userBadge(ab)));
+      })),
+      h('div', { class: 'fs-mix-eq' }, ids.length ? ids.map((id) => abilities[id].name).join('  ＋  ') : 'Chưa chọn kỹ năng nào', ids.length >= 2 ? '  ＝  ✨ kỹ năng mới' : ''),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn primary', id: 'forge-mix', disabled: ids.length < 2, onclick: () => { add(mixAbilities(ids.map((id) => abilities[id]))); state.mix.clear(); state.mixMode = false; save(true); } }, '🔀 Trộn nhanh (nối thành combo)'),
+        h('button', { type: 'button', class: 'btn', id: 'forge-ai-mix', disabled: ids.length < 2 || state.aiBusy, onclick: () => aiMix(ids) }, state.aiBusy ? '⏳ AI đang trộn…' : '🤖 AI trộn sáng tạo'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => (state.mix.clear(), redraw()) }, 'Bỏ chọn')),
+      state.aiMsg ? h('p', { class: 'small' }, state.aiMsg) : null)];
+  } else if (tool) {
+    // ---- đang sửa một đồ nghề tự tạo
+    main = [
+      h('section', { class: 'card fs-tool-editor' },
+        h('div', { class: 'forge-head' },
+          h('span', { class: 'fs-big-icon' }, tool.icon ?? '⭐'),
+          h('input', { class: 'forge-name', id: 'tool-name', value: tool.name, maxlength: 40, onchange: (e) => ((tool.name = e.target.value.trim() || tool.name), save(true)) }),
+          h('span', { class: 'spacer' }),
+          h('button', { type: 'button', class: 'btn small primary', id: 'tool-done', onclick: () => ((state.editTool = null), (state.slot = ''), redraw()) }, '✓ Xong, về kỹ năng'),
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(`Xoá đồ nghề "${tool.name}"? (Kỹ năng đang dùng nó sẽ bỏ qua chỗ đó)`)) return; delete toolkit[state.editTool]; state.editTool = null; save(true); } }, '🗑')),
+        h('details', { class: 'fs-emoji' }, h('summary', { class: 'small' }, `Biểu tượng: ${tool.icon ?? '⭐'} (bấm để đổi)`),
+          h('div', { class: 'fs-emoji-grid' }, ...[...new Set([...TOOL_ICONS, ...EMOJI])].map((ic) => h('button', { type: 'button', class: `chip${tool.icon === ic ? ' active' : ''}`, onclick: () => ((tool.icon = ic), save(true)) }, ic)))),
+        h('input', { class: 'forge-desc', placeholder: 'Mô tả đồ nghề (hiện khi rê chuột)', value: tool.desc ?? '', maxlength: 120, onchange: (e) => ((tool.desc = e.target.value), save()) }),
+        h('div', { class: 'seg-group' },
+          h('button', { type: 'button', class: `seg${tool.mode !== 'code' ? ' active' : ''}`, 'data-tool-mode': 'blocks', onclick: () => { delete tool.mode; save(true); } }, '🧩 Ghép từ dụng cụ'),
+          h('button', { type: 'button', class: `seg${tool.mode === 'code' ? ' active' : ''}`, 'data-tool-mode': 'code', onclick: () => { tool.mode = 'code'; tool.code ??= CODE_TOOL_START; tool.params ??= [{ k: 'damage', label: 'Sát thương', min: 0, max: 200, step: 1, def: 20 }, { k: 'count', label: 'Số lượng', min: 1, max: 20, step: 1, def: 5 }]; save(true); } }, '🧬 Cơ chế mới (viết mã)')),
+        h('p', { class: 'muted small' }, tool.mode === 'code'
+          ? '🧬 Cơ chế mới hoàn toàn: tự viết mã (hoặc nhờ AI) - làm được mọi thứ dụng cụ có sẵn chưa có. Thêm thanh trượt riêng (P.<khoá>) để chỉnh khi lắp vào kỹ năng. Khung bên phải đang thử cơ chế này.'
+          : '⭐ Đồ nghề = một nhóm dụng cụ đóng gói lại. Lắp nó vào bất kỳ kỹ năng nào ở ngăn "⭐ Đồ nghề của tôi", chỉnh Sức mạnh (×), Độ lớn (×), Đổi màu cho từng lần dùng. Khung bên phải đang thử đồ nghề này.')),
+      tool.mode === 'code' ? codeToolEditor(tool) : card(null, '🛠 Bên trong đồ nghề', listEl(tool.actions, '')),
+    ];
+  } else if (!a) {
+    main = [h('div', { class: 'forge-empty fs-hero' },
+      h('h2', {}, '🧰 Xưởng kỹ năng'),
+      h('p', {}, 'Lắp dụng cụ (cột trái) thành chương trình kỹ năng (giữa) - khung bên phải chạy kỹ năng ngay khi bạn lắp. Tự tạo đồ nghề riêng bằng ⭐, nhờ AI cho ý tưởng chưa có.'),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn primary', onclick: () => (add(newAbility('hero', { actions: [newTool('pose'), newTool('sound', { name: 'magic' })] })), save(true)) }, '＋ Kỹ năng mới cho nhân vật'),
+        h('button', { type: 'button', class: 'btn', onclick: () => (add(newAbility('env', { actions: [] })), save(true)) }, '🌋 Kỹ năng môi trường')),
+      h('div', { class: 'fs-preset-grid' }, ...PRESETS.map(([label, ab]) => h('button', { type: 'button', class: 'fs-preset', 'data-forge-preset': label, onclick: () => (add(ab), save(true)) }, h('strong', {}, label), h('small', { class: 'muted' }, ab.desc)))))];
+  } else {
+    // ---- ai dùng · khi nào (gọn, mở ra khi cần)
+    const who = [h('div', { class: 'seg-group' },
+      h('button', { type: 'button', class: `seg${a.owner !== 'env' ? ' active' : ''}`, 'data-forge-owner': 'char', onclick: () => { a.owner = 'char'; a.trigger.type = 'key'; save(true); } }, '🧍👹 Nhân vật / kẻ địch'),
+      h('button', { type: 'button', class: `seg${a.owner === 'env' ? ' active' : ''}`, 'data-forge-owner': 'env', onclick: () => { a.owner = 'env'; a.trigger.type = 'timer'; save(true); } }, '🌋 Môi trường'))];
+    const tiles = Object.entries(project.code?.tiles ?? {});
+    if (a.owner !== 'env') {
+      const chip = (key, label, on, toggle) => h('button', { type: 'button', class: `chip${on ? ' active' : ''}`, 'data-forge-user': key, onclick: () => (toggle(), save(true)) }, `${on ? '✓ ' : ''}${label}`);
+      who.push(h('div', { class: 'chips' },
+        chip('hero', `🧍 ${project.hero.name}`, a.users.hero, () => (a.users.hero = !a.users.hero)),
+        ...Object.entries(project.enemies).map(([id, e]) => chip(`enemy:${id}`, `👹 ${e.name}`, a.users.enemies.includes(id), () => (a.users.enemies = a.users.enemies.includes(id) ? a.users.enemies.filter((y) => y !== id) : [...a.users.enemies, id])))),
+        !a.users.hero && !a.users.enemies.length ? h('p', { class: 'warn small' }, '⚠ Chưa gán cho ai - kỹ năng sẽ không xuất hiện trong game.') : null);
+    } else if (['touch', 'use'].includes(a.trigger.type)) {
+      who.push(tiles.length
+        ? field('Ô cơ chế tự tạo', select(a.tile ?? '', { '': '(chọn ô)', ...Object.fromEntries(tiles.map(([ch, t]) => [ch, `${ch} · ${t.name}`])) }, (v) => ((a.tile = v || null), save())))
+        : h('p', { class: 'warn small' }, 'Chưa có ô cơ chế tự tạo. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: 'tile/new' })) }, '＋ Tạo ô cơ chế')));
+    } else who.push(field('Ở vùng đất', select(a.biome ?? 'all', { all: 'Mọi vùng', ...Object.fromEntries(project.biomes.map((b) => [b.id, b.name])) }, (v) => ((a.biome = v), save()))));
+    const trigBlock = (fam, obj, label, id) => {
+      const out = [field(label, select(obj.type, Object.fromEntries(Object.entries(TRIGGERS[fam]).map(([k, [l]]) => [k, l])), (v) => ((obj.type = v), save(true)), { id }))];
+      for (const k of TRIGGERS[fam][obj.type]?.[1] ?? []) out.push(slider(TRIGGER_PARAMS[k][0], obj[k] ?? TRIGGER_PARAMS[k][4], TRIGGER_PARAMS[k].slice(1, 4), (v) => ((obj[k] = v), save())));
+      return out;
+    };
+    const when = [];
+    if (a.owner === 'env') when.push(...trigBlock('env', a.trigger, 'Khi nào', 'forge-trigger'));
+    if (a.owner !== 'env' && a.users.hero) when.push(...trigBlock('hero', a.trigger, `🧍 ${project.hero.name} dùng khi`, 'forge-trigger'));
+    if (a.owner !== 'env' && a.users.enemies.length) when.push(...trigBlock('enemy', a.etrigger, '👹 Kẻ địch dùng khi', 'forge-etrigger'));
+    when.push(slider('Hồi chiêu (giây)', a.cooldown, [0.1, 30, 0.1], (v) => ((a.cooldown = v), save())));
+    let boundKey = '';
+    if (a.owner !== 'env' && a.users.hero) {
+      project.hero.slots = { ...SLOT_DEF, ...(project.hero.slots ?? {}) };
+      boundKey = Object.entries(project.hero.slots).find(([, b]) => b === `ability:${state.id}`)?.[0] ?? '';
+      when.push(field('⌨ Gắn vào nút của nhân vật', select(boundKey, { '': '(không gắn - dùng theo "khi nào")', J: 'Nút J', K: 'Nút K', L: 'Nút L', U: 'Nút U', I: 'Nút I', O: 'Nút O' }, (k) => {
+        for (const [key, b] of Object.entries(project.hero.slots)) if (b === `ability:${state.id}`) project.hero.slots[key] = SLOT_DEF[key];
+        if (k) project.hero.slots[k] = `ability:${state.id}`;
+        changed('hero');
+        redraw();
+      }, { id: 'forge-bind' })));
+      if (a.trigger.type === 'key') {
+        when.push(h('div', { class: 'row' },
+          project.hero.startSkill === state.id ? h('span', { class: 'ok-line small' }, '✓ Là kỹ năng phím K ban đầu') : h('button', { type: 'button', class: 'btn small', id: 'forge-equip', onclick: () => ((project.hero.startSkill = state.id), changed('hero'), redraw()) }, 'Dùng làm kỹ năng phím K ban đầu'),
+));
+      }
+    }
+    const whoLine = a.owner === 'env' ? `🌋 Môi trường · ${TRIGGERS.env[a.trigger.type]?.[0]}` : `${a.users.hero ? `🧍 ${project.hero.name}` : ''}${a.users.enemies.length ? ` · 👹 ${a.users.enemies.map((e) => project.enemies[e]?.name).join(', ')}` : ''} · ${a.users.hero ? TRIGGERS.hero[a.trigger.type]?.[0] : TRIGGERS.enemy[a.etrigger.type]?.[0]}${boundKey ? ` · nút ${boundKey}` : ''}`;
     const mods = compileAbility(a, state.id, project);
     const code = mods[0] ?? { kind: 'game', id: state.id, path: '', code: '// (chưa gán cho ai)' };
     const codeText = mods.map((m) => (mods.length > 1 ? `// ===== ${m.kind === 'enemy' ? `kẻ địch ${project.enemies[m.id]?.name}` : m.kind === 'skill' || m.kind === 'hero' ? 'nhân vật chính' : 'môi trường'} =====\n${m.code}` : m.code)).join('\n') || code.code;
-    main = h('section', { class: 'main forge-main' },
-      h('div', { class: 'forge-head' },
-        h('input', { class: 'forge-name', id: 'forge-name', value: a.name, maxlength: 40, onchange: (e) => ((a.name = e.target.value.trim() || a.name), save(true)) }),
-        h('label', { class: 'check small', title: 'Tắt để tạm không dùng' }, (() => { const c = h('input', { type: 'checkbox' }); c.checked = a.on !== false; c.addEventListener('change', () => ((a.on = c.checked), save(true))); return c; })(), 'Bật'),
-        h('span', { class: 'spacer' }),
-        h('button', { type: 'button', class: 'btn small primary', id: 'forge-test', onclick: () => (save(), onTest?.()) }, '▶ Thử kỹ năng'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => (add({ ...structuredClone(a), name: `${a.name} 2` }), save(true)) }, '⧉ Nhân bản'),
-        h('button', { type: 'button', class: 'btn small', id: 'forge-save-lib', title: 'Lưu vào kho dùng chung mọi game', onclick: () => saveToLibrary(project, state.id) && (alert(`Đã lưu "${a.name}" vào 📚 Kho kỹ năng - mở game khác là lấy ra dùng được.`), redraw()) }, '💾 Lưu vào kho'),
-        h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(`Xoá kỹ năng "${a.name}"?`)) return; delete abilities[state.id]; state.id = null; save(true); } }, '🗑')),
-      h('input', { class: 'forge-desc', placeholder: 'Mô tả ngắn (hiện khi nhặt kỹ năng)', value: a.desc, maxlength: 200, onchange: (e) => ((a.desc = e.target.value), save()) }),
-      a.ejected ? h('div', { class: 'banner' }, '✍ Kỹ năng này đã chuyển thành mã - đang chạy theo file ở Xưởng mã. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: ejectPath(code, state.id) })) }, 'Mở mã'), h('button', { type: 'button', class: 'btn small', onclick: () => ((a.ejected = false), save(true)) }, 'Dùng lại bản lắp ghép')) : null,
-      (() => {
-        // 🔍 kiểm tra kỹ năng có đủ hiệu ứng / âm thanh / động tác
-        const checks = abilityChecks(a);
-        return h('section', { class: `card forge-checks${checks.length ? '' : ' ok'}`, id: 'forge-checks' },
-          checks.length ? h('div', {},
-            h('strong', {}, `🔍 Kiểm tra kỹ năng: còn ${checks.length} chỗ nên thêm`),
-            ...checks.map(([text, fix], i) => h('div', { class: 'forge-check' }, h('span', { class: 'grow' }, `• ${text}`), h('button', { type: 'button', class: 'btn small', 'data-check-fix': i, onclick: () => { fix(a); save(true); } }, 'Thêm'))),
-            h('button', { type: 'button', class: 'btn small primary', id: 'forge-fix-all', onclick: () => { for (const [, fix] of abilityChecks(a)) fix(a); save(true); } }, '✓ Thêm tất cả'))
-            : h('strong', {}, '✓ Kỹ năng đủ âm thanh, hình / hạt, hiệu ứng va chạm và động tác.'));
-      })(),
-      h('details', { class: 'card forge-ai-edit', open: !a.actions.length },
-        h('summary', {}, '🤖 AI tạo / sửa kỹ năng này theo mô tả (cả kiểu kỹ năng chưa có trong danh sách)'),
-        h('p', { class: 'muted small' }, 'Mô tả điều bạn nghĩ ra - AI lắp dụng cụ, chỗ nào dụng cụ chưa làm được thì tự viết mã (dụng cụ ✍). Luôn kèm hình, hạt, âm thanh, động tác. Xem trước rồi mới thay.'),
-        (() => { const t = h('textarea', { id: 'forge-ai-desc', rows: 3, placeholder: 'Ví dụ: tàng hình 5 giây, hiện ra thì đâm lén gây x3 sát thương kèm vệt chém tím' }, state.desc ?? ''); t.addEventListener('input', () => (state.desc = t.value)); return t; })(),
-        h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn small primary', id: 'forge-ai-make', disabled: state.aiBusy, onclick: () => aiMake() }, state.aiBusy ? '⏳ AI đang làm…' : '✨ AI làm kỹ năng này'),
-          state.aiDraft ? h('span', { class: 'small' }, `AI đề xuất: "${state.aiDraft.name}" - ${state.aiDraft.desc}`) : null,
-          state.aiDraft ? h('button', { type: 'button', class: 'btn small primary', id: 'forge-ai-apply', onclick: () => {
-            const d = state.aiDraft;
-            Object.assign(a, { name: d.name, desc: d.desc, actions: d.actions, cooldown: d.cooldown, icon: d.icon });
-            if (a.owner !== 'env' && d.owner !== 'env') { a.trigger = { ...a.trigger, ...d.trigger }; }
-            state.aiDraft = null;
+    main = [
+      h('section', { class: 'card fs-head-card' },
+        h('div', { class: 'forge-head' },
+          h('span', { class: 'fs-icon-pick', title: 'Biểu tượng kỹ năng (hiện trên thanh kỹ năng trong game)' }, imagePicker(a.icon, (v) => ((a.icon = v || 'bow'), save(true)), { title: 'Biểu tượng kỹ năng - chọn, ✏ vẽ hoặc 📥 nhập ảnh', attrs: { id: 'forge-icon' }, drawName: `Biểu tượng - ${a.name}`, icons: true })),
+          h('input', { class: 'forge-name', id: 'forge-name', value: a.name, maxlength: 40, onchange: (e) => ((a.name = e.target.value.trim() || a.name), save(true)) }),
+          h('label', { class: 'check small', title: 'Tắt để tạm không dùng' }, (() => { const c = h('input', { type: 'checkbox' }); c.checked = a.on !== false; c.addEventListener('change', () => ((a.on = c.checked), save(true))); return c; })(), 'Bật'),
+          h('span', { class: 'spacer' }),
+          h('button', { type: 'button', class: 'btn small primary', id: 'forge-test', title: 'Mở to ở trang Chơi thử', onclick: () => (save(), onTest?.()) }, '▶ Chơi thử to'),
+          h('button', { type: 'button', class: 'btn small', title: 'Nhân bản', onclick: () => (add({ ...structuredClone(a), name: `${a.name} 2` }), save(true)) }, '⧉'),
+          h('button', { type: 'button', class: 'btn small', id: 'forge-save-lib', title: 'Lưu vào kho dùng chung mọi game', onclick: () => saveToLibrary(project, state.id) && (alert(`Đã lưu "${a.name}" vào 📚 Kho kỹ năng - mở game khác là lấy ra dùng được.`), redraw()) }, '💾 Kho'),
+          h('button', { type: 'button', class: 'btn small', id: 'forge-save-tool', title: '⭐ Gom cả chương trình thành đồ nghề của tôi', onclick: () => {
+            const name = prompt('Tên đồ nghề (gom cả chương trình kỹ năng này):', a.name);
+            if (!name?.trim()) return;
+            toolkit[`dn-${uid()}`] = { name: name.trim().slice(0, 40), icon: '⭐', desc: a.desc, actions: structuredClone(a.actions) };
             save(true);
-          } }, '✔ Dùng bản này') : null)),
-      h('div', { class: 'forge-top' }, card(1, 'Ai dùng', ...who), card(2, 'Khi nào', ...when)),
-      card(3, 'Làm gì - lắp dụng cụ (chạy từ trên xuống, lồng vào ô ↳)',
-        h('p', { class: 'muted small' }, 'Vị trí và hướng truyền theo dụng cụ: trong ô "khi trúng" là chỗ mục tiêu trúng chiêu, trong "khi đạn biến mất" là chỗ đạn dừng. "Chờ" làm các dụng cụ phía sau chạy chậm lại.'),
+          } }, '⭐ Thành đồ nghề'),
+          h('button', { type: 'button', class: 'btn small danger', title: 'Xoá kỹ năng', onclick: () => { if (!confirm(`Xoá kỹ năng "${a.name}"?`)) return; delete abilities[state.id]; state.id = null; save(true); } }, '🗑')),
+        h('input', { class: 'forge-desc', placeholder: 'Mô tả ngắn (hiện khi nhặt kỹ năng)', value: a.desc, maxlength: 200, onchange: (e) => ((a.desc = e.target.value), save()) }),
+        a.ejected ? h('div', { class: 'banner' }, '✍ Kỹ năng này đã chuyển thành mã - đang chạy theo file ở Xưởng mã. ', h('button', { type: 'button', class: 'btn small', onclick: () => window.dispatchEvent(new CustomEvent('tg-open-code', { detail: ejectPath(code, state.id) })) }, 'Mở mã'), h('button', { type: 'button', class: 'btn small', onclick: () => ((a.ejected = false), save(true)) }, 'Dùng lại bản lắp ghép')) : null,
+        h('details', { class: 'fs-who', open: state.whoOpen ?? false, ontoggle: (e) => (state.whoOpen = e.target.open) },
+          h('summary', {}, h('strong', {}, 'Ai dùng · khi nào: '), h('span', { class: 'muted' }, whoLine)),
+          h('div', { class: 'forge-top' }, card(1, 'Ai dùng', ...who), card(2, 'Khi nào', ...when)))),
+      card(null, h('span', {}, '🛠 Chương trình kỹ năng ', h('small', { class: 'muted' }, '- chạy từ trên xuống; khối có ô ↳ lồng được dụng cụ khác (GĐ1 trước va chạm · GĐ2 va chạm · GĐ3 tàn ảnh)')),
         listEl(a.actions, '')),
       h('details', { class: 'card forge-code' },
         h('summary', {}, '</> Mã sinh ra (can thiệp sâu)'),
-        h('p', { class: 'muted small' }, 'Kỹ năng được dịch thành mã như dưới. Muốn sửa sâu hơn: chuyển thành file mã rồi sửa tự do ở Xưởng mã (AI viết / sửa giúp).'),
         h('pre', { class: 'code-src', id: 'forge-code' }, codeText),
         h('button', { type: 'button', class: 'btn small', id: 'forge-eject', onclick: () => {
           if (!confirm('Chuyển kỹ năng này thành file mã? Sau đó kỹ năng chạy theo mã (sửa ở Xưởng mã); bản lắp ghép tạm ngưng.')) return;
@@ -639,52 +974,74 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
           save();
           window.dispatchEvent(new CustomEvent('tg-open-code', { detail: ejectPath(code, state.id) }));
         } }, '✍ Chuyển thành mã để sửa sâu')),
-    );
+    ];
   }
+  mainCol.replaceChildren(abilityBar, ...main);
 
-  // ---- cột phải: hộp đồ nghề + AI
-  const slotHit = a ? inHit(state.slot) : false;
-  const toolbox = h('section', { class: 'card forge-toolbox', id: 'forge-toolbox' },
-    h('h3', {}, '🧰 Hộp đồ nghề'),
-    h('p', { class: 'muted small' }, a ? (state.slot ? `Đang lắp vào ô ↳ ${labelOf(a, state.slot)}` : 'Đang lắp vào: chương trình chính. Bấm "＋ lắp vào đây" ở một ô ↳ để lắp vào trong đó.') : 'Tạo / chọn một kỹ năng để bắt đầu lắp.'),
-    ...Object.entries(TOOL_GROUPS).map(([g, gl]) => h('div', { class: 'forge-tgroup' },
-      h('small', { class: 'forge-tgroup-name' }, gl, g === 'target' ? ' (trong ô "khi trúng")' : ''),
-      h('div', { class: 'forge-tools' }, ...Object.entries(TOOLS).filter(([, t]) => t.group === g).map(([k, t]) => h('button', {
-        type: 'button', class: `forge-pick g-${g}${g === 'target' && !slotHit ? ' dim' : ''}`, 'data-tool': k, title: t.desc || t.name, disabled: !a,
-        onclick: () => {
-          const list = listAt(a, state.slot);
-          if (!list) return;
-          if (t.group === 'target' && !slotHit && !confirm(`"${t.name}" chỉ có tác dụng trong ô "khi trúng mục tiêu". Vẫn lắp vào đây?`)) return;
-          list.push(newTool(k));
+  // ================================================================ cột phải: ▶ xem trực tiếp + kiểm tra + AI
+  const ph = prevCol.querySelector('.fs-ph');
+  const auto = h('input', { type: 'checkbox', id: 'lab-auto' });
+  auto.checked = labOpts.auto;
+  auto.addEventListener('change', () => ((labOpts.auto = auto.checked), labRefresh(project)));
+  const every = h('input', { type: 'number', min: 0.3, max: 10, step: 0.1, value: labOpts.every, class: 'num', title: 'Tung chiêu mỗi … giây' });
+  every.addEventListener('change', () => ((labOpts.every = Math.max(0.3, Math.min(10, Number(every.value) || 1.6))), labRefresh(project)));
+  ph.replaceChildren(
+    h('strong', {}, tool ? `▶ Thử đồ nghề "${tool.name}"` : a ? `▶ Xem trực tiếp: ${a.name}` : '▶ Xem trực tiếp'),
+    h('div', { class: 'row tight-row' },
+      h('button', { type: 'button', class: 'btn small primary', id: 'forge-cast', onclick: () => labCastNow() }, '⚡ Tung ngay'),
+      h('label', { class: 'check small' }, auto, 'Tự tung mỗi'), every, h('span', { class: 'small muted' }, 's'),
+      h('span', { class: 'seg-group lab-view' }, ...[['platformer', '🏃'], ['topdown', '🧭']].map(([v, l]) => h('button', { type: 'button', class: `seg${(labOpts.view ?? project.genre) === v ? ' active' : ''}`, 'data-lab-view': v, title: v === 'platformer' ? 'Xem ở bản đồ màn hình ngang' : 'Xem ở bản đồ đi tự do (nhìn từ trên)', onclick: () => { labOpts.view = v === project.genre ? null : v; redraw(); } }, l)))));
+  const stage = prevCol.querySelector('.fs-stage');
+  if (root) mountLabPreview(stage, project);
+  else stage.replaceChildren(h('p', { class: 'muted small fs-stage-empty' }, 'Chọn hoặc tạo một kỹ năng - khung này sẽ chạy kỹ năng ngay khi bạn lắp.'));
+  const checks = a ? abilityChecks(a) : [];
+  const prompt2 = h('textarea', { id: 'forge-ai-prompt', rows: 2, placeholder: 'Ví dụ: kỹ năng kiếm hiệp; phép băng giá; quái độc; bẫy núi lửa' }, state.prompt);
+  prompt2.addEventListener('input', () => (state.prompt = prompt2.value));
+  slotKeys(prompt2);
+  const promptEl = prompt2;
+  prevCol.querySelector('.fs-pb').replaceChildren(
+    a ? h('section', { class: `card forge-checks${checks.length ? '' : ' ok'}`, id: 'forge-checks' },
+      checks.length ? h('div', {},
+        h('strong', {}, `🔍 Còn ${checks.length} chỗ nên thêm cho đẹp`),
+        ...checks.map(([text, fix], i) => h('div', { class: 'forge-check' }, h('span', { class: 'grow' }, `• ${text}`), h('button', { type: 'button', class: 'btn small', 'data-check-fix': i, onclick: () => { fix(a); save(true); } }, 'Thêm'))),
+        h('button', { type: 'button', class: 'btn small primary', id: 'forge-fix-all', onclick: () => { for (const [, fix] of abilityChecks(a)) fix(a); save(true); } }, '✓ Thêm tất cả'))
+        : h('strong', {}, '✓ Đủ âm thanh, hình / hạt, hiệu ứng va chạm và động tác')) : null,
+    a ? h('section', { class: 'card forge-ai-edit' },
+      h('h3', {}, '🤖 AI làm / sửa kỹ năng này'),
+      h('p', { class: 'muted small' }, 'Ý tưởng chưa có dụng cụ? Mô tả - AI lắp dụng cụ và tự viết mã phần còn thiếu, luôn kèm hình, hạt, âm thanh, động tác.'),
+      (() => { const t = h('textarea', { id: 'forge-ai-desc', rows: 2, placeholder: 'Ví dụ: tàng hình 5 giây, hiện ra thì đâm lén x3 sát thương kèm vệt chém tím' }, state.desc ?? ''); t.addEventListener('input', () => (state.desc = t.value)); return t; })(),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small primary', id: 'forge-ai-make', disabled: state.aiBusy, onclick: () => aiMake() }, state.aiBusy ? '⏳ AI đang làm…' : '✨ AI làm'),
+        state.aiDraft ? h('button', { type: 'button', class: 'btn small primary', id: 'forge-ai-apply', onclick: () => {
+          const d = state.aiDraft;
+          Object.assign(a, { name: d.name, desc: d.desc, actions: d.actions, cooldown: d.cooldown, icon: d.icon });
+          if (a.owner !== 'env' && d.owner !== 'env') a.trigger = { ...a.trigger, ...d.trigger };
+          state.aiDraft = null;
           save(true);
-        },
-      }, h('span', {}, t.icon), h('small', {}, t.name)))))));
-  const prompt = h('textarea', { id: 'forge-ai-prompt', rows: 3, placeholder: 'Ví dụ: kỹ năng kiếm hiệp cho nhân vật; phép băng giá; quái độc trong đầm lầy; bẫy núi lửa' }, state.prompt);
-  prompt.addEventListener('input', () => (state.prompt = prompt.value));
-  slotKeys(prompt);
-  const STYLES = ['Kiếm hiệp (chưởng, kiếm khí)', 'Phép thuật nguyên tố', 'Khoa học viễn tưởng', 'Quái vật & trùm', 'Bẫy môi trường'];
-  const aiCard = h('section', { class: 'card' },
-    h('h3', {}, '🤖 AI tổng hợp kỹ năng'),
-    h('p', { class: 'muted small' }, 'Mô tả phong cách - AI liệt kê một danh sách kỹ năng lắp từ đúng các dụng cụ trong hộp. Thêm cái bạn thích rồi tháo lắp tiếp.'),
-    h('div', { class: 'chips' }, ...STYLES.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => { prompt.value = `5 kỹ năng phong cách ${t} cho [nhân vật / kẻ địch / môi trường]`; state.prompt = prompt.value; selectFirstSlot(prompt); } }, t))),
-    prompt,
-    h('button', { type: 'button', class: 'btn primary small', id: 'forge-ai-run', disabled: state.aiBusy, onclick: () => aiSuggest() }, state.aiBusy ? '⏳ AI đang nghĩ…' : '🤖 Gợi ý danh sách kỹ năng'),
-    h('div', { class: 'forge-ai-list', id: 'forge-ai-list' },
-      state.aiMsg ? h('p', { class: 'small' }, state.aiMsg) : null,
-      ...state.aiList.map((ab, i) => h('div', { class: 'forge-ai-card' },
-        h('strong', {}, `${summary(ab.actions).slice(0, 8)} ${ab.name}`),
-        h('small', { class: 'muted' }, `${userBadge(ab)} ${ab.desc}`),
-        h('button', { type: 'button', class: 'btn small', 'data-forge-ai-add': i, onclick: () => { add(ab); state.aiList.splice(i, 1); save(true); } }, '＋ Thêm'))),
-      state.aiList.length > 1 ? h('button', { type: 'button', class: 'btn small primary', onclick: () => { state.aiList.forEach((ab) => add(ab, false)); state.aiList = []; save(true); } }, '＋ Thêm tất cả') : null));
-  host.replaceChildren(side, main, h('aside', { class: 'side right forge-help' }, toolbox, aiCard));
+        } }, '✔ Dùng bản AI') : null),
+      state.aiDraft ? h('p', { class: 'small' }, `AI đề xuất: "${state.aiDraft.name}" - ${state.aiDraft.desc}`) : null) : null,
+    h('details', { class: 'card' },
+      h('summary', {}, h('strong', {}, '🤖 AI gợi ý cả danh sách kỹ năng')),
+      h('div', { class: 'chips' }, ...['Kiếm hiệp', 'Phép nguyên tố', 'Khoa học viễn tưởng', 'Quái & trùm', 'Bẫy môi trường'].map((t) => h('button', { type: 'button', class: 'chip', onclick: () => { promptEl.value = `5 kỹ năng phong cách ${t} cho [nhân vật / kẻ địch / môi trường]`; state.prompt = promptEl.value; selectFirstSlot(promptEl); } }, t))),
+      promptEl,
+      h('button', { type: 'button', class: 'btn primary small', id: 'forge-ai-run', disabled: state.aiBusy, onclick: () => aiSuggest() }, state.aiBusy ? '⏳ AI đang nghĩ…' : '🤖 Gợi ý'),
+      h('div', { class: 'forge-ai-list', id: 'forge-ai-list' },
+        state.aiMsg ? h('p', { class: 'small' }, state.aiMsg) : null,
+        ...state.aiList.map((ab, i) => h('div', { class: 'forge-ai-card' },
+          h('strong', {}, `${summary(ab.actions).slice(0, 8)} ${ab.name}`),
+          h('small', { class: 'muted' }, ab.desc),
+          h('button', { type: 'button', class: 'btn small', 'data-forge-ai-add': i, onclick: () => { add(ab); state.aiList.splice(i, 1); save(true); } }, '＋ Thêm'))))),
+  );
 
-  // ---- AI
+  // ================================================================ AI
   function schemaFor(n) {
-    const props = { t: { type: 'string', enum: Object.keys(TOOLS) } };
+    const props = { t: { type: 'string', enum: Object.keys(TOOLS).filter((k) => k !== 'custom') } };
     for (const t of Object.values(TOOLS)) for (const p of t.params) props[p[0]] ??= { type: p[2] === 'num' ? 'number' : 'string' };
+    const slotsOf = (item) => Object.fromEntries(['fly', 'before', 'hit', 'end', 'do', 'else'].map((s) => [s, { type: 'array', items: item }]));
     const leaf = { type: 'object', properties: { ...props }, required: ['t'] };
-    const mid = { type: 'object', properties: { ...props, hit: { type: 'array', items: leaf }, end: { type: 'array', items: leaf }, do: { type: 'array', items: leaf }, else: { type: 'array', items: leaf } }, required: ['t'] };
-    const top = { type: 'object', properties: { ...props, hit: { type: 'array', items: mid }, end: { type: 'array', items: mid }, do: { type: 'array', items: mid }, else: { type: 'array', items: mid } }, required: ['t'] };
+    const mid = { type: 'object', properties: { ...props, ...slotsOf(leaf) }, required: ['t'] };
+    const top = { type: 'object', properties: { ...props, ...slotsOf(mid) }, required: ['t'] };
+    if (n === 'tool') return { type: 'object', properties: { name: { type: 'string' }, icon: { type: 'string' }, desc: { type: 'string' }, actions: { type: 'array', items: top } }, required: ['name', 'actions'] };
     const ability = { type: 'object', properties: {
       name: { type: 'string' }, desc: { type: 'string' }, owner: { type: 'string', enum: Object.keys(OWNERS) },
       trigger: { type: 'object', properties: { type: { type: 'string', enum: [...new Set(Object.values(TRIGGERS).flatMap((x) => Object.keys(x)))] }, every: { type: 'number' }, chance: { type: 'number' }, range: { type: 'number' } }, required: ['type'] },
@@ -693,27 +1050,31 @@ export function forgePanel(host, project, changed, { go, onTest } = {}) {
     return n === 1 ? ability : { type: 'object', properties: { abilities: { type: 'array', items: ability } }, required: ['abilities'] };
   }
   function system() {
-    const tools = Object.entries(TOOLS).map(([k, t]) => `${k} = ${t.name} (${TOOL_GROUPS[t.group]}): ${t.desc} [tham số: ${t.params.map((p) => (p[2] === 'num' ? `${p[0]} ${p[3]}-${p[4]}` : p[2] === 'select' ? `${p[0]} ∈ {${Object.keys(p[3]).join(', ')}}` : `${p[0]} (${p[2]})`)).join('; ') || 'không'}]${t.slots ? ` [ô lồng: ${Object.entries(t.slots).map(([s, l]) => `${s} = ${l}`).join('; ')}]` : ''}`).join('\n');
-    return `Bạn là nhà thiết kế kỹ năng game 2D pixel (thể loại ${td ? 'nhập vai nhìn từ trên xuống' : 'đi cảnh màn hình ngang'}). Kỹ năng được LẮP từ các dụng cụ có sẵn dưới đây (trường "t" = mã dụng cụ), nối tiếp nhau trong "actions" và lồng vào ô (hit / end / do / else). Không bịa dụng cụ mới.
+    const tools = Object.entries(TOOLS).filter(([k]) => k !== 'custom').map(([k, t]) => `${k} = ${t.name} (${TOOL_GROUPS[t.group]}): ${t.desc} [tham số: ${t.params.map((p) => (p[2] === 'num' ? `${p[0]} ${p[3]}-${p[4]}` : p[2] === 'select' ? `${p[0]} ∈ {${Object.keys(p[3]).join(', ')}}` : `${p[0]} (${p[2]})`)).join('; ') || 'không'}]${t.slots ? ` [ô lồng: ${Object.entries(t.slots).map(([sl, l]) => `${sl} = ${l}`).join('; ')}]` : ''}`).join('\n');
+    return `Bạn là nhà thiết kế kỹ năng game 2D pixel (thể loại ${td ? 'nhập vai nhìn từ trên xuống' : 'đi cảnh màn hình ngang'}). Kỹ năng được LẮP từ các dụng cụ có sẵn dưới đây (trường "t" = mã dụng cụ), nối tiếp nhau trong "actions" và lồng vào ô (fly / before / hit / end / do / else).
 Ai dùng (owner): ${Object.entries(OWNERS).map(([k, o]) => `${k} = ${o.name}`).join('; ')}.
 Kích hoạt theo owner: ${Object.entries(TRIGGERS).map(([o, x]) => `${o}: ${Object.entries(x).map(([k, [l]]) => `${k} (${l})`).join(', ')}`).join(' | ')}.
 Dụng cụ:
 ${tools}
-Quy tắc: dụng cụ nhóm "Lên mục tiêu trúng" (hurt, knock, pull, stun, slow, burn, lifesteal) chỉ đặt trong ô "hit". Nên có âm thanh (sound) và hạt / rung cho cảm giác mạnh. Có thể kết hợp sáng tạo: đạn trúng thì nổ, đạn rơi xuống để lại vùng nguy hiểm, lặp lại nhiều loạt, nếu máu thấp thì hồi máu...
-Hình đạn: ${Object.keys(SPRITES).join(', ')}. Hạt: ${Object.keys(FX_KINDS).join(', ')}. Âm thanh: ${Object.keys(SKILL_SOUNDS).join(', ')}. Màu dạng #rrggbb.
-Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây; kỹ năng mạnh thì hồi chiêu lâu. Tên 2-4 từ tiếng Việt gợi hình. Mô tả 1 câu.`;
+Quy tắc: dụng cụ nhóm "Lên mục tiêu trúng" (hurt, knock, pull, stun, slow, burn, lifesteal) chỉ đặt trong ô "hit". Luôn có âm thanh (sound), hình dán (sticker) / hạt (fx), động tác (pose); khi có đạn thì có hiệu ứng ở cả 3 giai đoạn (fly / hit / end). Kết hợp sáng tạo: đạn trúng thì nổ, đạn rơi để lại vùng nguy hiểm, lặp nhiều loạt, nếu máu thấp thì hồi máu... Nếu cần điều dụng cụ chưa làm được thì dùng dụng cụ "code" (src = thân hàm JavaScript; có sẵn tg, caster, c với c.x, c.y, c.angle, c.target). Lệnh tg:
+${apiForAI('skill')}
+Thêm: tg.player.invisible(giây), tg.player.hidden, tg.pose(caster, kiểu), tg.sticker({ sprite, x, y, size, duration, anim, color }), tg.shot / tg.nova / tg.beam / tg.chain / tg.wall / tg.hazard.
+Động tác (pose.kind): ${Object.keys(POSES).join(', ')}. Hình dán: ${Object.keys(STICKERS).join(', ')}, hoặc emoji dạng em:🔥. Hình đạn: ${Object.keys(SPRITES).join(', ')}. Hạt: ${Object.keys(FX_KINDS).join(', ')}. Âm thanh: ${Object.keys(SKILL_SOUNDS).join(', ')}. Màu #rrggbb.
+Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây. Tên 2-4 từ tiếng Việt gợi hình. Mô tả 1 câu.`;
   }
+  const notReady = () => {
+    state.aiMsg = 'AI chưa sẵn sàng: mở trang 🤖 Trợ lý AI → Cài đặt AI để dán khoá Gemini miễn phí.';
+    redraw();
+  };
   async function aiMake() {
-    if (!aiReady()) { state.aiMsg = 'AI chưa sẵn sàng: mở trang 🤖 Trợ lý AI → Cài đặt AI để dán khoá Gemini miễn phí.'; return redraw(); }
+    if (!aiReady()) return notReady();
     const desc = (state.desc ?? '').trim();
     if (!desc) return;
     state.aiBusy = true;
     redraw();
     try {
       const cur = abilities[state.id];
-      const out = await askAI({ system: `${system()}\n\nNếu ý tưởng cần điều các dụng cụ chưa làm được, dùng dụng cụ "code" (src = thân hàm JavaScript chạy tại chỗ đó; có sẵn biến tg, caster, c với c.x, c.y, c.angle, c.target). Lệnh tg dùng được:\n${apiForAI('skill')}\nThêm tg.player.invisible(giây) (tàng hình), tg.player.hidden (đang tàng hình?), tg.pose(caster, 'attack'|'spin'|'hop'|'flash'|'grow'|'crouch'), tg.sticker({ sprite, x, y, size, duration, anim, color }).\nLUÔN kèm: âm thanh (sound), hình / hạt (sticker, fx), động tác (pose), và hiệu ứng ở cả 3 giai đoạn khi có đạn (fly / hit / end).`,
-        prompt: `Làm kỹ năng theo mô tả: ${desc}\nNgười dùng: ${cur.owner === 'env' ? 'môi trường' : cur.users?.hero ? 'nhân vật chính' : 'kẻ địch'}.\nKỹ năng hiện tại (có thể sửa / làm lại): ${JSON.stringify({ name: cur.name, actions: cur.actions })}`,
-        schema: schemaFor(1), temperature: 0.8 });
+      const out = await askAI({ system: system(), prompt: `Làm kỹ năng theo mô tả: ${desc}\nNgười dùng: ${cur.owner === 'env' ? 'môi trường' : cur.users?.hero ? 'nhân vật chính' : 'kẻ địch'}.\nKỹ năng hiện tại (có thể sửa / làm lại): ${JSON.stringify({ name: cur.name, actions: cur.actions })}`, schema: schemaFor(1), temperature: 0.8 });
       state.aiDraft = cleanAbility({ ...out, owner: cur.owner === 'env' ? 'env' : 'hero' });
     } catch (err) {
       state.aiMsg = `✕ ${err.message}`;
@@ -721,15 +1082,54 @@ Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây; k�
     state.aiBusy = false;
     redraw();
   }
+  async function aiTool() {
+    if (!aiReady()) return notReady();
+    const desc = (state.toolDesc ?? '').trim();
+    if (!desc) return;
+    state.aiBusy = true;
+    redraw();
+    try {
+      const out = await askAI({ system: system(), prompt: `Tạo một ĐỒ NGHỀ (nhóm dụng cụ đóng gói, dùng lại được trong nhiều kỹ năng) theo mô tả: ${desc}\nTrả về name (2-3 từ), icon (1 emoji), desc (1 câu) và actions.`, schema: schemaFor('tool'), temperature: 0.8 });
+      const id = `dn-${uid()}`;
+      toolkit[id] = { name: String(out.name ?? 'Đồ nghề AI').slice(0, 40), icon: String(out.icon ?? '⭐').slice(0, 4), desc: String(out.desc ?? '').slice(0, 120), actions: (out.actions ?? []).map((x) => cleanTool(x)).filter(Boolean) };
+      state.editTool = id;
+      state.slot = '';
+      state.toolDesc = '';
+      save();
+    } catch (err) {
+      state.aiMsg = `✕ ${err.message}`;
+    }
+    state.aiBusy = false;
+    redraw();
+  }
+  async function aiMechanic(t) {
+    if (!aiReady()) return notReady();
+    const desc = (state.mechDesc ?? '').trim();
+    if (!desc) { state.aiMsg = 'Gõ mô tả cơ chế trước đã.'; return redraw(); }
+    state.aiBusy = true;
+    state.aiMsg = '';
+    redraw();
+    try {
+      const out = await askAI({ system: `${system()}\nNHIỆM VỤ RIÊNG: viết MÃ JavaScript cho một CƠ CHẾ MỚI (thân hàm, chạy mỗi lần tung chiêu). Biến có sẵn: tg, caster, c (c.x, c.y, c.angle, c.target), P (thanh trượt tự đặt, cùng P.power, P.scale, P.color), side ("player" khi nhân vật dùng - trúng kẻ địch; "enemy" khi kẻ địch dùng). Thêm lệnh: tg.meteor, tg.strike, tg.vortex, tg.boomerang, tg.slam, tg.spikes, tg.decoy, tg.rage(pct, sec), tg.mark(t, pct, sec), tg.bridge(x, y, angle, len, sec, màu), tg.targetsNear(side, x, y, r), tg.pose(caster, kiểu, { sec }). Luôn kèm hình (tg.sticker), hạt (tg.fx), âm thanh (tg.sound). Không dùng vòng lặp vô hạn; muốn kéo dài dùng tg.after / tg.every. Trả về name, icon (1 emoji), desc (1 câu), params (2-5 thanh trượt: k, label, min, max, step, def) và code.`, prompt: `Cơ chế cần làm: ${desc}\nMã hiện tại (có thể sửa / làm lại):\n${t.code ?? ''}`, schema: { type: 'object', properties: { name: { type: 'string' }, icon: { type: 'string' }, desc: { type: 'string' }, params: { type: 'array', items: { type: 'object', properties: { k: { type: 'string' }, label: { type: 'string' }, min: { type: 'number' }, max: { type: 'number' }, step: { type: 'number' }, def: { type: 'number' } }, required: ['k', 'label', 'min', 'max', 'def'] } }, code: { type: 'string' } }, required: ['name', 'code', 'params'] }, temperature: 0.7 });
+      try { new Function('tg', 'caster', 'c', 'P', 'side', out.code); } catch (err) { throw new Error(`AI viết mã lỗi (${err.message}) - thử lại hoặc mô tả rõ hơn.`); }
+      Object.assign(t, cleanToolDef({ ...out, mode: 'code' }));
+      state.aiMsg = `✓ AI đã viết cơ chế "${t.name}" - xem ở khung bên phải, chỉnh thanh trượt hoặc sửa mã.`;
+      save();
+    } catch (err) {
+      state.aiMsg = `✕ ${err.message}`;
+    }
+    state.aiBusy = false;
+    redraw();
+  }
   async function aiSuggest() {
-    if (!aiReady()) { state.aiMsg = 'AI chưa sẵn sàng: mở trang 🤖 Trợ lý AI → Cài đặt AI để dán khoá Gemini miễn phí.'; return redraw(); }
-    const req = prompt.value.trim() || 'Gợi ý 5 kỹ năng đa dạng cho nhân vật, kẻ địch và môi trường';
+    if (!aiReady()) return notReady();
+    const req = promptEl.value.trim() || 'Gợi ý 5 kỹ năng đa dạng cho nhân vật, kẻ địch và môi trường';
     if (!slotsOk(req)) return;
     state.aiBusy = true;
     state.aiMsg = '⏳ AI đang tổng hợp kỹ năng…';
     redraw();
     try {
-      const out = await askAI({ system: system(), prompt: `Yêu cầu: ${req}\nTrả về 4-6 kỹ năng khác nhau, mỗi cái một ý tưởng rõ ràng, lắp từ các dụng cụ trên.`, schema: schemaFor(5), temperature: 0.9 });
+      const out = await askAI({ system: system(), prompt: `Yêu cầu: ${req}\nTrả về 4-6 kỹ năng khác nhau, mỗi cái một ý tưởng rõ ràng.`, schema: schemaFor(5), temperature: 0.9 });
       state.aiList = (out.abilities ?? []).slice(0, 8).map((x) => cleanAbility({ ...x, enemy: Object.keys(project.enemies)[0] })).filter((x) => x.actions.length);
       state.aiMsg = state.aiList.length ? `✓ AI gợi ý ${state.aiList.length} kỹ năng - bấm "＋ Thêm" cái bạn thích.` : 'AI không gợi ý được, thử mô tả khác.';
     } catch (err) {
@@ -739,16 +1139,15 @@ Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây; k�
     redraw();
   }
   async function aiMix(ids) {
-    if (!aiReady()) { state.aiMsg = 'AI chưa sẵn sàng: mở trang 🤖 Trợ lý AI → Cài đặt AI.'; return redraw(); }
+    if (!aiReady()) return notReady();
     state.aiBusy = true;
-    state.aiMsg = '⏳ AI đang trộn kỹ năng…';
     redraw();
     try {
       const src = ids.map((id) => JSON.stringify({ ...abilities[id], ejected: undefined }));
       const out = await askAI({ system: system(), prompt: `Trộn các kỹ năng sau thành MỘT kỹ năng mới sáng tạo, kết hợp điểm mạnh và hình ảnh của từng cái (lồng dụng cụ vào nhau, không chỉ nối dài). Đặt tên mới hay.\n${src.join('\n')}`, schema: schemaFor(1), temperature: 0.9 });
       add(cleanAbility({ ...out, enemy: abilities[ids[0]].users?.enemies?.[0] ?? Object.keys(project.enemies)[0] }));
       state.mix.clear();
-      state.aiMsg = '✓ AI đã trộn xong - kỹ năng mới đang mở ở giữa.';
+      state.mixMode = false;
       save();
     } catch (err) {
       state.aiMsg = `✕ ${err.message}`;
@@ -757,16 +1156,25 @@ Cân bằng: sát thương 6-40 mỗi dụng cụ, hồi chiêu 0.8-8 giây; k�
     redraw();
   }
 }
-
-/** Nhãn ô đang chọn: "Bắn đạn → khi trúng mục tiêu". */
-function labelOf(a, path) {
-  const k = path.split('.');
-  let list = a.actions;
-  const names = [];
-  for (let i = 0; i < k.length; i += 2) {
-    const x = list[Number(k[i])];
-    names.push(`${TOOLS[x.t].name} → ${TOOLS[x.t].slots[k[i + 1]]}`);
-    list = x[k[i + 1]];
-  }
-  return names.join(' › ');
-}
+const CODE_TOOL_START = `// Cơ chế mới: chạy mỗi lần tung chiêu. P.damage, P.count = thanh trượt bên trên.
+tg.sound('magic');
+for (let i = 0; i < P.count; i++) {
+  tg.after(i * 0.12, () => {
+    const a = c.angle + (i - (P.count - 1) / 2) * 0.35;
+    const x = c.x + Math.cos(a) * 40 * P.scale;
+    const y = c.y + Math.sin(a) * 40 * P.scale;
+    tg.sticker({ sprite: 'st:star', x, y, size: 1.2 * P.scale, duration: 0.4, anim: 'spin', color: P.color || '#ffd166' });
+    tg.nova({ side, caster, x, y, radius: 22 * P.scale, damage: P.damage * P.power, color: P.color || '#ffd166' });
+  });
+}`;
+const MECH_API = `tg.nova({ side, caster, x, y, radius, damage, color, onHit(t) })   nổ vùng
+tg.shot({ side, caster, x, y, angle, pattern, count, damage, speed, sprite, color, onHit, onEnd })
+tg.beam({ side, caster, x, y, angle, length, width, damage, color })
+tg.chain({ side, caster, x, y, count, range, damage, color })
+tg.meteor / tg.strike / tg.vortex / tg.boomerang / tg.slam / tg.spikes ({ side, caster, x, y, angle, ... })
+tg.sticker({ sprite: 'st:ring' | 'em:🔥' | mã hình tự vẽ, x, y, size, duration, anim, color })
+tg.fx('sparks', x, y, 12)   tg.sound('fire')   tg.shake(0.01, 200)   tg.flash('#fff', 90)
+tg.after(giây, () => {...})   tg.every(giây, () => {...})   tg.targetsNear(side, x, y, r)
+tg.pose(caster, 'spin')   caster.heal(10)   caster.invincible(1)   tg.player.invisible(3)
+c.target?.stun(1)  c.target?.slow(0.5, 2)  c.target?.burn(5, 3)  c.target?.knock(200, c.x, c.y)`;
+const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();

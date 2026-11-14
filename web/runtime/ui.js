@@ -1,10 +1,11 @@
 // Giao diện HTML phủ trên khung game: HUD, menu chính, Lò Rèn, trạm nghỉ, kết quả, tạm dừng, nút cảm ứng.
+import { stickerURL } from './stickers.js';
 import { runAutoplay, runLab } from './autoplay.js';
 import { initAudio, setVolumes, sfx, stopMusic } from './audio.js';
-import { upgradeCost } from './defaults.js';
+import { BOONS, systemsOf, upgradeCost } from './defaults.js';
 import { input } from './input.js';
 import { project } from './project.js';
-import { buyUpgrade, persist, save, upgradeLevel } from './save.js';
+import { buyUpgrade, persist, save, unlockedPool, upgradeLevel } from './save.js';
 import { campaign, isUnlocked, leveling, levelInfo, objectiveText, stageById, stages, starsOf, totalStars } from './campaign.js';
 import { spriteInfo } from './custom.js';
 
@@ -27,6 +28,32 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
 export function createUI(root, game, { embedded = false } = {}) {
   let scene = null;
   let icons = {};
+  /** Ảnh biểu tượng: hình có sẵn (cung, dao, bom...), emoji / hình vẽ sẵn, hoặc hình bạn vẽ / nhập (khung đầu). */
+  const iconCache = new Map();
+  const iconSrc = (icon) => {
+    if (!icon) return '';
+    if (icons[icon]) return icons[icon];
+    if (/^(em|st):/.test(icon)) return stickerURL(icon, 32);
+    if (iconCache.has(icon)) return iconCache.get(icon);
+    const a = project().assets?.[icon];
+    if (!a?.src) return '';
+    iconCache.set(icon, '');
+    const img = new Image();
+    img.onload = () => {
+      const fw = a.frameW || img.height;
+      const c = document.createElement('canvas');
+      c.width = c.height = 32;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      const k = 32 / Math.max(fw, img.height);
+      g.drawImage(img, 0, 0, fw, img.height, (32 - fw * k) / 2, (32 - img.height * k) / 2, fw * k, img.height * k);
+      iconCache.set(icon, c.toDataURL());
+      hudCache.skill = null;
+      hudCache.xslots = null;
+    };
+    img.src = a.src;
+    return '';
+  };
   let menuOpen = null;
   const hudCache = {};
 
@@ -89,7 +116,10 @@ export function createUI(root, game, { embedded = false } = {}) {
       h('div', { class: 'tt-menu' },
         campaign() ? button(`🗺 Chiến dịch  ·  ★ ${totalStars()}/${stages().length * 3}`, worldMap, { class: 'primary' }) : null,
         button(campaign() ? '▶ Chơi tự do (qua mọi vùng)' : '▶ Bắt đầu lượt mới', () => start(), { class: campaign() ? '' : 'primary' }),
-        button(`⚒ Lò Rèn  ·  ${save.ash} Tro`, forge),
+        sys().forge ? button(`⚒ Lò Rèn  ·  ${save.ash} Tro`, forge) : null,
+        sys().skillbook ? button('📜 Thư viện kỹ năng', skillbook) : null,
+        sys().shrine ? button(`⛩ Đền ước nguyện${save.pendingBoon ? ' ✓' : ''}`, shrine) : null,
+        sys().quests ? button(`📋 Nhiệm vụ${save.quest ? ` · ${questLabel(save.quest)}` : ''}`, quests) : null,
         button('? Cách chơi', howto),
         button('⚙ Cài đặt', () => settings(title)),
         coarse() && document.fullscreenEnabled && !document.fullscreenElement ? button('⛶ Toàn màn hình', () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}).finally(title)) : null,
@@ -135,7 +165,7 @@ export function createUI(root, game, { embedded = false } = {}) {
           );
         })),
       ))),
-      h('div', { class: 'tt-menu row' }, button('← Màn hình chính', title), button(`⚒ Lò Rèn · ${save.ash} Tro`, () => forge(worldMap))),
+      h('div', { class: 'tt-menu row' }, button('← Màn hình chính', title), sys().forge ? button(`⚒ Lò Rèn · ${save.ash} Tro`, () => forge(worldMap)) : null),
     ));
   }
   function stageBrief(id) {
@@ -215,6 +245,7 @@ export function createUI(root, game, { embedded = false } = {}) {
         c.levelAfter > c.levelBefore ? h('div', {}, h('span', {}, 'Lên cấp!'), h('strong', { class: 'win' }, `Cấp ${c.levelBefore} → ${c.levelAfter}`)) : null,
         c.rewardAsh ? h('div', {}, h('span', {}, 'Thưởng chinh phục'), h('strong', {}, `+${c.rewardAsh} Tro`)) : null,
         h('div', {}, h('span', {}, 'Kẻ địch đã hạ'), h('strong', {}, r.kills)),
+        r.questDone ? h('div', {}, h('span', {}, '📋 Nhiệm vụ xong'), h('strong', { class: 'win' }, `+${r.questDone.reward} Tro`)) : null,
         h('div', {}, h('span', {}, 'Thời gian'), h('strong', {}, fmtTime(r.time))),
       ),
       levelBar(),
@@ -251,6 +282,62 @@ export function createUI(root, game, { embedded = false } = {}) {
       h('p', { class: 'tt-dim' }, `Bạn có ${save.ash} Tro. Tro rơi ra khi hạ kẻ địch và chỉ được giữ lại khi bạn tới cổng ra của một vùng.`),
       list,
       h('div', { class: 'tt-menu row' }, button('← Quay lại', back)),
+    ));
+  }
+
+  // ---------------------------------------------------------------- cơ chế trong game: thư viện kỹ năng, đền ước nguyện, nhiệm vụ
+  const sys = () => systemsOf(project());
+  function skillbook() {
+    const p = project();
+    const pool = unlockedPool();
+    const pick = (kind, id) => { save.start[kind] = id; persist(); sfx('pickup'); skillbook(); };
+    const curS = pool.skills.includes(save.start.skill) ? save.start.skill : p.hero.startSkill;
+    const curW = pool.weapons.includes(save.start.weapon) ? save.start.weapon : p.hero.startWeapon;
+    show(h('div', { class: 'tt-panel' },
+      h('h2', {}, '📜 Thư viện kỹ năng'),
+      h('p', { class: 'tt-dim' }, 'Chọn kỹ năng phím K và vũ khí mang theo khi bắt đầu lượt mới. Mở khoá thêm ở Lò Rèn.'),
+      h('h3', {}, 'Kỹ năng (phím K)'),
+      h('div', { class: 'tt-cards' }, ...pool.skills.map((id) => h('button', { type: 'button', class: `tt-card${id === curS ? ' on' : ''}`, onclick: () => pick('skill', id) }, h('img', { src: iconSrc(p.skills[id]?.icon ?? p.skills[id]?.kind ?? id), alt: '' }), h('strong', {}, p.skills[id]?.name ?? id), h('span', {}, id === curS ? '✓ Đang mang' : p.skills[id]?.desc ?? '')))),
+      h('h3', {}, 'Vũ khí'),
+      h('div', { class: 'tt-cards' }, ...pool.weapons.map((id) => h('button', { type: 'button', class: `tt-card${id === curW ? ' on' : ''}`, onclick: () => pick('weapon', id) }, h('img', { src: iconSrc(p.weapons[id]?.icon ?? id), alt: '' }), h('strong', {}, p.weapons[id]?.name ?? id), h('span', {}, id === curW ? '✓ Đang mang' : '')))),
+      h('div', { class: 'tt-menu row' }, button('← Quay lại', title)),
+    ));
+  }
+  function shrine() {
+    const cost = sys().shrineCost;
+    const pending = BOONS.find((b) => b.id === save.pendingBoon);
+    show(h('div', { class: 'tt-panel tt-small' },
+      h('h2', {}, '⛩ Đền ước nguyện'),
+      h('p', { class: 'tt-dim' }, pending ? `Lời ước đã thành: "${pending.name}" - ${pending.desc} (có hiệu lực ở lượt chơi tới).` : `Dâng ${cost} Tro để nhận một phúc lành ngẫu nhiên cho lượt chơi tới. Bạn có ${save.ash} Tro.`),
+      h('div', { class: 'tt-menu' },
+        pending ? null : button(`🙏 Dâng ${cost} Tro`, () => {
+          if (save.ash < cost) return sfx('warn');
+          save.ash -= cost;
+          save.pendingBoon = BOONS[Math.floor(Math.random() * BOONS.length)].id;
+          persist();
+          sfx('pickup');
+          shrine();
+        }, { disabled: save.ash < cost, class: 'primary' }),
+        button('← Quay lại', title)),
+    ));
+  }
+  const questLabel = (q) => ({ kills: `Hạ ${q.n} kẻ địch`, biome: `Tới vùng ${q.n + 1}`, win: 'Thắng một lượt', noflask: 'Thắng không dùng bình máu', gold: `Gom ${q.n} vàng` }[q.kind] ?? '');
+  function quests() {
+    const n = project().biomes.length;
+    const seed = save.best.runs;
+    const all = [
+      { kind: 'kills', n: 15 + (seed % 4) * 10, reward: 20 + (seed % 4) * 10 },
+      { kind: 'biome', n: Math.min(n - 1, 1 + (seed % Math.max(1, n - 1))), reward: 25 + 10 * Math.min(n - 1, 1 + (seed % Math.max(1, n - 1))) },
+      { kind: 'gold', n: 100 + (seed % 3) * 80, reward: 25 + (seed % 3) * 10 },
+      { kind: 'win', n: 1, reward: 80 },
+      { kind: 'noflask', n: 1, reward: 140 },
+    ];
+    const offers = [all[seed % 3], all[(seed + 1) % 3], all[3 + (seed % 2)]];
+    show(h('div', { class: 'tt-panel' },
+      h('h2', {}, '📋 Bảng nhiệm vụ'),
+      h('p', { class: 'tt-dim' }, save.quest ? `Đang làm: ${questLabel(save.quest)} → thưởng ${save.quest.reward} Tro.` : 'Nhận một nhiệm vụ - hoàn thành trong một lượt chơi để được thưởng Tro.'),
+      h('div', { class: 'tt-cards' }, ...offers.map((q) => h('button', { type: 'button', class: `tt-card${save.quest && save.quest.kind === q.kind && save.quest.n === q.n ? ' on' : ''}`, onclick: () => { save.quest = q; persist(); sfx('pickup'); quests(); } }, h('strong', {}, questLabel(q)), h('span', {}, `Thưởng ${q.reward} Tro`)))),
+      h('div', { class: 'tt-menu row' }, save.quest ? button('Bỏ nhiệm vụ', () => { save.quest = null; persist(); quests(); }) : null, button('← Quay lại', title)),
     ));
   }
 
@@ -347,11 +434,17 @@ export function createUI(root, game, { embedded = false } = {}) {
           scene.continueRun(boon.id);
         } }, h('img', { src: icons.scroll, alt: '' }), h('strong', {}, boon.name), h('span', {}, boon.desc))),
       ),
-      h('h3', {}, `Cửa hàng · ${run.gold} vàng`),
-      h('div', { class: 'tt-menu row' },
+      sys().shop ? h('h3', {}, `Cửa hàng · ${run.gold} vàng`) : null,
+      sys().shop ? h('div', { class: 'tt-menu row' },
         shop('Đổi vũ khí ngẫu nhiên', 'reroll', 120),
         shop('+1 bình máu', 'flask', 200),
-      ),
+      ) : null,
+      sys().gamble ? h('div', { class: 'tt-menu row' },
+        button(`🎲 Rương may rủi - ${sys().gambleCost} vàng`, () => {
+          const msg = scene.gambleAtRest();
+          if (msg) toast(msg);
+          rest({ run: scene.run, offers, next });
+        }, { disabled: run.gold < sys().gambleCost })) : null,
     ));
   }
 
@@ -416,7 +509,7 @@ export function createUI(root, game, { embedded = false } = {}) {
     if (hudCache.skill !== d.skill) {
       hudCache.skill = d.skill;
       const s = p.skills[d.skill];
-      $('.tt-skill img', hud).src = icons[s?.icon ?? s?.kind ?? d.skill] ?? '';
+      $('.tt-skill img', hud).src = iconSrc(s?.icon ?? s?.kind ?? d.skill);
       $('.tt-skill .tt-name', hud).textContent = s?.name ?? '';
     }
     $('.tt-skill .tt-cd', hud).style.height = `${Math.max(0, 1 - d.skillReady) * 100}%`;
@@ -426,7 +519,7 @@ export function createUI(root, game, { embedded = false } = {}) {
     const box = $('.tt-xslots', hud);
     if (hudCache.xslots !== xkey) {
       hudCache.xslots = xkey;
-      box.replaceChildren(...xs.map((x) => h('div', { class: `tt-xslot${x.off ? ' off' : ''}`, title: x.name }, h('div', { class: 'tt-cd' }), h('span', { class: 'tt-key' }, x.key), h('span', { class: 'tt-xname' }, x.name.slice(0, 6)))));
+      box.replaceChildren(...xs.map((x) => h('div', { class: `tt-xslot${x.off ? ' off' : ''}`, title: x.name }, h('div', { class: 'tt-cd' }), x.icon ? h('img', { class: 'tt-xicon', src: iconSrc(x.icon), alt: '' }) : null, h('span', { class: 'tt-key' }, x.key), h('span', { class: 'tt-xname' }, x.name.slice(0, 6)))));
     }
     xs.forEach((x, i) => { const cd = box.children[i]?.querySelector('.tt-cd'); if (cd) cd.style.height = `${Math.max(0, 1 - x.ready) * 100}%`; });
     const boss = $('.tt-boss', hud);
@@ -543,6 +636,7 @@ export function createUI(root, game, { embedded = false } = {}) {
   game.events.on('minimap', drawMinimap);
   game.events.on('biome', (b) => {
     setText($('.tt-biome', hud), 'biome', `${b.index + 1}/${b.total} · ${b.name}`);
+    if (project().meta?.lab) return; // khung xem kỹ năng: không hiện tên vùng mỗi lần sửa
     const banner = h('div', { class: 'tt-banner' }, h('small', {}, `Vùng ${b.index + 1}`), b.name);
     root.append(banner);
     setTimeout(() => banner.remove(), 2600);

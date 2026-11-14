@@ -321,6 +321,7 @@ export class Player {
   finishHeal() {
     this.state = 'normal';
     this.run.flasks--;
+    this.run.flasksUsed = (this.run.flasksUsed ?? 0) + 1;
     const amount = Math.round(this.run.maxHp * 0.45);
     this.run.hp = Math.min(this.run.maxHp, this.run.hp + amount);
     this.rally = 0;

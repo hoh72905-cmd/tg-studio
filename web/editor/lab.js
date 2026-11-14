@@ -4,7 +4,8 @@ import { currentAbility, focusAbility, labProject } from './forge.js';
 import { h } from './ui.js';
 import { TOOLS, eachTool } from '../runtime/abilities.js';
 
-const opts = { every: 1.6, auto: true, dummies: 3, view: null };
+export const labOpts = { every: 1.6, auto: true, dummies: 3, view: null };
+const opts = labOpts;
 let frame = null;
 let sig = '';
 let lastProject = null;
@@ -31,6 +32,15 @@ function reload(project) {
 window.addEventListener('message', (e) => {
   if (frame && e.source === frame.contentWindow && e.data?.type === 'tg-ready') frame.contentWindow.postMessage({ type: 'tg-project', project: lastProject }, '*');
 });
+
+/** Nhúng khung sàn thử vào một chỗ (Xưởng kỹ năng); đã nhúng sẵn thì chỉ cập nhật nóng. */
+export function mountLabPreview(stage, project) {
+  if (frame && frame.parentElement === stage && frame.isConnected) return labRefresh(project);
+  frame = h('iframe', { class: 'play-frame lab-frame', id: 'lab-frame', title: 'Xem kỹ năng trực tiếp', allow: 'fullscreen; gamepad; autoplay' });
+  stage.replaceChildren(frame);
+  reload(project);
+}
+export const labCastNow = () => frame?.contentWindow?.postMessage({ type: 'tg-lab-cast' }, '*');
 
 export function labPanel(host, project, changed, { go } = {}) {
   const redraw = () => labPanel(host, project, changed, { go });

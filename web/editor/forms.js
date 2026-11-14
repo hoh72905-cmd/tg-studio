@@ -2,7 +2,7 @@
 import { abilityAssignBox } from './forge.js';
 import { setSelection } from './selection.js';
 import { enemyPreview, ICONS, makeStrip } from '../runtime/art.js';
-import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES } from '../runtime/defaults.js';
+import { ARCHETYPES, GENRES, TD_CHARACTERS, TD_CREATURES, SYSTEMS, systemsOf } from '../runtime/defaults.js';
 import { THEMES } from '../runtime/themes.js';
 import { animCanvas, assetInfo, imageOptions } from './assets.js';
 import { draggable, dropZone } from './studio.js';
@@ -472,7 +472,23 @@ export function upgradesPanel(host, project, changed) {
       : h('div', { class: 'muted small' }, { vigor: '+20 máu tối đa mỗi cấp', flask: '+1 bình máu mỗi cấp', might: '+8% sát thương mỗi cấp' }[up.id]),
     h('button', { class: 'btn small danger', type: 'button', onclick: () => (project.upgrades.splice(i, 1), changed('upgrades'), upgradesPanel(host, project, changed)) }, 'Xoá'),
   ));
+  const sys = systemsOf(project);
+  const setSys = (k, v) => { project.systems = { ...(project.systems ?? {}), [k]: v }; changed('systems'); upgradesPanel(host, project, changed); };
+  const systemsCard = card('🎮 Cơ chế trong game - bật những gì người chơi được dùng',
+    h('p', { class: 'muted' }, 'Ngoài Lò Rèn, thêm các cơ chế khác vào menu chính / trạm nghỉ. Bật xong bấm ▶ Chơi thử để xem.'),
+    h('div', { class: 'sys-grid' }, ...Object.entries(SYSTEMS).map(([k, x]) => {
+      const cb = h('input', { type: 'checkbox', 'data-system': k });
+      cb.checked = Boolean(sys[k]);
+      cb.addEventListener('change', () => setSys(k, cb.checked));
+      return h('label', { class: `sys-card${sys[k] ? ' on' : ''}` },
+        h('span', { class: 'sys-head' }, cb, h('span', { class: 'sys-icon' }, x.icon), h('strong', {}, x.name)),
+        h('small', { class: 'muted' }, x.desc),
+        k === 'shrine' && sys[k] ? field('Giá mỗi lần ước (Tro)', (() => { const i = h('input', { type: 'number', min: 1, max: 9999, value: sys.shrineCost }); i.addEventListener('change', () => setSys('shrineCost', Math.max(1, Number(i.value) || 30))); return i; })()) : null,
+        k === 'gamble' && sys[k] ? field('Giá mở rương (vàng)', (() => { const i = h('input', { type: 'number', min: 1, max: 9999, value: sys.gambleCost }); i.addEventListener('change', () => setSys('gambleCost', Math.max(1, Number(i.value) || 60))); return i; })()) : null);
+    })));
   host.replaceChildren(h('section', { class: 'main wide' },
+    systemsCard,
+    !sys.forge ? h('p', { class: 'muted' }, '⚒ Lò Rèn đang tắt - người chơi không thấy nâng cấp bên dưới.') : null,
     card('Lò Rèn - nâng cấp vĩnh viễn (mua bằng Tro giữa các lượt chơi)',
       h('p', { class: 'muted' }, 'Vũ khí / kỹ năng có nâng cấp "mở khoá" sẽ chỉ xuất hiện trong rương và bệ vũ khí sau khi người chơi mua nâng cấp đó.'),
       ...rows,

@@ -323,6 +323,7 @@ function show(id) {
   }
   if (id !== 'advisor' && stopBot()) paneEls.advisor.replaceChildren(); // rời Cố vấn khi bot đang chơi: tắt bot
   if (id !== 'lab' && tab === 'lab') paneEls.lab.replaceChildren(); // rời Sàn thử: tắt game thử (không chạy ngầm)
+  if (id !== 'forge' && tab === 'forge') paneEls.forge?.querySelector('.fs-stage')?.replaceChildren(); // rời Xưởng kỹ năng: tắt khung xem
   if (id === 'play' && tab !== 'play') returnTab = tab;
   if (backTo && id === backTo) backTo = null; // nút "← Quay lại chỗ đang chỉnh" sau khi chơi thử
   tab = id;
@@ -918,8 +919,9 @@ function refreshDock(delay = 350) {
   }, delay);
 }
 // đang ở tab Chơi thử thì khung xem song song bị ẩn: dừng nó để hai game không chạy cùng lúc (gây giật)
-const OWN_GAME = ['play', 'lab', 'advisor']; // trang đã có khung game riêng: tạm dừng khung xem song song
+const OWN_GAME = ['play', 'lab', 'advisor', 'forge']; // trang đã có khung game riêng: tạm dừng khung xem song song
 function syncDock() {
+  document.body.classList.toggle('own-game', OWN_GAME.includes(tab));
   if (!dockOpen) return;
   if (OWN_GAME.includes(tab)) {
     if (dockFrame) dock.querySelector('.dock-frame').replaceChildren();
@@ -945,7 +947,7 @@ $('#dock-full').addEventListener('click', () => testCurrent());
 store.on((reason) => {
   if (reason !== 'saved') return;
   refreshDock();
-  if (tab === 'lab') labRefresh(store.project);
+  if (tab === 'lab' || tab === 'forge') labRefresh(store.project);
 });
 window.addEventListener('tg-selection', () => refreshDock(150));
 // thanh kéo đổi độ rộng khung xem song song

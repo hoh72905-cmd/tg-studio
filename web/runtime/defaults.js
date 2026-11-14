@@ -117,6 +117,17 @@ const UPGRADES = [
   { id: 'unlock-bomb', name: 'Mở khoá: Bom Lửa', desc: 'Bom Lửa có thể xuất hiện.', max: 1, cost: [80, 0], unlock: 'bomb' },
 ];
 
+/** Cơ chế trong game (bật / tắt ở trang Lò Rèn & cơ chế): Lò Rèn, cửa hàng, đền ước nguyện, thư viện kỹ năng, nhiệm vụ, rương may rủi. */
+export const SYSTEMS = {
+  forge: { icon: '⚒', name: 'Lò Rèn', desc: 'Menu chính: tiêu Tro mua nâng cấp vĩnh viễn (máu, bình máu, sát thương, mở khoá vũ khí / kỹ năng).', def: true },
+  shop: { icon: '🛒', name: 'Cửa hàng trạm nghỉ', desc: 'Trạm nghỉ giữa hai vùng: tiêu vàng đổi vũ khí, mua bình máu, hồi máu.', def: true },
+  shrine: { icon: '⛩', name: 'Đền ước nguyện', desc: 'Menu chính: dâng Tro để nhận một phúc lành ngẫu nhiên cho lượt chơi tới.', def: false },
+  skillbook: { icon: '📜', name: 'Thư viện kỹ năng', desc: 'Menu chính: chọn kỹ năng phím K và vũ khí mang theo khi bắt đầu lượt (trong số đã mở khoá).', def: false },
+  quests: { icon: '📋', name: 'Bảng nhiệm vụ', desc: 'Menu chính: nhận 1 nhiệm vụ (hạ N kẻ địch, tới vùng X, thắng không dùng bình máu...) - xong được thưởng Tro.', def: false },
+  gamble: { icon: '🎲', name: 'Rương may rủi', desc: 'Trạm nghỉ: trả vàng mở rương - có thể ra phúc lành, vàng gấp đôi, hồi máu... hoặc trống rỗng.', def: false },
+};
+export const systemsOf = (p) => ({ ...Object.fromEntries(Object.entries(SYSTEMS).map(([k, x]) => [k, x.def])), shrineCost: 30, gambleCost: 60, ...(p?.systems ?? {}) });
+
 // Phúc lành chọn ở trạm nghỉ giữa hai vùng
 export const BOONS = [
   { id: 'brutality', name: 'Cuộn Bạo Lực', desc: '+15% sát thương vũ khí chính.' },

@@ -10,6 +10,9 @@ const DEFAULTS = {
   best: { biome: 0, kills: 0, wins: 0, runs: 0 },
   campaign: { stars: {}, xp: 0, seen: {} },
   settings: { sfx: 0.7, music: 0.35, shake: true, fill: false },
+  pendingBoon: null,
+  start: { skill: null, weapon: null },
+  quest: null,
 };
 
 function load() {
@@ -23,6 +26,7 @@ function load() {
         best: { ...DEFAULTS.best, ...raw.best },
         campaign: { stars: {}, xp: 0, seen: {}, ...raw.campaign },
         settings: { ...DEFAULTS.settings, ...raw.settings },
+        start: { ...DEFAULTS.start, ...raw.start },
       };
     }
   } catch {

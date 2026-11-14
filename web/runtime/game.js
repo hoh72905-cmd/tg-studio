@@ -1,7 +1,7 @@
 // Màn chơi chính: dựng bản đồ, sinh vật thể, xử lý chiến đấu, đạn, vật phẩm, lượt chơi (chết là chơi lại).
 // Giao diện (HUD, menu) là HTML, nói chuyện với scene qua this.game.events.
 import { playMusic, sfx } from './audio.js';
-import { BOONS, GRAVITY, VIEW_H, VIEW_W, upgradeCost } from './defaults.js';
+import { BOONS, GRAVITY, VIEW_H, VIEW_W, systemsOf, upgradeCost } from './defaults.js';
 import { Enemy } from './enemies.js';
 import { themeOf } from './themes.js';
 import { biomeIndexOf, levelBonus, levelInfo, nextStage, stageById, starsFor, starsOf, xpFor } from './campaign.js';
@@ -96,6 +96,7 @@ export class GameScene extends Phaser.Scene {
       weapon: hero.startWeapon,
       skill: hero.startSkill,
       boons: {},
+      flasksUsed: 0,
       started: performance.now(),
       seed: Math.floor(Math.random() * 1e9),
       xp: 0,
@@ -106,6 +107,17 @@ export class GameScene extends Phaser.Scene {
   /** Bắt đầu lượt chơi: tự do (đi qua mọi vùng) hoặc một màn của chiến dịch (stageId). */
   startRun(stageId = null) {
     this.run = this.newRun();
+    // cơ chế trong game: thư viện kỹ năng (chọn đồ mang theo) + đền ước nguyện (phúc lành đã cầu)
+    const sys = systemsOf(project());
+    const pool = unlockedPool();
+    if (sys.skillbook && save.start.skill && pool.skills.includes(save.start.skill)) this.run.skill = save.start.skill;
+    if (sys.skillbook && save.start.weapon && pool.weapons.includes(save.start.weapon)) this.run.weapon = save.start.weapon;
+    if (save.pendingBoon && BOONS.some((b) => b.id === save.pendingBoon)) {
+      this.applyBoon(save.pendingBoon);
+      this.run.hp = this.run.maxHp;
+      this.run.flasks = this.run.maxFlasks;
+      save.pendingBoon = null;
+    }
     const stage = stageId ? stageById(stageId) : null;
     this.run.stage = stage;
     if (stage) this.run.biome = biomeIndexOf(stage);
@@ -376,13 +388,7 @@ export class GameScene extends Phaser.Scene {
   /** Gọi từ trạm nghỉ: áp dụng phúc lành rồi sang vùng tiếp theo. */
   continueRun(boonId) {
     const run = this.run;
-    if (boonId) {
-      run.boons[boonId] = (run.boons[boonId] ?? 0) + 1;
-      if (boonId === 'survival') {
-        run.maxHp += 30;
-      }
-      if (boonId === 'flaskplus') run.maxFlasks += 1;
-    }
+    if (boonId) this.applyBoon(boonId);
     run.hp = run.maxHp;
     run.flasks = run.maxFlasks;
     run.biome++;
@@ -390,6 +396,28 @@ export class GameScene extends Phaser.Scene {
     this.scene.resume();
     input.flush();
     this.buildLevel(run.biome);
+  }
+
+  applyBoon(boonId) {
+    const run = this.run;
+    run.boons[boonId] = (run.boons[boonId] ?? 0) + 1;
+    if (boonId === 'survival') run.maxHp += 30;
+    if (boonId === 'flaskplus') run.maxFlasks += 1;
+  }
+
+  /** Rương may rủi ở trạm nghỉ: trả vàng, nhận ngẫu nhiên. Trả về chữ mô tả kết quả (hoặc null nếu không đủ vàng). */
+  gambleAtRest() {
+    const run = this.run;
+    const cost = systemsOf(project()).gambleCost;
+    if (run.gold < cost) return null;
+    run.gold -= cost;
+    const r = Math.random();
+    if (r < 0.25) { const b = BOONS[Math.floor(Math.random() * BOONS.length)]; this.applyBoon(b.id); sfx('pickup'); return `✨ Phúc lành: ${b.name}!`; }
+    if (r < 0.45) { run.gold += cost * 2; sfx('coin'); return `💰 Trúng ${cost * 2} vàng!`; }
+    if (r < 0.65) { run.maxHp += 10; run.hp = run.maxHp; sfx('pickup'); return '❤ +10 máu tối đa!'; }
+    if (r < 0.75) { run.maxFlasks += 1; run.flasks += 1; sfx('pickup'); return '🧪 +1 bình máu!'; }
+    sfx('warn');
+    return '🕸 Rương trống rỗng…';
   }
 
   buyAtRest(item) {
@@ -432,8 +460,17 @@ export class GameScene extends Phaser.Scene {
       save.ash += rewardAsh;
       campaignResult = { stage: run.stage, stars, prevStars, xp: run.xp, levelBefore: before.level, levelAfter: after.level, rewardAsh, next: victory ? nextStage(run.stage.id) : null };
     }
+    // bảng nhiệm vụ: xong nhiệm vụ đang nhận → thưởng Tro
+    let questDone = null;
+    const q = save.quest;
+    if (q && systemsOf(project()).quests) {
+      const reached = run.biome + (victory ? 1 : 0);
+      const ok = { kills: run.kills >= q.n, biome: reached >= q.n, win: victory, noflask: victory && !(run.flasksUsed > 0), gold: run.gold >= q.n }[q.kind];
+      if (ok) { save.ash += q.reward; questDone = q; save.quest = null; }
+    }
     persist();
     this.emit('results', {
+      questDone,
       campaign: campaignResult,
       victory,
       kills: run.kills,
@@ -1188,7 +1225,7 @@ export class GameScene extends Phaser.Scene {
     const now = this.time.now;
     const ready = (k) => ((this.slotCd?.[k] ?? 0) > now ? 1 - ((this.slotCd[k] - now) / (this.slotCdLen?.[k] || 1000)) : 1);
     return Object.entries({ ...SLOT_DEFAULTS, ...(hero.slots ?? {}) }).filter(([k, b]) => (['U', 'I', 'O'].includes(k) && b) || nameOf(b) && !['K'].includes(k) && (b.startsWith('ability:') || k !== 'J'))
-      .map(([k, b]) => ({ key: k, name: nameOf(b) ?? { attack: 'Chém', roll: 'Lăn', skill: 'Kỹ năng K' }[b] ?? '', ready: ready(k), off: off.has(k) }));
+      .map(([k, b]) => ({ key: k, name: nameOf(b) ?? { attack: 'Chém', roll: 'Lăn', skill: 'Kỹ năng K' }[b] ?? '', icon: b.startsWith('ability:') ? p.abilities?.[b.slice(8)]?.icon : null, ready: ready(k), off: off.has(k) }));
   }
 
   // ================================================================ vòng lặp
@@ -1235,7 +1272,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       if (this.scripts?.enemyUpdate(enemy, dt)) continue; // mã của kẻ địch tự điều khiển khung này
-      enemy.update(dt, this.hiddenUntil > this.time.now ? HIDDEN : player); // tàng hình: kẻ địch không thấy người chơi
+      enemy.update(dt, this.decoy?.until > this.time.now ? this.decoy : this.hiddenUntil > this.time.now ? HIDDEN : player); // mồi nhử / tàng hình: kẻ địch không thấy người chơi
     }
     this.enemies = this.enemies.filter((e) => !e.dead || e.sprite.active);
     this.updateProjectiles(dt);

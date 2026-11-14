@@ -188,9 +188,12 @@ export function runLab(game, scene) {
     if (performance.now() - last < (lab.every ?? 1.6) * 1000) return;
     last = performance.now();
     if (lab.trigger === 'key') {
-      if (project().skills[lab.ability]) s.run.skill = lab.ability;
-      pl.skillCd = 0;
-      pl.useSkill();
+      // tung đúng kỹ năng đang thiết kế (kể cả khi chưa gắn nút nào)
+      if (!s.scripts?.castAbility(lab.ability)) {
+        if (project().skills[lab.ability]) s.run.skill = lab.ability;
+        pl.skillCd = 0;
+        pl.useSkill();
+      }
     } else if (lab.trigger === 'attack') press('attack', 80);
     else if (lab.trigger === 'jump') press('jump', 120);
     else if (lab.trigger === 'roll') press('roll', 80);

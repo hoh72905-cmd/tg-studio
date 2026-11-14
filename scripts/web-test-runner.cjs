@@ -506,7 +506,8 @@ app.whenReady().then(async () => {
       check('Kỹ năng cho cả nhân vật, kẻ địch và môi trường', await js(`(() => { const all = Object.values(TG_EDITOR.store.project.abilities); return all.some((a) => a.users?.hero) && all.some((a) => a.owner !== 'env' && a.users.enemies.length) && all.some((a) => a.owner === 'env'); })()`));
       // trộn 2 kỹ năng nhân vật
       const heroIds = await js(`Object.entries(TG_EDITOR.store.project.abilities).filter(([, a]) => a.owner !== 'env' && a.users.hero).map(([id]) => id)`);
-      for (const id of heroIds) await js(`(document.querySelector('[data-ability="${id}"] input[type=checkbox]').click(), true)`);
+      await js(`(document.querySelector('#forge-mix-mode').click(), true)`);
+      for (const id of heroIds) await js(`(document.querySelector('[data-mix="${id}"]').click(), true)`);
       await sleep(150);
       await js(`(document.querySelector('#forge-mix').click(), true)`);
       await sleep(200);
@@ -587,6 +588,107 @@ app.whenReady().then(async () => {
       await js(`([...document.querySelectorAll('[data-forge-preset]')].find((b) => b.dataset.forgePreset.includes('Đòn thứ ba')).click(), true)`);
       await sleep(200);
       check('Dụng cụ biến đếm + "nếu biến ≥" + mã tự viết / dùng kỹ năng khác có trong hộp đồ nghề', await js(`(document.querySelector('#forge-code')?.textContent ?? '').includes('tg.vars["tamlien"]') && ['setvar', 'use', 'code', 'sticker'].every((t) => document.querySelector('#forge-toolbox [data-tool="' + t + '"]'))`));
+      // Xưởng kỹ năng v3: khung xem trực tiếp ngay trong xưởng + ⭐ đồ nghề tự tạo + thu gọn khối + chọn bằng hình
+      await waitFor(() => frameOf('lab=1') && frameOf('lab=1').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && window.TG_PROJECT?.meta?.lab)`), 20000, 'xem trực tiếp trong xưởng');
+      {
+        const lf = frameOf('lab=1');
+        let ok = false;
+        for (let i = 0; i < 40 && !ok; i++) { await sleep(150); ok = await lf.executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.projectiles.length > 0 || s.children.list.some((o) => String(o.texture?.key).startsWith('st-')) || s.enemies.some((e) => e.hp < e.maxHp); })()`); }
+        check('▶ Xưởng kỹ năng có khung xem trực tiếp: đang lắp là thấy nhân vật tung chiêu (không phải vào trang khác)', ok && await js(`!!document.querySelector('.fs-stage #lab-frame') && !document.querySelector('.preview-dock:not([hidden])')?.offsetWidth`));
+      }
+      const fid3 = await js(`TG_EDITOR.store.project.abilities ? Object.keys(TG_EDITOR.store.project.abilities).at(-1) : null`);
+      await js(`(document.querySelector('[data-fold="0"]').click(), true)`);
+      await sleep(100);
+      check('▾ Thu gọn khối: chỉ còn một dòng tóm tắt', await js(`document.querySelector('[data-block-path="0"]').classList.contains('collapsed') && !document.querySelector('[data-block-path="0"] .forge-tool-body')`));
+      await js(`(document.querySelector('[data-fold="0"]').click(), true)`);
+      await sleep(100);
+      const stickerPath = await js(`(() => { const el = [...document.querySelectorAll('[data-tool-type="sticker"]')][0]; return el?.dataset.blockPath; })()`);
+      await js(`(document.querySelector('[data-block-path="${stickerPath}"] .vp-btn[data-param="sprite"]').click(), true)`);
+      await sleep(100);
+      const nItems = await js(`document.querySelectorAll('[data-block-path="${stickerPath}"] .vp-item canvas').length`);
+      await js(`(document.querySelector('[data-block-path="${stickerPath}"] .vp-item[data-vp-value="st:star"]').click(), true)`);
+      await sleep(150);
+      check('🖼 Chọn hình bằng bảng ảnh xem trước (không phải danh sách chữ)', nItems >= 10 && await js(`(() => { const a = TG_EDITOR.store.project.abilities[${JSON.stringify(fid3)}]; let f = null; const walk = (l) => l.forEach((x) => { if (x.t === 'sticker' && x.sprite === 'st:star') f = x; for (const k of ['fly', 'before', 'hit', 'end', 'do', 'else']) if (Array.isArray(x[k])) walk(x[k]); }); walk(a.actions); return !!f; })()`), String(nItems));
+      // ⭐ gom khối thành đồ nghề → xuất hiện trong hộp đồ nghề → lắp vào kỹ năng khác
+      await js(`(() => { window.prompt = () => 'Cầu sét của tôi'; window.alert = () => {}; return true; })()`);
+      await js(`(document.querySelector('[data-block-path="0"] [data-save-tool]').click(), true)`);
+      await sleep(200);
+      const toolId = await js(`Object.keys(TG_EDITOR.store.project.toolkit ?? {})[0] ?? null`);
+      check('⭐ Gom một khối thành đồ nghề của tôi (hiện trong hộp đồ nghề)', !!toolId && await js(`!!document.querySelector('#forge-toolbox [data-tool="custom:${toolId}"]')`));
+      await js(`(document.querySelector('[data-forge-new="char"]').click(), true)`);
+      await sleep(200);
+      await js(`(document.querySelector('#forge-toolbox [data-tool="custom:${toolId}"]').click(), true)`);
+      await sleep(200);
+      check('Lắp đồ nghề tự tạo vào kỹ năng mới: mã sinh ra có nội dung đồ nghề', await js(`(() => { const p = TG_EDITOR.store.project; const id = Object.keys(p.abilities).at(-1); const a = p.abilities[id]; return a.actions[0]?.t === 'custom' && a.actions[0].tool === ${JSON.stringify(toolId)} && (document.querySelector('#forge-code')?.textContent ?? '').length > 60 && document.querySelector('#forge-code').textContent.includes('Cầu sét'); })()`), await js(`document.querySelector('#forge-code')?.textContent`));
+      await js(`(document.querySelector('[data-edit-tool="${toolId}"]').click(), true)`);
+      await sleep(200);
+      await js(`(document.querySelector('[data-slot-add=""]').click(), true)`);
+      await js(`(document.querySelector('#forge-toolbox [data-tool="shake"]').click(), true)`);
+      await sleep(200);
+      check('✏ Sửa đồ nghề: lắp thêm dụng cụ vào bên trong, khung xem chuyển sang thử đồ nghề', await js(`TG_EDITOR.store.project.toolkit[${JSON.stringify(toolId)}].actions.some((x) => x.t === 'shake') && !!document.querySelector('#tool-done') && document.querySelector('.fs-ph').textContent.includes('Thử đồ nghề')`));
+      await js(`(document.querySelector('#tool-done').click(), true)`);
+      await sleep(150);
+      await shot('00e3-forge-tools');
+      // v3.1: thanh trượt sống, biểu tượng / động tác bằng hình, cơ chế mới, cơ chế mã, bàn trộn
+      await js(`(document.querySelector('[data-ability="${fid3}"]').click(), true)`);
+      await sleep(200);
+      {
+        const path = await js(`[...document.querySelectorAll('[data-block-path]')].find((b) => b.querySelector('[data-range="damage"]'))?.dataset.blockPath ?? null`);
+        await js(`(() => { const r = document.querySelector('[data-block-path="${path}"] [data-range="damage"]'); r.value = 33; r.dispatchEvent(new Event('input')); return true; })()`);
+        await sleep(400);
+        check('🎚 Kéo thanh trượt: giá trị đổi ngay (khung xem cập nhật, không cần bấm lưu)', !!path && await js(`(() => { let f = false; const walk = (l) => l.forEach((x) => { if (x.damage === 33) f = true; for (const k of ['fly', 'before', 'hit', 'end', 'do', 'else']) if (Array.isArray(x[k])) walk(x[k]); }); walk(TG_EDITOR.store.project.abilities[${JSON.stringify(fid3)}].actions); return f; })()`));
+      }
+      await js(`(document.querySelector('#forge-icon').click(), true)`);
+      await sleep(100);
+      const iconItems = await js(`document.querySelectorAll('.fs-icon-pick .vp-item').length`);
+      await js(`(document.querySelector('.fs-icon-pick .vp-item[data-vp-value="em:🔥"]').click(), true)`);
+      await sleep(200);
+      check('🔥 Biểu tượng kỹ năng: chọn trong hơn 100 hình (emoji, hình vẽ sẵn, hình tự vẽ / nhập) - hiện trên thanh kỹ năng trong game', iconItems > 100 && await js(`TG_EDITOR.store.project.abilities[${JSON.stringify(fid3)}].icon === 'em:🔥' && (TG_EDITOR.store.project.skills[${JSON.stringify(fid3)}]?.icon ?? 'em:🔥') === 'em:🔥'`), String(iconItems));
+      // động tác: xem hình nhân diễn, chọn "Bóng mờ"
+      await js(`(document.querySelector('[data-slot-add=""]').click(), true)`);
+      await js(`(document.querySelector('#forge-toolbox [data-tool="pose"]').click(), true)`);
+      await sleep(200);
+      const posePath = await js(`[...document.querySelectorAll('[data-tool-type="pose"]')].at(-1).dataset.blockPath`);
+      await js(`(document.querySelector('[data-block-path="${posePath}"] .vp-btn[data-param="kind"]').click(), true)`);
+      await sleep(100);
+      const nPoses = await js(`document.querySelectorAll('[data-block-path="${posePath}"] .vp-item canvas').length`);
+      await js(`(document.querySelector('[data-block-path="${posePath}"] .vp-item[data-vp-value="custom"]').click(), true)`);
+      await sleep(200);
+      check('🕺 Động tác: 19 kiểu có hình nhân diễn thử, có "Tự vẽ / nhập ảnh" (hiện ô chọn hình + ✏ Vẽ + 📥 Nhập)', nPoses >= 19 && await js(`!!document.querySelector('[data-block-path="${posePath}"] [data-param="sprite"]') && [...document.querySelectorAll('[data-block-path="${posePath}"] .btn')].some((b) => b.textContent.includes('Nhập'))`), String(nPoses));
+      // cơ chế mới: thiên thạch + hố đen + phân thân chạy được trong khung xem
+      await js(`(document.querySelector('[data-forge-new="char"]').click(), true)`);
+      await sleep(200);
+      for (const t of ['meteor', 'vortex', 'strike', 'decoy', 'slam', 'spikes', 'boomerang', 'rage']) { await js(`(document.querySelector('#forge-toolbox [data-tool="${t}"]').click(), true)`); await sleep(60); }
+      await sleep(300);
+      {
+        const ok = await waitFor(() => frameOf('lab=1') && frameOf('lab=1').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && TG_PROJECT?.meta?.lab && Object.values(TG_PROJECT.abilities).some((a) => a.actions.some((x) => x.t === 'meteor')))`), 20000, 'cơ chế mới').then(() => true).catch(() => false);
+        await js(`(document.querySelector('#forge-cast').click(), true)`);
+        await sleep(1800);
+        const lf = frameOf('lab=1');
+        const st = ok && await lf.executeJavaScript(`JSON.stringify({ e: (window.TG_ERRORS ?? []).length + (window.TG_CODE_ERRORS ?? []).length, hurt: TG_GAME.scene.getScene('game').enemies.some((e) => e.hp < e.maxHp), errs: [window.TG_ERRORS, window.TG_CODE_ERRORS] })`);
+        check('☄ Cơ chế mới (thiên thạch, hố đen, sét giáng, phân thân, sóng dậm, gai, phi tiêu hồi, cuồng nộ) chạy trong khung xem không lỗi', !!st && JSON.parse(st).e === 0 && JSON.parse(st).hurt, st);
+      }
+      // 🧬 xây cơ chế mới bằng mã (thanh trượt riêng)
+      await js(`(document.querySelector('#forge-new-mech').click(), true)`);
+      await sleep(300);
+      const mechId = await js(`Object.entries(TG_EDITOR.store.project.toolkit).find(([, d]) => d.mode === 'code')?.[0] ?? null`);
+      check('🧬 Xây cơ chế mới bằng mã: có mã mẫu, thanh trượt riêng, nút AI viết cơ chế', !!mechId && await js(`!!document.querySelector('#tool-code') && document.querySelectorAll('[data-tool-param]').length >= 2 && !!document.querySelector('#forge-ai-mech-run')`));
+      await js(`(document.querySelector('#tool-done').click(), true)`);
+      await sleep(150);
+      await js(`(document.querySelector('[data-forge-new="char"]').click(), true)`);
+      await sleep(150);
+      await js(`(document.querySelector('#forge-toolbox [data-tool="custom:${mechId}"]').click(), true)`);
+      await sleep(250);
+      check('Lắp cơ chế mã vào kỹ năng: thanh trượt riêng hiện trong khối, mã sinh ra chạy mã đó', await js(`!!document.querySelector('[data-tool-type="custom"] [data-param="count"]') && (document.querySelector('#forge-code')?.textContent ?? '').includes('P.count')`));
+      // bàn trộn: chọn bằng thẻ, khung xem chạy bản trộn
+      await js(`(document.querySelector('#forge-mix-mode').click(), true)`);
+      await sleep(150);
+      const mixIds = await js(`[...document.querySelectorAll('[data-mix]')].slice(0, 2).map((b) => b.dataset.mix)`);
+      for (const id of mixIds) await js(`(document.querySelector('[data-mix="${id}"]').click(), true)`);
+      await sleep(300);
+      check('🔀 Bàn trộn: chọn kỹ năng bằng thẻ có thứ tự, khung xem chạy thử bản trộn', await js(`document.querySelectorAll('.fs-mix-card.on').length === 2 && !!document.querySelector('#forge-mix:not([disabled])')`) && await (async () => { await sleep(600); const lf = frameOf('lab=1'); return lf && lf.executeJavaScript(`!!window.TG_PROJECT?.abilities?.__mixtest`); })());
+      await js(`(document.querySelector('#forge-mix-mode').click(), true)`);
+      await sleep(150);
       // Sàn thử kỹ năng: bấm là xem ngay
       await js(`TG_EDITOR.show('lab'), true`);
       await sleep(300);
@@ -598,6 +700,19 @@ app.whenReady().then(async () => {
       check('🧪 Sàn thử kỹ năng: bấm kỹ năng là nhân vật tự tung chiêu vào hình nộm (có hình dán)', cast && await labf.executeJavaScript(`TG_GAME.scene.getScene('game').enemies.some((e) => e.def.name === 'Hình nộm') && TG_GAME.textures.exists('st-rune')`));
       check('Sàn thử chạy không lỗi', await labf.executeJavaScript(`!(window.TG_ERRORS ?? []).length && !(window.TG_CODE_ERRORS ?? []).length`), await labf.executeJavaScript(`JSON.stringify([window.TG_ERRORS, window.TG_CODE_ERRORS])`));
       await shot('00e4-lab');
+      // 🎮 cơ chế trong game ngoài Lò Rèn: đền ước nguyện, thư viện kỹ năng, nhiệm vụ, rương may rủi
+      await js(`TG_EDITOR.show('upgrades'), true`);
+      await sleep(300);
+      for (const k of ['shrine', 'skillbook', 'quests', 'gamble']) { await js(`(document.querySelector('[data-system="${k}"]').click(), true)`); await sleep(120); }
+      check('🎮 Bật thêm cơ chế trong game (đền ước nguyện, thư viện kỹ năng, nhiệm vụ, rương may rủi)', await js(`(() => { const s = TG_EDITOR.store.project.systems ?? {}; return s.shrine && s.skillbook && s.quests && s.gamble && document.querySelectorAll('.sys-card.on').length >= 6; })()`));
+      await js(`TG_EDITOR.show('play'), true`);
+      await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.run && window.TG_PROJECT?.systems)`), 20000, 'chơi thử cơ chế');
+      {
+        const pf2 = frameOf('play.html?embed');
+        const r = await pf2.executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); s.run.gold = 1000; const msg = s.gambleAtRest(); return JSON.stringify({ msg, gold: s.run.gold, sys: !!TG_PROJECT.systems?.gamble }); })()`);
+        const j = JSON.parse(r);
+        check('🎲 Rương may rủi trừ vàng và cho kết quả ngẫu nhiên', j.sys && typeof j.msg === 'string' && j.msg.length > 3 && j.gold !== 1000, r);
+      }
       await js(`(document.querySelector('[data-lab-view="topdown"]').click(), true)`);
       await waitFor(() => frameOf('lab=1') && frameOf('lab=1').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing' && window.TG_PROJECT?.genre === 'topdown')`), 20000, 'sàn thử đi tự do').catch(() => null);
       let tdCast = false;

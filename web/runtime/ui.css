@@ -161,3 +161,6 @@ body.tt-page { display: grid; place-items: center; font-family: "Trebuchet MS", 
 .tt-xslot .tt-cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.6); }
 .tt-xslot .tt-key { position: absolute; top: 0.2cqw; left: 0.4cqw; font-size: 1.2cqw; font-weight: 800; color: #ffd166; }
 .tt-xname { font-size: 1.05cqw; color: #fff; text-align: center; line-height: 1; padding-top: 1cqw; }
+.tt-xslot .tt-xicon { position: absolute; inset: 12%; width: 76%; height: 76%; object-fit: contain; image-rendering: pixelated; opacity: 0.9; }
+.tt-xslot .tt-xicon ~ .tt-xname { position: absolute; bottom: 0.1cqw; left: 0; right: 0; padding: 0; text-shadow: 0 0 2px #000; }
+.tt-card.on { border-color: #ffd166; background: #3c2a56; box-shadow: 0 0 1.2cqw rgba(255, 209, 102, 0.35); }
