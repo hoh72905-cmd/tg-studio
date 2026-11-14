@@ -465,24 +465,41 @@ app.whenReady().then(async () => {
       const prevId = await js(`TG_EDITOR.store.project.id`);
       await js(`(() => { window.confirm = () => true; TG_EDITOR.store.create('Thử Xưởng Kỹ Năng', 'dungeon'); TG_EDITOR.show('forge'); return true; })()`);
       await waitFor(() => js(`!!document.querySelector('.forge-empty')`), 5000, 'Xưởng kỹ năng');
-      check('Xưởng kỹ năng nằm trong bước 5 "Kỹ năng & cơ chế" (cùng Vũ khí, Xưởng mã)', await js(`document.querySelector('.rail-item.active').dataset.section === 'forge' && [...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab).join() === 'forge,weapons,code'`));
+      check('Xưởng kỹ năng (hộp đồ nghề) nằm trong bước 5 "Kỹ năng & cơ chế" (cùng Vũ khí, Xưởng mã)', await js(`document.querySelector('.rail-item.active').dataset.section === 'forge' && [...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab).join() === 'forge,weapons,code'`));
       await js(`([...document.querySelectorAll('[data-forge-preset]')].find((b) => b.dataset.forgePreset.includes('Chưởng lửa')).click(), true)`);
       await sleep(200);
       const fid = await js(`Object.keys(TG_EDITOR.store.project.abilities)[0]`);
-      check('Mẫu nhanh "Chưởng lửa": thêm kỹ năng + thành kỹ năng phím K (dây chuyền 5 khâu)', await js(`(() => { const p = TG_EDITOR.store.project; return p.skills[${JSON.stringify(fid)}]?.kind === 'code' && p.skills[${JSON.stringify(fid)}].forge && document.querySelectorAll('.forge-step').length === 5; })()`));
-      await js(`(document.querySelector('[data-delivery="0"] [data-block="fan"]').click(), true)`);
+      check('Đồ đóng sẵn "Chưởng lửa": lắp từ dụng cụ (bắn → khi trúng: đốt; khi đạn biến mất: nổ) + thành kỹ năng phím K', await js(`(() => { const p = TG_EDITOR.store.project; const a = p.abilities[${JSON.stringify(fid)}]; const sh = a.actions.find((x) => x.t === 'shoot'); return p.skills[${JSON.stringify(fid)}]?.kind === 'code' && sh.hit[0].t === 'burn' && sh.end[0].t === 'area' && document.querySelectorAll('.forge-slot').length >= 2 && document.querySelectorAll('#forge-toolbox [data-tool]').length >= 30; })()`));
+      const setParam = (path, key, v) => js(`(() => { const el = document.querySelector('[data-block-path="${path}"] [data-param="${key}"]'); el.value = ${JSON.stringify(String(v))}; el.dispatchEvent(new Event('change')); return true; })()`);
+      await setParam('1', 'pattern', 'fan');
       await sleep(150);
-      await js(`(document.querySelector('[data-effect="stun"]').click(), true)`);
+      await setParam('1', 'count', 5);
       await sleep(150);
-      check('Đổi khối tung chiêu (toả quạt) + bật hiệu ứng choáng', await js(`(() => { const a = TG_EDITOR.store.project.abilities[${JSON.stringify(fid)}]; return a.deliveries[0].type === 'fan' && a.effects.stun > 0; })()`));
-      check('Mã sinh ra từ kỹ năng (xem được)', await js(`(document.querySelector('#forge-code')?.textContent ?? '').includes('tg.fan(') && document.querySelector('#forge-code').textContent.includes('t.stun(')`));
-      await js(`(document.querySelector('#forge-add-delivery').click(), true)`);
+      // lắp "Choáng" vào ô "khi trúng" của dụng cụ bắn
+      await js(`(document.querySelector('[data-slot-add="1.hit"]').click(), true)`);
+      await sleep(100);
+      await js(`(document.querySelector('[data-tool="stun"]').click(), true)`);
       await sleep(150);
-      check('Ghép thêm khối thứ 2 (combo)', await js(`TG_EDITOR.store.project.abilities[${JSON.stringify(fid)}].deliveries.length === 2`));
+      // lồng tầng 3: trong "khi đạn biến mất" → vùng nổ → khi trúng: sét dây chuyền
+      await js(`(document.querySelector('[data-slot-add="1.end.0.hit"]').click(), true)`);
+      await sleep(100);
+      await js(`(document.querySelector('[data-tool="chain"]').click(), true)`);
+      await sleep(150);
+      // chương trình chính: chờ 0.3s rồi hồi máu
+      await js(`(document.querySelector('[data-slot-add=""]').click(), true)`);
+      await sleep(100);
+      await js(`(document.querySelector('[data-tool="wait"]').click(), true)`);
+      await sleep(100);
+      await js(`(document.querySelector('[data-tool="heal"]').click(), true)`);
+      await sleep(150);
+      check('Lắp dụng cụ vào ô đang chọn: toả quạt 5 viên, khi trúng → choáng, lồng 3 tầng (nổ → sét), chờ → hồi máu', await js(`(() => { const a = TG_EDITOR.store.project.abilities[${JSON.stringify(fid)}]; const sh = a.actions[1]; return sh.pattern === 'fan' && sh.count === 5 && sh.hit.some((x) => x.t === 'stun') && sh.end[0].hit[0].t === 'chain' && a.actions.at(-2).t === 'wait' && a.actions.at(-1).t === 'heal'; })()`), await js(`JSON.stringify(TG_EDITOR.store.project.abilities[${JSON.stringify(fid)}].actions)`));
+      await js(`(document.querySelector('[data-list=""]').scrollIntoView({ block: 'start' }), true)`);
+      await shot('00e2-forge-program');
+      check('Mã sinh ra từ chương trình lắp ghép (xem được)', await js(`(() => { const t = document.querySelector('#forge-code')?.textContent ?? ''; return t.includes('tg.shot(') && t.includes('.stun(') && t.includes('tg.chain(') && t.includes('tg.after(0.3'); })()`));
       await js(`(document.querySelector('#forge-equip')?.click(), true)`);
       check('Dùng làm kỹ năng phím K ban đầu', await js(`TG_EDITOR.store.project.hero.startSkill === ${JSON.stringify(fid)}`));
       check('Nút "▶ Thử…" ở đầu trang đổi theo kỹ năng đang chọn', await js(`document.querySelector('#btn-test-step').textContent.includes('Chưởng Lửa')`));
-      for (const pr of ['Băng giá', 'Quái phun độc', 'Thiên thạch rơi']) {
+      for (const pr of ['Băng phong', 'Quái phun độc', 'Mưa đá lửa']) {
         await js(`([...document.querySelectorAll('[data-forge-preset]')].find((b) => b.dataset.forgePreset.includes(${JSON.stringify(pr)})).click(), true)`);
         await sleep(150);
       }
@@ -493,7 +510,7 @@ app.whenReady().then(async () => {
       await sleep(150);
       await js(`(document.querySelector('#forge-mix').click(), true)`);
       await sleep(200);
-      check('🔀 Trộn 2 kỹ năng thành kỹ năng mới (gộp khối tung chiêu + hiệu ứng)', await js(`(() => { const all = Object.values(TG_EDITOR.store.project.abilities); const m = all.find((a) => a.desc.startsWith('Trộn từ')); return all.length === 5 && !!m && m.deliveries.length >= 2 && m.effects.slow > 0; })()`));
+      check('🔀 Trộn 2 kỹ năng thành kỹ năng mới (nối chương trình thành combo)', await js(`(() => { const all = Object.values(TG_EDITOR.store.project.abilities); const m = all.find((a) => a.desc.startsWith('Trộn từ')); return all.length === 5 && !!m && m.actions.some((x) => x.t === 'wait') && m.actions.some((x) => x.t === 'wall') && m.actions.some((x) => x.t === 'shoot' && x.pattern === 'fan'); })()`));
       await shot('00e1-forge');
       // thử kỹ năng đầu tiên (Chưởng lửa)
       await js(`(document.querySelector('[data-ability="${fid}"] .forge-item-name').click(), true)`);

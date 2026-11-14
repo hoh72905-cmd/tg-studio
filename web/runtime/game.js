@@ -471,7 +471,10 @@ export class GameScene extends Phaser.Scene {
     this.player?.destroy();
     this.player = null;
     for (const e of this.enemies) e.destroy();
-    for (const p of this.projectiles) p.sprite.destroy();
+    for (const p of this.projectiles) {
+      p.sprite.glow?.destroy();
+      p.sprite.destroy();
+    }
     for (const p of this.pickups) p.sprite.destroy();
     for (const o of this.objects) o.destroy();
     this.crates?.destroy(true);
@@ -830,7 +833,7 @@ export class GameScene extends Phaser.Scene {
    * scale, tint, pierce (số mục tiêu xuyên thêm), onHit(mục tiêu), trail (hiệu ứng hạt kéo theo), homing (độ bám mục tiêu),
    * radius (cỡ vùng trúng), ghost (xuyên tường), spin (tự xoay), glow (màu phát sáng).
    */
-  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false, scale = 1, tint = null, pierce = 0, onHit = null, trail = null, homing = 0, radius = 4, ghost = false, spin = false, glow = null }) {
+  spawnProjectile({ key, anim, x, y, angle = 0, speed = 200, vx, vy, gravity = 0, owner, damage, life = 2.2, bomb = false, scale = 1, tint = null, pierce = 0, onHit = null, onEnd = null, trail = null, homing = 0, radius = 4, ghost = false, spin = false, glow = null }) {
     const sprite = this.add.sprite(x, y, key, 0).setDepth(35).setScale(scale);
     if (anim) sprite.play(anim);
     else if (this.anims.exists(key) && key.startsWith('user-')) sprite.play(key);
@@ -838,7 +841,7 @@ export class GameScene extends Phaser.Scene {
     if (key === 'fireball' || glow != null) {
       sprite.glow = this.add.image(x, y, 'glow').setTint(glow ?? 0xff7a3d).setAlpha(0.6).setBlendMode('ADD').setDepth(34).setScale(Math.max(0.6, scale * 0.9));
     }
-    const p = { sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set(), pierce, onHit, trail, homing, radius, ghost, spin };
+    const p = { sprite, key, vx: vx ?? Math.cos(angle) * speed, vy: vy ?? Math.sin(angle) * speed, gravity, owner, damage, life, bomb, hit: new Set(), pierce, onHit, onEnd, trail, homing, radius, ghost, spin };
     this.projectiles.push(p);
     return p;
   }
@@ -925,6 +928,13 @@ export class GameScene extends Phaser.Scene {
       }
       if (done) {
         if (p.bomb) this.explode(s.x, s.y, p.damage);
+        if (p.onEnd) {
+          try {
+            p.onEnd(s.x, s.y); // kỹ năng tự tạo: "khi đạn biến mất"
+          } catch (err) {
+            console.warn('Lỗi hiệu ứng khi đạn biến mất', err);
+          }
+        }
         s.glow?.destroy();
         s.destroy();
         p.dead = true;

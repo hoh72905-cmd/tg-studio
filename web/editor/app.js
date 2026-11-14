@@ -116,7 +116,7 @@ const TAB_INFO = {
   rooms: ['Bản đồ', 'Bản đồ', 'Vẽ phòng ghép ngẫu nhiên hoặc cả bản đồ; đặt cơ chế, kẻ địch, đồ vật, trang trí.'],
   biomes: ['Vùng đất', 'Vùng đất', 'Thứ tự các vùng, hình nền, kẻ địch xuất hiện, trùm cuối, nhạc.'],
   enemies: ['Kẻ địch', 'Kẻ địch', 'Hình, chỉ số và kiểu hành vi của từng loại kẻ địch / trùm.'],
-  forge: ['Xưởng kỹ năng', 'Xưởng kỹ năng', 'Ghép khối cơ chế + hoạt ảnh + hiệu ứng + âm thanh thành kỹ năng mới cho nhân vật, kẻ địch và môi trường.'],
+  forge: ['Xưởng kỹ năng', 'Xưởng kỹ năng', 'Hộp đồ nghề: lắp các dụng cụ (bắn, nổ, tia, sét, choáng, đốt, hồi máu, chờ, lặp, nếu...) lồng vào nhau thành kỹ năng mới cho nhân vật, kẻ địch, môi trường.'],
   weapons: ['Vũ khí & kỹ năng', 'Vũ khí & kỹ năng có sẵn', 'Chuỗi đòn của vũ khí (phím J) và các kỹ năng (phím K).'],
   code: ['Xưởng mã', 'Xưởng mã (lập trình)', 'Viết mã cho từng phần để can thiệp sâu - AI viết, sửa, giải thích mã.'],
   campaign: ['Chiến dịch', 'Chiến dịch & cốt truyện', 'Chương, màn, mục tiêu và lời thoại trước / sau mỗi màn.'],
