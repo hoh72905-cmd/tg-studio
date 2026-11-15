@@ -164,6 +164,7 @@ export const SECTIONS = [
         [b('⇆ Chia đôi: '), 'game chạy cạnh trình biên tập, tự cập nhật sau mỗi lần sửa - vừa chỉnh vừa thấy kết quả.'],
         [b('📱 Điện thoại: '), 'chép link chứa cả game, gửi qua Zalo / Messenger, mở trên điện thoại là chơi (cần chạy website trên mạng). Game có cần điều khiển cảm ứng 8 hướng và tự nhắc xoay ngang.'],
         [b('↶ Hoàn tác / ✅ Kiểm tra / 🔍 Tìm / 🎓 Hướng dẫn nhanh / ❓ Trợ giúp: '), 'ở thanh trên cùng, dùng được ở mọi tab. Nút ⋯ cạnh tên dự án: nhân bản, lưu / mở file .json, xoá.'],
+        [b('👤 Đăng nhập Google: '), 'nút ở góc phải thanh trên cùng. Đăng nhập rồi "☁↑ Lưu mọi dự án lên Drive" (thư mục ẩn riêng của ứng dụng trên Google Drive của bạn) - sang máy khác đăng nhập, bấm "☁↓ Tải dự án từ Drive". Bật "Tự đồng bộ" để dự án đang mở tự lưu lên Drive sau khi sửa.'],
       ),
       go('projects'),
     ],
@@ -200,6 +201,12 @@ export const SECTIONS = [
         [b('⏫ Bệ nhún, ↔ Bục di chuyển, 🟫 Gạch vỡ, 🪜 Thang: '), 'bật cao, bục tự đi qua lại (chỉnh hướng, quãng đường, tốc độ), gạch vỡ khi đứng lên rồi hiện lại, giữ ↑ để leo thang.'],
         [b('🌊 Nước, 🔥 Dung nham: '), 'nước làm rơi chậm / đi chậm, bấm nhảy liên tục để bơi; dung nham gây bỏng (chỉnh sát thương).'],
         [b('🪧 Biển báo, ❤ Tim, ✨ Trang trí hình động: '), 'lời nhắn khi lại gần, hồi máu, hình động trang trí (kéo hình từ thư viện thả vào bản đồ).'],
+        [b('⏪ ⏩ Băng chuyền, 🧊 Băng trơn: '), 'mặt đất đẩy nhân vật sang trái / phải (chỉnh tốc độ); mặt băng trơn trượt, chạy đà khó dừng.'],
+        [b('⚠ Gai bật thụt, 🎯 Pháo bắn: '), 'gai trồi lên theo nhịp (chỉnh chu kỳ, lệch nhịp để làm "hành lang gai" lần lượt); pháo gắn tường bắn đạn lửa theo hướng chọn.'],
+        [b('🌬 Vùng gió: '), 'đẩy nhân vật theo hướng gió - gió thổi lên giúp bay qua vực.'],
+        [b('🚩 Cờ hồi sinh: '), 'chạm để cắm cờ: gục ngã trong vùng thì đứng dậy tại cờ với nửa máu (một lần).'],
+        [b('❓ Khối bí ẩn, 🧱 Tường nứt: '), 'chém hoặc bấm E ở khối bí ẩn để rơi ra vàng / tim / Tro / vũ khí - kỹ năng; tường nứt chém vài nhát là vỡ - làm lối đi bí mật.'],
+        [b('📍 Thử từ ô đang chọn: '), 'bật nút này trên thanh công cụ, chọn một ô - Chơi thử và khung xem song song đặt nhân vật ngay ô đó để thử nhanh đoạn đang vẽ.'],
         [b('Quy tắc: '), 'ở bước ① có thêm sự kiện "Gạt công tắc" và "Nhặt chìa khoá" cho quy tắc "Khi … thì …".'],
       ),
       h('h4', {}, 'Sửa chi tiết mọi thứ'),
@@ -234,6 +241,7 @@ export const SECTIONS = [
     id: 'biomes', title: '5. Vùng đất', tab: 'biomes',
     body: () => [
       p('Một lượt chơi đi qua lần lượt các vùng đất từ trên xuống dưới danh sách. Hết vùng cuối (và hạ trùm nếu có) là thắng.'),
+      p(b('🗺 Kiểu bản đồ riêng từng vùng: '), 'game màn hình ngang có thể có vùng đi tự do (nhìn từ trên) và ngược lại. Tới vùng đó game tự đổi cách chơi; nhân vật giữ máu, vàng, vũ khí, bộ kỹ năng; kẻ địch tự đổi hành vi cho hợp. Trang Bản đồ tự đổi bộ cọ theo kiểu của vùng.'),
       h('h4', {}, 'Bộ chủ đề (thể loại màn hình ngang)'),
       table(['Chủ đề', 'Mô tả', 'Nguồn'], Object.values(THEMES).map((t) => [t.name, t.desc, t.credit])),
       ul(
@@ -398,6 +406,27 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'heroes', title: '9d. Thư viện tướng & ⚔ Đấu trường (đấu với máy / online 2 người)', tab: 'heroes',
+    body: () => [
+      p('Bước ⑤ → ', b('Thư viện tướng'), ': 126 bộ kỹ năng có sẵn (21 hệ: lửa, băng, sét, gió, đất, nước, bóng tối, ánh sáng, rừng, độc, máu, hư không, thời gian, thép, âm thanh, tinh tú, thú, rồng, linh hồn, pha lê, cơ khí × 6 vai trò: pháp sư, sát thủ, xạ thủ, hộ vệ, đấu sĩ, trợ thủ). Mỗi tướng có 4 chiêu (K, U, I, O - O là chiêu cuối) và 1 nội tại, đều lắp từ dụng cụ của Xưởng kỹ năng.'),
+      ul(
+        [b('▶ Xem: '), 'khung bên phải chạy chiêu ngay (chuyển 🏃 / 🧭 để xem ở hai kiểu bản đồ).'],
+        [b('⚡ Dùng cả bộ: '), 'nhân vật chính có ngay 4 chiêu ở K U I O và nội tại. "+ chỉ số vai trò" đổi luôn máu, tốc độ, vũ khí.'],
+        [b('➕ Lấy về Xưởng: '), 'chiêu thành kỹ năng của bạn - tháo ra sửa, đổi hình, màu, ghép thêm dụng cụ.'],
+        [b('🧩 Tướng tự ghép: '), 'chọn chiêu của bất kỳ tướng nào cho từng ô (630+ chiêu) - "Dùng bộ này cho nhân vật chính" hoặc "Lưu thành tướng" để có trong Đấu trường.'],
+      ),
+      h('h4', {}, '⚔ Đấu trường trong game'),
+      ul(
+        [b('Bật / tắt: '), 'trang Lò Rèn → "Cơ chế trong game" → Đấu trường (mặc định bật). Menu chính của game có nút ⚔ Đấu trường; trang Chơi thử có nút "⚔ Thử Đấu trường".'],
+        [b('Chọn tướng: '), 'tướng của game (đội hình tự ghép) + 126 tướng có sẵn. Bấm từng ô K / U / I / O / Nội tại để đổi sang chiêu bất kỳ - người chơi tự tạo bộ chiêu yêu thích.'],
+        [b('Chọn bản đồ: '), 'Đấu trường ngang (có trọng lực), Đấu trường đi tự do, hoặc một vùng đất của game.'],
+        [b('🤖 Đấu với máy: '), 'máy cầm một tướng ngẫu nhiên, tự tung chiêu. Ai hạ đối thủ 3 lần trước thắng.'],
+        [b('🌐 Online 2 người: '), 'một người bấm "Tạo phòng" và gửi mã 5 ký tự; người kia bấm "Vào phòng" và nhập mã. Hai máy nối thẳng với nhau (WebRTC); mỗi máy tự chạy nhân vật của mình, đòn trúng thì báo sang máy kia. Mạng công ty / trường học chặn WebRTC thì có thể không nối được.'],
+      ),
+      go('heroes'),
+    ],
+  },
+  {
     id: 'advisor', title: '10b. Xem song song, điều hướng bản đồ & Cố vấn AI', tab: 'advisor',
     body: () => [
       h('h4', {}, 'Vừa chỉnh vừa thấy kết quả'),
@@ -466,6 +495,7 @@ export const SECTIONS = [
         [b('Vercel / Netlify: '), 'kéo thả thư mục đã giải nén vào trang deploy của họ.'],
       ),
       p('Mở thẳng file index.html bằng cách bấm đúp sẽ không chạy (trình duyệt chặn). Muốn chơi trên máy, chạy ', h('code', {}, 'npx serve'), ' trong thư mục game.'),
+      p(b('© Dấu bản quyền: '), 'điền tên tác giả / studio, năm (hoặc chữ tự đặt) ở mục "2. © Dấu bản quyền". Game xuất ra hiện dòng bản quyền ở góc màn hình khi chơi và ở màn hình chính, kèm file LICENSE.txt và thẻ tác giả trong index.html.'),
       go('export'),
     ],
   },

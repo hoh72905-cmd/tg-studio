@@ -1,6 +1,7 @@
 // Xuất game thành website độc lập (.zip): engine + hình ảnh + game.json của dự án.
 import { LIBRARY } from '../runtime/library.js';
 import { THEMES } from '../runtime/themes.js';
+import { copyrightLine, normalizeProject } from '../runtime/project.js';
 import { strToU8, zipSync } from '../vendor/fflate.js';
 
 const KNIGHT = ['attack-1', 'attack-2', 'attack-3', 'combat-ready-idle', 'fall', 'hit-front', 'jump', 'roll', 'run', 'shield-raise', 'sword-channel'];
@@ -8,8 +9,8 @@ export const GAME_FILES = [
   'runtime/main.js', 'runtime/boot.js', 'runtime/game.js', 'runtime/player.js', 'runtime/enemies.js', 'runtime/levelgen.js',
   'runtime/art.js', 'runtime/audio.js', 'runtime/input.js', 'runtime/save.js', 'runtime/project.js', 'runtime/defaults.js',
   'runtime/fx.js', 'runtime/ui.js', 'runtime/ui.css',
-  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js', 'runtime/rules.js', 'runtime/dungeon.js', 'runtime/mapmech.js', 'runtime/mechanics.js', 'runtime/scripting.js', 'runtime/abilities.js', 'runtime/stickers.js', 'runtime/actor.js', 'runtime/autoplay.js',
-  'vendor/phaser.min.js', 'vendor/fflate.js',
+  'runtime/topdown.js', 'runtime/custom.js', 'runtime/themes.js', 'runtime/library.js', 'runtime/campaign.js', 'runtime/rules.js', 'runtime/dungeon.js', 'runtime/mapmech.js', 'runtime/mechanics.js', 'runtime/scripting.js', 'runtime/abilities.js', 'runtime/stickers.js', 'runtime/actor.js', 'runtime/arena.js', 'runtime/kits.js', 'runtime/autoplay.js',
+  'vendor/phaser.min.js', 'vendor/fflate.js', 'vendor/peerjs.min.js',
   'vendor/rot.min.js',
   'assets/tiles/tinydungeon.png',
   ...['swing', 'hit', 'die', 'explode', 'coin', 'chest', 'arrow', 'pickup', 'door', 'roar', 'crate', 'heavy', 'jump', 'magic'].map((s) => `assets/sfx/${s}.mp3`),
@@ -59,8 +60,11 @@ export async function buildGameZip(project, onProgress) {
   };
   await Promise.all(Array.from({ length: 8 }, worker));
   const page = await (await fetch('play.html', { cache: 'no-store' })).text();
-  files['index.html'] = strToU8(page
-    .replace('<title>Game</title>', `<title>${escapeHtml(project.name)}</title>\n  <link rel="manifest" href="manifest.webmanifest">\n  <link rel="icon" href="icon-192.png">\n  <link rel="apple-touch-icon" href="icon-192.png">`));
+  const copy = copyrightLine(normalizeProject(project));
+  const owner = project.copyright?.owner?.trim() || project.name;
+  files['index.html'] = strToU8(`<!-- ${escapeHtml(project.name)} - ${escapeHtml(copy)} Làm bằng TG Studio Web. -->\n` + page
+    .replace('<title>Game</title>', `<title>${escapeHtml(project.name)}</title>\n  <meta name="author" content="${escapeHtml(owner)}">\n  <meta name="copyright" content="${escapeHtml(copy)}">\n  <link rel="manifest" href="manifest.webmanifest">\n  <link rel="icon" href="icon-192.png">\n  <link rel="apple-touch-icon" href="icon-192.png">`));
+  files['LICENSE.txt'] = strToU8(`${project.name}\n${copy}\n\nNội dung game (cốt truyện, nhân vật, kỹ năng, bản đồ, hình vẽ và âm thanh do tác giả tạo) thuộc về ${owner}.\nKhông sao chép, phân phối lại hay bán lại khi chưa được tác giả cho phép.\n\nGame được làm bằng TG Studio Web. Engine Phaser (MIT) và tài nguyên bên thứ ba giữ giấy phép riêng - xem assets/CREDITS.md.\n`);
   // cài như ứng dụng trên điện thoại ("Thêm vào màn hình chính"): manifest + biểu tượng
   for (const size of [192, 512]) files[`icon-${size}.png`] = await gameIcon(project, size);
   files['manifest.webmanifest'] = strToU8(JSON.stringify({
@@ -70,7 +74,7 @@ export async function buildGameZip(project, onProgress) {
   }, null, 2));
   files['game.json'] = strToU8(JSON.stringify(project, null, 2));
   files['README.txt'] = strToU8(
-    `${project.name}\n\n` +
+    `${project.name}\n${copy}\n\n` +
       'Game làm bằng TG Studio Web. Đây là một website tĩnh:\n' +
       '- itch.io: tạo dự án loại HTML, tải file zip này lên, chọn "This file will be played in the browser".\n' +
       '- GitHub Pages / Netlify / Vercel: đưa cả thư mục lên làm trang tĩnh.\n' +

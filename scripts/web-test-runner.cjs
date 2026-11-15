@@ -156,7 +156,7 @@ app.whenReady().then(async () => {
     await waitFor(() => frameOf('play.html?embed') && frameOf('play.html?embed').executeJavaScript(`!!(window.TG_GAME && TG_GAME.scene.getScene('game')?.mode === 'playing')`), 20000, 'thử kẻ địch');
     await sleep(500);
     const oneKind = await waitFor(() => frameOf('play.html?embed').executeJavaScript(`(() => { const s = TG_GAME.scene.getScene('game'); return s.mode === 'playing' && new Set(s.enemies.map((e) => e.id)).size === 1; })()`), 8000, 'sân tập một kẻ địch').catch(() => false);
-    check('Thử đánh một kẻ địch (sân tập chỉ có loại đó)', oneKind);
+    check('Thử đánh một kẻ địch (sân tập chỉ có loại đó)', oneKind, await frameOf('play.html?embed').executeJavaScript(`JSON.stringify(TG_GAME.scene.getScene('game').enemies.map((e) => e.id + ':' + e.dead))`).catch((e) => String(e)));
     if (process.env.TG_TEST_AI) {
       await js(`TG_EDITOR.show('rules'), true`);
       await sleep(200);
@@ -465,7 +465,7 @@ app.whenReady().then(async () => {
       const prevId = await js(`TG_EDITOR.store.project.id`);
       await js(`(() => { window.confirm = () => true; TG_EDITOR.store.create('Thử Xưởng Kỹ Năng', 'dungeon'); TG_EDITOR.show('forge'); return true; })()`);
       await waitFor(() => js(`!!document.querySelector('.forge-empty')`), 5000, 'Xưởng kỹ năng');
-      check('Xưởng kỹ năng (hộp đồ nghề) nằm trong bước 5 "Kỹ năng & cơ chế" (cùng Vũ khí, Xưởng mã)', await js(`document.querySelector('.rail-item.active').dataset.section === 'forge' && [...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab).join() === 'forge,lab,weapons,code'`));
+      check('Xưởng kỹ năng (hộp đồ nghề) nằm trong bước 5 "Kỹ năng & cơ chế" (cùng Vũ khí, Xưởng mã)', await js(`document.querySelector('.rail-item.active').dataset.section === 'forge' && [...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab).join() === 'forge,heroes,lab,weapons,code'`));
       await js(`([...document.querySelectorAll('[data-forge-preset]')].find((b) => b.dataset.forgePreset.includes('Chưởng lửa')).click(), true)`);
       await sleep(200);
       const fid = await js(`Object.keys(TG_EDITOR.store.project.abilities)[0]`);
@@ -879,7 +879,7 @@ app.whenReady().then(async () => {
     check('Bấm vào lỗi mở đúng tab', await js(`localStorage.getItem('tg-web.tab') === 'project'`));
     await js(`TG_EDITOR.show('guide'), true`);
     await sleep(300);
-    check('Hướng dẫn chi tiết: 22 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 22`));
+    check('Hướng dẫn chi tiết: 23 phần', await js(`document.querySelectorAll('.pane-guide article.card').length === 23`));
     await waitFor(() => js(`document.querySelectorAll('.pane-guide .shot-mark').length > 30`), 5000, 'số đánh dấu trên ảnh');
     check('Hướng dẫn bằng hình: 11 bước có ảnh chụp thật + số đánh dấu khớp chú thích', await js(`(() => { const steps = [...document.querySelectorAll('.pane-guide .vstep')]; return steps.length === 11 && steps.every((v) => v.querySelectorAll('.shot-mark').length === v.querySelectorAll('.shot-legend li').length) && Promise.all(steps.map((v) => fetch(v.querySelector('.shot img').src).then((r) => r.ok && r.headers.get('content-type').includes('image')))).then((ok) => ok.every(Boolean)); })()`));
     await shot('00a3-guide');

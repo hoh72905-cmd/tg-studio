@@ -123,6 +123,28 @@ export const store = {
     return project.id;
   },
 
+  /** Lưu một dự án giữ nguyên mã (tải từ Google Drive về). Không đổi dự án đang mở, trừ khi chính là nó. */
+  put(data) {
+    if (!data?.id || !/^[\w-]{1,64}$/.test(data.id)) return false;
+    const project = normalizeProject(data);
+    project.id = data.id;
+    cache.set(project.id, structuredClone(project));
+    const list = readIndex().filter((p) => p.id !== project.id);
+    list.push({ id: project.id, name: project.name, updated: Date.now() });
+    writeIndex(list);
+    idbPut(project.id, structuredClone(project)).catch(() => {});
+    if (current?.id === project.id) {
+      current = project;
+      resetHistory();
+      this.emit('open');
+    }
+    return true;
+  },
+  /** Dữ liệu của mọi dự án (để đưa lên Google Drive). */
+  all() {
+    return readIndex().filter((p) => cache.has(p.id)).map((p) => cache.get(p.id));
+  },
+
   duplicate() {
     const copy = structuredClone(current);
     copy.name = `${current.name} (bản sao)`;

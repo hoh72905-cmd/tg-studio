@@ -10,7 +10,7 @@ import { Fx } from './fx.js';
 import { input } from './input.js';
 import { CH, CW, ONE_WAY, SOLID, generateLevel, makeRng, toTiles } from './levelgen.js';
 import { CORE, Player } from './player.js';
-import { SLOT_ACTION, SLOT_DEFAULTS } from './project.js';
+import { SLOT_ACTION, SLOT_DEFAULTS, biomeGenre } from './project.js';
 import { createScripts, resetCore } from './scripting.js';
 import { buildMechanics } from './mechanics.js';
 import { project } from './project.js';
@@ -23,6 +23,8 @@ const SPIKE_UP = 38;
 const SPIKE_DOWN = 51;
 
 /** Người chơi "ảo" ở rất xa: đưa cho kẻ địch khi nhân vật đang tàng hình. */
+/** "Người chơi" đưa cho kẻ địch đang bị khống chế: coi như không có ai để đánh. */
+const CC_PROXY = { x: 0, y: 0, feet: 0, state: 'dead', facing: 1, rect: () => new Phaser.Geom.Rectangle(-1e6, -1e6, 1, 1), hurt: () => false };
 const HIDDEN = { x: -1e6, y: -1e6, feet: -1e6, state: 'normal', facing: 1, rect: () => new Phaser.Geom.Rectangle(-1e6, -1e6, 1, 1), hurt: () => false };
 
 export class GameScene extends Phaser.Scene {
@@ -68,6 +70,23 @@ export class GameScene extends Phaser.Scene {
     g.fillRect(0, 0, 480, 270);
     if (!this.textures.exists('vignette')) this.textures.addCanvas('vignette', v);
     this.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDepth(90);
+    // đổi kiểu bản đồ giữa lượt chơi (vùng đất khác thể loại): nhận lại lượt chơi đang dở, dựng tiếp vùng đó
+    const swap = this.sys.settings.data?.swap;
+    if (this.sys.settings.data?.menu) {
+      this.attract();
+      this.game.events.emit('scene-swap', this);
+      return;
+    }
+    if (swap) {
+      this.run = swap.run;
+      this.mode = 'playing';
+      resetCore();
+      this.scripts = createScripts(this);
+      this.buildLevel(this.run.biome);
+      this.game.events.emit('scene-swap', this);
+      if (swap.after === 'run-start') this.emit('run-start', this.run);
+      return;
+    }
     this.attract();
     this.game.events.emit('scene-ready', this);
   }
@@ -104,9 +123,20 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
+  /** Vùng index có kiểu bản đồ khác cảnh đang chạy: chuyển sang cảnh hợp kiểu (giữ nguyên lượt chơi). Trả về true nếu đã chuyển. */
+  swapIfNeeded(index, after = null) {
+    const want = biomeGenre(project(), index);
+    if (want === (this.topdown ? 'topdown' : 'platformer')) return false;
+    this.clearLevel();
+    this.mode = 'swap';
+    this.game.events.emit('swap-genre', { genre: want, data: { swap: { run: this.run, after } } });
+    return true;
+  }
+
   /** Bắt đầu lượt chơi: tự do (đi qua mọi vùng) hoặc một màn của chiến dịch (stageId). */
-  startRun(stageId = null) {
+  startRun(stageId = null, { biome = 0 } = {}) {
     this.run = this.newRun();
+    if (!stageId && biome > 0 && biome < project().biomes.length) this.run.biome = biome; // chơi tự do từ một vùng (bot thử, chơi thử vùng)
     // cơ chế trong game: thư viện kỹ năng (chọn đồ mang theo) + đền ước nguyện (phúc lành đã cầu)
     const sys = systemsOf(project());
     const pool = unlockedPool();
@@ -127,6 +157,7 @@ export class GameScene extends Phaser.Scene {
     this.scripts = createScripts(this);
     save.best.runs++;
     persist();
+    if (this.swapIfNeeded(this.run.biome, 'run-start')) return;
     this.buildLevel(this.run.biome);
     this.emit('run-start', this.run);
   }
@@ -395,6 +426,7 @@ export class GameScene extends Phaser.Scene {
     this.mode = 'playing';
     this.scene.resume();
     input.flush();
+    if (this.swapIfNeeded(run.biome)) return;
     this.buildLevel(run.biome);
   }
 
@@ -484,6 +516,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   onPlayerDead() {
+    if (this.arena && this.mode === 'playing') return this.arena.onDeath(); // đấu trường: hồi sinh, đối thủ được 1 điểm
+    if (this.mode === 'playing' && this.mech?.revive?.()) return; // cờ hồi sinh trên bản đồ
     if (this.mode === 'playing') this.finish(false);
   }
 
@@ -499,6 +533,14 @@ export class GameScene extends Phaser.Scene {
   }
   quitToMenu() {
     if (this.scene.isPaused()) this.scene.resume();
+    this.arena = null;
+    // màn nền của menu ở vùng 1: đổi cảnh nếu vùng 1 khác kiểu bản đồ
+    if (biomeGenre(project(), 0) !== (this.topdown ? 'topdown' : 'platformer')) {
+      this.clearLevel();
+      this.mode = 'swap';
+      this.game.events.emit('swap-genre', { genre: biomeGenre(project(), 0), data: { menu: true } });
+      return;
+    }
     this.attract();
   }
 
@@ -832,8 +874,10 @@ export class GameScene extends Phaser.Scene {
       this.fx.number(enemy.x, enemy.y - enemy.height / 2 - 2, applied, crit ? 'gold' : 'white');
       this.fx.burst('sparks', enemy.x - player.facing * 2, enemy.y - 2, crit ? 14 : 7);
       player.onDealDamage(applied);
+      this.scripts?.attackHit(enemy);
       hits++;
     }
+    this.scripts?.attackDone();
     for (const crate of [...this.crates.getChildren()]) {
       if (Phaser.Geom.Rectangle.Overlaps(zone, crate.getBounds())) this.breakCrate(crate);
     }
@@ -963,6 +1007,13 @@ export class GameScene extends Phaser.Scene {
             break;
           }
         }
+      } else if (!done && p.owner === 'ghost' && this.player) {
+        // đạn của chiêu đối thủ online diễn lại: chỉ dừng lại + hiệu ứng khi chạm mình (sát thương do máy đối thủ tính)
+        const r = Math.max(3, p.radius - 1);
+        if (Phaser.Geom.Rectangle.Overlaps(new Phaser.Geom.Rectangle(s.x - r, s.y - r, r * 2, r * 2), this.player.rect())) {
+          done = true;
+          try { p.onHit?.(this.player); } catch (err) { console.warn('Lỗi hiệu ứng khi trúng', err); }
+        }
       } else if (!done && p.owner === 'enemy' && this.player) {
         const r = Math.max(3, p.radius - 1);
         const box = new Phaser.Geom.Rectangle(s.x - r, s.y - r, r * 2, r * 2);
@@ -1012,6 +1063,7 @@ export class GameScene extends Phaser.Scene {
 
   onEnemyKilled(enemy) {
     const run = this.run;
+    if (this.arena && enemy.id === '__rival') this.arena.onRivalDown();
     run.kills++;
     run.xp = (run.xp ?? 0) + xpFor(enemy.def, enemy.boss);
     this.scripts?.enemyDie(enemy);
@@ -1047,7 +1099,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   summonMinions(boss, count) {
-    const id = Object.keys(project().enemies).find((k) => project().enemies[k].archetype === 'bat');
+    const id = Object.keys(project().enemies).find((k) => project().enemies[k].archetype === 'bat') ?? Object.keys(project().enemies).find((k) => ['td-chaser', 'shambler'].includes(project().enemies[k].archetype));
     if (!id) return;
     for (let i = 0; i < count; i++) {
       const minion = new Enemy(this, id, boss.x + (i ? 40 : -40), boss.y - 30, 1);
@@ -1163,6 +1215,8 @@ export class GameScene extends Phaser.Scene {
     const off = new Set(biome.skillsOff ?? []);
     this.slotCd ??= {};
     if (pl.state === 'dead') return;
+    // câm lặng (bị kỹ năng đối thủ khoá): không dùng được kỹ năng, chỉ đánh thường / lăn
+    if (this.silenceUntil > this.time.now) for (const act of ['skill', 's4', 's5', 's6']) if (input.pressed(act)) { input.consume(act); this.scripts?.tg.say(pl.x, pl.y - 20, '🔇', 500, '#ff8080'); }
     if (!biome.combosOff) {
       for (const cb of hero.combos ?? []) {
         const acts = cb.keys.map((k) => SLOT_ACTION[k]);
@@ -1270,6 +1324,19 @@ export class GameScene extends Phaser.Scene {
       if (!enemy.boss && !view.contains(enemy.x, enemy.y)) {
         if (enemy.idleOffscreen) enemy.idleOffscreen();
         else enemy.body.body.setVelocityX(0);
+        continue;
+      }
+      // hoảng sợ / bị mê hoặc (kỹ năng): tự chạy ra xa / lại gần, không ra đòn
+      if (enemy.ccUntil > this.time.now) {
+        const dir = (Math.sign(player.x - enemy.x) || 1) * (enemy.ccKind === 'fear' ? -1 : 1);
+        const b = enemy.body.body;
+        const sp = (enemy.speed || 40) * (enemy.ccKind === 'fear' ? 1.3 : 0.6);
+        if (this.topdown) {
+          const a = Math.atan2(player.y - enemy.y, player.x - enemy.x) + (enemy.ccKind === 'fear' ? Math.PI : 0);
+          b.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
+        } else b.setVelocityX(enemy.groundAhead?.(dir) === false || enemy.wallAhead?.(dir) ? 0 : dir * sp);
+        enemy.facing = dir;
+        enemy.update(dt, CC_PROXY);
         continue;
       }
       if (this.scripts?.enemyUpdate(enemy, dt)) continue; // mã của kẻ địch tự điều khiển khung này

@@ -21,6 +21,9 @@ const CHEST_OPEN = 91;
 const BARREL = 82;
 const FOUNTAIN = 32;
 const TAU = Math.PI * 2;
+/** Kiểu hành vi tương ứng khi kẻ địch màn hình ngang xuất hiện ở vùng đi tự do, và hình Kenney mặc định. */
+const TD_ARCH = { shambler: 'td-chaser', bat: 'td-chaser', archer: 'td-shooter', brute: 'td-tank', warden: 'td-boss' };
+const TD_TILE = { 'td-chaser': 123, 'td-shooter': 121, 'td-tank': 109, 'td-boss': 110 };
 const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 // ---------------------------------------------------------------- tạo hầm ngục
@@ -369,7 +372,8 @@ class TdEnemy {
     this.scene = scene;
     this.id = id;
     this.def = def;
-    this.arch = def.archetype;
+    // kẻ địch của bản đồ màn hình ngang dùng ở vùng đi tự do: đổi sang kiểu hành vi tương ứng
+    this.arch = BEHAVIOR[def.archetype] ? def.archetype : TD_ARCH[def.archetype] ?? 'td-chaser';
     this.boss = this.arch === 'td-boss';
     this.big = this.boss || this.arch === 'td-tank';
     const R = rules(); // luật chơi: hệ số máu / sát thương / tốc độ kẻ địch
@@ -384,7 +388,7 @@ class TdEnemy {
     this.body.body.setSize(Math.round((this.boss ? 22 : this.big ? 14 : 10) * bs), Math.round((this.boss ? 14 : 8) * bs)).setAllowGravity(false);
     this.shadow = scene.add.ellipse(x, y, (this.boss ? 28 : this.big ? 18 : 12) * sc, (this.boss ? 9 : 5) * sc, 0x000000, 0.35).setDepth(18);
     const mul = this.boss ? 2.2 : this.big ? 1.4 : 1;
-    this.sprite = userSprite(scene, def.asset, x, y, 16 * mul, { min: 12 * mul, max: 22 * mul }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, def.sprite ?? 123).setScale(mul);
+    this.sprite = userSprite(scene, def.asset, x, y, 16 * mul, { min: 12 * mul, max: 22 * mul }) ?? scene.add.sprite(x, y, `tdtiles-${scene.run.biome}`, Number.isInteger(def.sprite) ? def.sprite : TD_TILE[this.arch] ?? 123).setScale(mul);
     this.sprite.setOrigin(0.5, 0.92);
     this.sprite.setScale(this.sprite.scaleX * sc, this.sprite.scaleY * sc);
     this.baseScale = this.sprite.scaleX;
@@ -810,13 +814,13 @@ export class TopdownScene extends GameScene {
     if (!attract) this.player = new TdPlayer(this, px(start.cx), px(start.cy));
 
     // quái vật theo trọng số của vùng đất
-    const weights = Object.fromEntries(Object.entries(biome.enemies).filter(([id, w]) => w > 0 && project().enemies[id] && project().enemies[id].archetype !== 'td-boss'));
+    const weights = Object.fromEntries(Object.entries(biome.enemies).filter(([id, w]) => w > 0 && project().enemies[id] && !['td-boss', 'warden'].includes(project().enemies[id].archetype)));
     let altarRoom = null;
     if (level.hand) {
       // bản đồ vẽ tay: đặt đúng chỗ người vẽ chọn; quái chọn theo vai trò của ký hiệu
       const ROLE_OF = { e: ['td-chaser', 'td-tank'], b: ['td-tank'], a: ['td-shooter'], f: ['td-chaser'] };
       const pickFor = (ch) => {
-        const pool = Object.fromEntries(Object.entries(weights).filter(([id]) => ROLE_OF[ch].includes(project().enemies[id].archetype)));
+        const pool = Object.fromEntries(Object.entries(weights).filter(([id]) => ROLE_OF[ch].includes(TD_ARCH[project().enemies[id].archetype] ?? project().enemies[id].archetype)));
         const use = Object.keys(pool).length ? pool : weights;
         return Object.keys(use).length ? rng.weighted(use) : null;
       };
@@ -825,7 +829,7 @@ export class TopdownScene extends GameScene {
         const y = px(m.y);
         if (ROLE_OF[m.ch]) {
           const forced = project().enemies[m.props?.kind];
-          const id = forced && forced.archetype !== 'td-boss' ? m.props.kind : pickFor(m.ch);
+          const id = forced && !['td-boss', 'warden'].includes(forced.archetype) ? m.props.kind : pickFor(m.ch);
           if (!id) continue;
           this.enemies.push(new TdEnemy(this, id, x, y, biome.scale));
           this.spawnSpots.push({ x, y });
@@ -935,8 +939,10 @@ export class TopdownScene extends GameScene {
       this.fx.number(enemy.x, enemy.y - 14, applied, crit ? 'gold' : 'white');
       this.fx.burst('sparks', enemy.x, enemy.y - 6, crit ? 14 : 7);
       player.onDealDamage(applied);
+      this.scripts?.attackHit(enemy);
       hits++;
     }
+    this.scripts?.attackDone();
     for (const crate of [...this.crates.getChildren()]) {
       if (Math.hypot(crate.x - player.x, crate.y - player.y) < reach + 6) this.breakCrate(crate);
     }
@@ -975,7 +981,7 @@ export class TopdownScene extends GameScene {
   }
 
   summonMinions(boss, count) {
-    const id = Object.keys(project().enemies).find((k) => project().enemies[k].archetype === 'td-chaser');
+    const id = Object.keys(project().enemies).find((k) => ['td-chaser', 'shambler', 'bat'].includes(project().enemies[k].archetype));
     if (!id) return;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * TAU;

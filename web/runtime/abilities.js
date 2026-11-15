@@ -108,6 +108,14 @@ export const TOOLS = {
   slam: { group: 'emit', icon: '🦶', name: 'Sóng dậm đất', desc: 'Dậm đất tạo sóng nứt chạy ra hai bên (nhìn từ trên: toả 8 hướng).', params: [['count', 'Số đợt sóng', 'num', 1, 20, 1, 5], ['distance', 'Tầm lan', 'num', 20, 600, 10, 120], ['damage', 'Sát thương', 'num', 0, 9999, 1, 14], ['color', 'Màu', 'color', '#ffb060']], slots: { hit: 'khi trúng mục tiêu' } },
   spikes: { group: 'emit', icon: '🔺', name: 'Gai mọc từ đất', desc: 'Một hàng gai lần lượt trồi lên theo hướng chiêu.', params: [['count', 'Số gai', 'num', 1, 40, 1, 6], ['spacing', 'Khoảng cách', 'num', 8, 60, 1, 18], ['every', 'Nhịp mọc (giây)', 'num', 0.02, 1, 0.01, 0.07], ['damage', 'Sát thương', 'num', 0, 9999, 1, 12], ['color', 'Màu', 'color', '#d8d0e8']], slots: { hit: 'khi trúng mục tiêu' } },
   sweep: { group: 'emit', icon: '🔦', name: 'Tia quét', desc: 'Một tia xoay quét qua một góc, trúng mọi thứ trên đường quét.', params: [['arc', 'Góc quét (°)', 'num', 10, 360, 5, 120], ['steps', 'Số nhịp', 'num', 2, 30, 1, 8], ['time', 'Thời gian quét (giây)', 'num', 0.1, 5, 0.05, 0.5], ['length', 'Chiều dài', 'num', 20, 800, 10, 160], ['damage', 'Sát thương mỗi nhịp', 'num', 0, 9999, 1, 5], ['color', 'Màu', 'color', '#ff5470']], slots: { hit: 'khi trúng mục tiêu' } },
+  cone: { group: 'emit', icon: '🪭', name: 'Chém quét hình quạt', desc: 'Quét một cung trước mặt, trúng mọi mục tiêu trong tầm (đòn cận chiến diện rộng).', params: [['radius', 'Tầm chém', 'num', 16, 300, 2, 46], ['arc', 'Góc quét (°)', 'num', 20, 360, 5, 100], ['damage', 'Sát thương', 'num', 0, 9999, 1, 16], ['color', 'Màu', 'color', '#ffffff']], slots: { hit: 'khi trúng mục tiêu' } },
+  aura: { group: 'emit', icon: '🔆', name: 'Hào quang quanh người', desc: 'Một vòng bám theo người tung chiêu, liên tục gây sát thương lên kẻ đứng trong vòng (có thể hồi máu cho mình).', params: [['radius', 'Bán kính', 'num', 16, 300, 2, 50], ['dps', 'Sát thương / giây', 'num', 0, 999, 1, 10], ['heal', 'Hồi máu / giây cho mình', 'num', 0, 200, 1, 0], ['duration', 'Kéo dài (giây)', 'num', 0.5, 60, 0.5, 4], ['tick', 'Nhịp (giây)', 'num', 0.1, 3, 0.1, 0.5], ['color', 'Màu', 'color', '#ffd166']], slots: { hit: 'mỗi nhịp - lên từng mục tiêu trong vòng' } },
+  turret: { group: 'emit', icon: '🗼', name: 'Trụ / linh thú', desc: 'Đặt một trụ đứng yên (hoặc linh thú bay theo người) - cứ mỗi nhịp nó tự chạy các dụng cụ bên trong, nhắm vào mục tiêu gần nhất.', params: [['mode', 'Kiểu', 'select', { stay: 'Trụ đứng yên', follow: 'Linh thú bay theo người' }, 'stay'], ['duration', 'Tồn tại (giây)', 'num', 1, 120, 0.5, 6], ['every', 'Nhịp ra chiêu (giây)', 'num', 0.15, 10, 0.05, 1], ['range', 'Tầm nhìn (0 = luôn ra chiêu)', 'num', 0, 800, 10, 160], ['sprite', 'Hình', 'sprite', 'st:target'], ['size', 'Độ lớn', 'num', 0.25, 6, 0.25, 1.5], ['color', 'Màu', 'color', '#7ae0ff']], slots: { do: 'mỗi nhịp - trụ làm gì (nhắm mục tiêu gần nhất)' } },
+  hook: { group: 'emit', icon: '🪝', name: 'Móc kéo', desc: 'Phóng móc: trúng thì kéo mục tiêu về phía mình, hoặc tự bay tới chỗ mục tiêu.', params: [['mode', 'Khi trúng', 'select', { pull: 'Kéo mục tiêu về', fly: 'Mình bay tới mục tiêu' }, 'pull'], ['distance', 'Tầm phóng', 'num', 30, 800, 10, 180], ['damage', 'Sát thương', 'num', 0, 9999, 1, 10], ['speed', 'Tốc độ', 'num', 100, 1500, 10, 420], ['color', 'Màu dây', 'color', '#c8d0e0']], slots: { hit: 'khi trúng mục tiêu' } },
+  rush: { group: 'emit', icon: '🐗', name: 'Lao tới mục tiêu', desc: 'Lao thẳng tới kẻ địch gần nhất trong tầm rồi giáng đòn (không có ai thì lao về phía trước).', params: [['range', 'Tầm tìm mục tiêu', 'num', 30, 800, 10, 160], ['damage', 'Sát thương', 'num', 0, 9999, 1, 16], ['speed', 'Tốc độ lao', 'num', 200, 1500, 20, 520], ['trail', 'Vệt hạt', 'fx', 'dust'], ['color', 'Màu', 'color', '#ffffff']], slots: { hit: 'khi trúng mục tiêu' } },
+  ricochet: { group: 'emit', icon: '🎱', name: 'Đạn nảy', desc: 'Viên đạn trúng một mục tiêu thì bật sang mục tiêu khác gần đó.', params: [['count', 'Số lần nảy', 'num', 1, 20, 1, 3], ['bounce', 'Tầm nảy', 'num', 30, 600, 10, 140], ['damage', 'Sát thương', 'num', 0, 9999, 1, 10], ['speed', 'Tốc độ', 'num', 60, 1500, 10, 360], ['range', 'Tầm bay', 'num', 30, 2000, 10, 220], ['sprite', 'Hình', 'sprite', 'orb'], ['size', 'Độ lớn', 'num', 0.25, 4, 0.25, 1], ['color', 'Màu', 'color', '#7ae0ff'], ['trail', 'Vệt hạt', 'fx', '']], slots: { hit: 'khi trúng mục tiêu' } },
+  shockwave: { group: 'emit', icon: '🌐', name: 'Sóng xung kích lan', desc: 'Một vành sóng lan rộng dần từ chỗ tung chiêu, quét trúng ai thì người đó dính đòn.', params: [['radius', 'Bán kính tối đa', 'num', 20, 600, 5, 110], ['speed', 'Tốc độ lan', 'num', 60, 1200, 10, 260], ['damage', 'Sát thương', 'num', 0, 9999, 1, 14], ['color', 'Màu', 'color', '#bfe6ff']], slots: { hit: 'khi trúng mục tiêu' } },
+  tether: { group: 'emit', icon: '🧵', name: 'Dây hút máu', desc: 'Nối một sợi dây vào kẻ địch gần nhất: hút máu liên tục cho tới khi hết giờ hoặc kẻ đó chạy quá xa.', params: [['range', 'Tầm nối', 'num', 30, 600, 10, 120], ['dps', 'Sát thương / giây', 'num', 1, 999, 1, 12], ['heal', 'Hồi cho mình (% sát thương)', 'num', 0, 300, 5, 50], ['duration', 'Kéo dài (giây)', 'num', 0.5, 30, 0.5, 3], ['color', 'Màu dây', 'color', '#ff5470']], slots: { hit: 'mỗi nhịp - lên mục tiêu' } },
   hurt: { group: 'target', icon: '🗡', name: 'Gây thêm sát thương', desc: 'Đánh thêm vào mục tiêu vừa trúng.', params: [['amount', 'Sát thương', 'num', 1, 9999, 1, 10]] },
   knock: { group: 'target', icon: '↗', name: 'Đẩy lùi', desc: 'Hất mục tiêu ra xa.', params: [['power', 'Lực đẩy', 'num', 20, 1500, 10, 160]] },
   pull: { group: 'target', icon: '↙', name: 'Kéo lại gần', desc: 'Kéo mục tiêu về phía chỗ tung chiêu.', params: [['power', 'Lực kéo', 'num', 20, 1500, 10, 140]] },
@@ -119,6 +127,14 @@ export const TOOLS = {
   poison: { group: 'target', icon: '🧪', name: 'Trúng độc', desc: 'Mục tiêu nhiễm độc xanh, mất máu dần.', params: [['dps', 'Sát thương / giây', 'num', 1, 999, 1, 5], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 4]] },
   mark: { group: 'target', icon: '🎯', name: 'Đánh dấu', desc: 'Mục tiêu nhận thêm % sát thương từ kỹ năng trong vài giây.', params: [['pct', 'Thêm sát thương (%)', 'num', 5, 500, 5, 50], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 4]] },
   execute: { group: 'target', icon: '☠', name: 'Kết liễu', desc: 'Nếu máu mục tiêu dưới N% thì hạ gục ngay (trùm: chỉ gây thêm sát thương).', params: [['pct', 'Ngưỡng máu (%)', 'num', 1, 90, 1, 20], ['boss', 'Sát thương lên trùm', 'num', 0, 9999, 1, 30]] },
+  launch: { group: 'target', icon: '⏫', name: 'Hất tung', desc: 'Hất mục tiêu lên không (bản đồ đi tự do: nảy lên rồi choáng).', params: [['power', 'Lực hất', 'num', 100, 900, 10, 320]] },
+  fear: { group: 'target', icon: '😱', name: 'Hoảng sợ', desc: 'Mục tiêu bỏ chạy ra xa, không ra đòn.', params: [['sec', 'Giây', 'num', 0.3, 15, 0.1, 1.5]] },
+  charm: { group: 'target', icon: '💜', name: 'Mê hoặc', desc: 'Mục tiêu đờ đẫn đi về phía người tung chiêu, không ra đòn.', params: [['sec', 'Giây', 'num', 0.3, 15, 0.1, 1.5]] },
+  disarm: { group: 'target', icon: '💢', name: 'Tước vũ khí / câm lặng', desc: 'Mục tiêu không ra đòn (người chơi: không dùng được kỹ năng) trong vài giây.', params: [['sec', 'Giây', 'num', 0.3, 15, 0.1, 2]] },
+  weaken: { group: 'target', icon: '🥀', name: 'Làm yếu', desc: 'Mục tiêu gây ít sát thương hơn trong vài giây.', params: [['pct', 'Giảm sát thương (%)', 'num', 5, 100, 5, 30], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 4]] },
+  hurtPct: { group: 'target', icon: '📉', name: 'Sát thương theo % máu', desc: 'Gây sát thương bằng % máu tối đa / máu đã mất / máu hiện có của mục tiêu (có mức trần cho trùm).', params: [['mode', 'Tính theo', 'select', { max: 'Máu tối đa', missing: 'Máu đã mất', current: 'Máu hiện có' }, 'max'], ['pct', '%', 'num', 1, 100, 1, 8], ['cap', 'Tối đa', 'num', 1, 9999, 1, 120]] },
+  stack: { group: 'target', icon: '🔶', name: 'Tích dấu', desc: 'Mỗi lần trúng tích 1 dấu lên mục tiêu; đủ số dấu thì chạy các dụng cụ bên trong (đòn thứ 3 nổ, 4 dấu thì choáng...).', params: [['need', 'Số dấu cần', 'num', 2, 20, 1, 3], ['sec', 'Dấu tồn tại (giây)', 'num', 0.5, 30, 0.5, 4], ['color', 'Màu dấu', 'color', '#ffd166']], slots: { hit: 'khi đủ dấu - lên mục tiêu đó' } },
+  swap: { group: 'target', icon: '🔄', name: 'Đổi chỗ', desc: 'Người tung chiêu và mục tiêu đổi vị trí cho nhau.', params: [] },
   heal: { group: 'self', icon: '❤', name: 'Hồi máu', desc: 'Người tung chiêu hồi máu.', params: [['amount', 'Lượng máu', 'num', 1, 9999, 1, 15]] },
   shield: { group: 'self', icon: '🛡', name: 'Bất tử', desc: 'Người tung chiêu không mất máu trong vài giây.', params: [['sec', 'Giây', 'num', 0.1, 30, 0.1, 1.5]] },
   haste: { group: 'self', icon: '⚡', name: 'Tăng tốc', desc: 'Chạy nhanh hơn một lúc.', params: [['pct', 'Nhanh thêm (%)', 'num', 5, 200, 5, 50], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 3]] },
@@ -129,6 +145,10 @@ export const TOOLS = {
   rage: { group: 'self', icon: '😡', name: 'Cuồng nộ', desc: 'Kỹ năng của bạn gây thêm % sát thương trong vài giây (người tung đỏ rực).', params: [['pct', 'Thêm sát thương (%)', 'num', 5, 500, 5, 50], ['sec', 'Giây', 'num', 0.5, 30, 0.5, 4]] },
   decoy: { group: 'self', icon: '👥', name: 'Phân thân mồi nhử', desc: 'Để lại một bóng ở chỗ đứng - kẻ địch quay sang đánh bóng đó; hết giờ bóng có thể nổ.', params: [['sec', 'Giây', 'num', 0.5, 20, 0.5, 3], ['boom', 'Sát thương khi bóng nổ (0 = không nổ)', 'num', 0, 9999, 1, 0], ['color', 'Màu bóng', 'color', '#b07aff']] },
   regen: { group: 'self', icon: '💚', name: 'Hồi máu dần', desc: 'Hồi máu đều đặn mỗi giây trong một lúc.', params: [['amount', 'Máu mỗi giây', 'num', 1, 999, 1, 4], ['sec', 'Giây', 'num', 1, 60, 1, 5]] },
+  barrier: { group: 'self', icon: '🔰', name: 'Khiên chắn', desc: 'Một lớp khiên hấp thụ N sát thương rồi vỡ (khác "Bất tử": vẫn bị đẩy lùi, hết khiên là mất máu).', params: [['amount', 'Chắn được (sát thương)', 'num', 1, 9999, 1, 30], ['sec', 'Giây', 'num', 0.5, 60, 0.5, 4], ['color', 'Màu', 'color', '#7ae0ff']] },
+  empower: { group: 'self', icon: '⚔', name: 'Cường hoá đòn đánh', desc: 'Vài đòn đánh thường (phím J) kế tiếp gây thêm sát thương và chạy các dụng cụ bên trong lên kẻ bị trúng.', params: [['count', 'Số đòn', 'num', 1, 20, 1, 1], ['bonus', 'Thêm sát thương', 'num', 0, 9999, 1, 18], ['sec', 'Hiệu lực (giây)', 'num', 0.5, 60, 0.5, 5], ['color', 'Màu', 'color', '#ffd166']], slots: { hit: 'khi đòn đánh trúng mục tiêu' } },
+  refresh: { group: 'self', icon: '♻', name: 'Hồi chiêu ngay', desc: 'Mọi kỹ năng dùng lại được ngay (hoặc chỉ giảm vài giây hồi chiêu) - hay dùng với kích hoạt "khi hạ kẻ địch".', params: [['sec', 'Giảm (giây, 0 = hồi hết)', 'num', 0, 60, 0.5, 0]] },
+  blinkTo: { group: 'self', icon: '🥷', name: 'Áp sát mục tiêu', desc: 'Dịch chuyển tức thời tới cạnh kẻ địch gần nhất (có thể ra sau lưng).', params: [['range', 'Tầm', 'num', 30, 800, 10, 160], ['behind', 'Xuất hiện', 'select', { yes: 'Sau lưng mục tiêu', no: 'Trước mặt mục tiêu' }, 'yes']] },
   sticker: { group: 'show', icon: '🖼', name: 'Dán hình / hoạt ảnh', desc: 'Dán một hình (vẽ sẵn, tự vẽ, thư viện - có hoạt ảnh) tại vị trí hiện tại; dán chồng nhiều lớp để ra hiệu ứng mới.', params: [
     ['sprite', 'Hình', 'sprite', 'st:ring'], ['size', 'Độ lớn', 'num', 0.1, 12, 0.1, 1.5], ['duration', 'Tồn tại (giây)', 'num', 0.05, 60, 0.05, 0.5],
     ['anim', 'Chuyển động', 'select', { grow: 'Phóng to dần', shrink: 'Thu nhỏ dần', spin: 'Xoay tròn', pulse: 'Nhấp nháy to nhỏ', rise: 'Bay lên', shake: 'Rung', none: 'Đứng yên' }, 'grow'],
@@ -141,6 +161,8 @@ export const TOOLS = {
   shake: { group: 'show', icon: '📳', name: 'Rung màn hình', desc: '', params: [['power', 'Độ rung', 'num', 0.002, 1500, 0.002, 0.008]] },
   flash: { group: 'show', icon: '⚪', name: 'Chớp sáng', desc: 'Chớp sáng cả màn hình.', params: [['color', 'Màu', 'color', '#ffffff']] },
   say: { group: 'show', icon: '💬', name: 'Hiện chữ', desc: 'Chữ bay lên tại vị trí hiện tại.', params: [['text', 'Chữ', 'text', 'Hây!'], ['color', 'Màu', 'color', '#ffffff']] },
+  at: { group: 'flow', icon: '📍', name: 'Tại vị trí khác', desc: 'Chạy các dụng cụ bên trong ở một chỗ khác: chỗ kẻ địch gần nhất, phía trước N px, chỗ ngẫu nhiên...', params: [['mode', 'Ở đâu', 'select', { nearest: 'Chỗ mục tiêu gần nhất', far: 'Chỗ mục tiêu xa nhất (trong tầm)', ahead: 'Phía trước', back: 'Phía sau', caster: 'Chỗ người tung chiêu', random: 'Ngẫu nhiên quanh đây', origin: 'Chỗ tung chiêu ban đầu' }, 'nearest'], ['dist', 'Khoảng cách / tầm', 'num', 0, 1000, 5, 120]], slots: { do: 'tại vị trí đó' } },
+  each: { group: 'flow', icon: '👥', name: 'Với mỗi mục tiêu quanh đây', desc: 'Chạy các dụng cụ bên trong lên TỪNG kẻ địch trong tầm (đánh dấu cả đám, sét đánh từng tên...).', params: [['range', 'Tầm', 'num', 20, 1000, 10, 140], ['max', 'Tối đa (mục tiêu)', 'num', 1, 60, 1, 8]], slots: { hit: 'lên từng mục tiêu' } },
   wait: { group: 'flow', icon: '⏳', name: 'Chờ', desc: 'Các dụng cụ phía sau chạy sau N giây.', params: [['sec', 'Giây', 'num', 0.05, 30, 0.05, 0.3]] },
   repeat: { group: 'flow', icon: '🔁', name: 'Lặp lại', desc: 'Chạy các dụng cụ bên trong nhiều lần, cách nhau N giây.', params: [['times', 'Số lần', 'num', 2, 100, 1, 3], ['every', 'Cách nhau (giây)', 'num', 0, 5, 0.05, 0.25]], slots: { do: 'mỗi lần' } },
   chance: { group: 'flow', icon: '🎲', name: 'Có tỉ lệ', desc: 'Chỉ chạy bên trong khi may mắn.', params: [['pct', 'Tỉ lệ (%)', 'num', 1, 100, 1, 30]], slots: { do: 'nếu may mắn' } },
@@ -343,6 +365,7 @@ function genTool(x, c, ind, side, n) {
     return `${head}\n${sub(x[key], cc)}\n${pad}}`;
   };
   const base = `side: ${str(side)}, caster, x: ${c}.x, y: ${c}.y, angle: ${c}.angle`;
+  const VARS = side === 'ghost' ? 'tg.gvars' : 'tg.vars'; // chiêu của đối thủ online diễn lại: bộ đếm riêng, không đụng biến của mình
   const T = `${c}.target`;
   switch (x.t) {
     case 'shoot':
@@ -377,6 +400,47 @@ function genTool(x, c, ind, side, n) {
     case 'regen': return `${pad}for (let i = 1; i <= ${Math.round(x.sec)}; i++) tg.after(i, () => caster?.heal(${x.amount}));`;
     case 'slowmo': return `${pad}tg.slowmo(${x.sec});`;
     case 'bridge': return `${pad}tg.bridge(${c}.x, ${c}.y, ${c}.angle, ${x.length}, ${x.duration}, ${str(x.color)});`;
+    case 'cone': return `${pad}tg.cone({ ${base}, radius: ${x.radius}, arc: ${(x.arc * Math.PI / 180).toFixed(3)}, damage: ${x.damage}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.damage)} });`;
+    case 'aura': return `${pad}tg.aura({ ${base}, radius: ${x.radius}, dps: ${x.dps}, heal: ${x.heal}, duration: ${x.duration}, tick: ${x.tick}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.dps)} });`;
+    case 'turret': {
+      if (!x.do?.length) return `${pad}tg.turret({ ${base}, follow: ${x.mode === 'follow'}, duration: ${x.duration}, every: ${x.every}, range: ${x.range}, sprite: ${str(x.sprite)}, size: ${x.size}, color: ${str(x.color)} });`;
+      const cc = `c${++n.v}`;
+      return `${pad}tg.turret({ ${base}, follow: ${x.mode === 'follow'}, duration: ${x.duration}, every: ${x.every}, range: ${x.range}, sprite: ${str(x.sprite)}, size: ${x.size}, color: ${str(x.color)},\n${pad}  onTick: (x, y, a) => {\n${pad}    const ${cc} = { ...${c}, x, y, angle: a, target: null, ox: x, oy: y };\n${sub(x.do, cc, 2)}\n${pad}  } });`;
+    }
+    case 'hook': return `${pad}tg.hook({ ${base}, mode: ${str(x.mode)}, distance: ${x.distance}, damage: ${x.damage}, speed: ${x.speed}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.damage)} });`;
+    case 'rush': return `${pad}tg.rush({ ${base}, range: ${x.range}, damage: ${x.damage}, speed: ${x.speed}, trail: ${str(x.trail)}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.damage)} });`;
+    case 'ricochet': return `${pad}tg.ricochet({ ${base}, count: ${x.count}, bounce: ${x.bounce}, damage: ${x.damage}, speed: ${x.speed}, range: ${x.range}, sprite: ${str(x.sprite)}, size: ${x.size}, color: ${str(x.color)}, trail: ${str(x.trail)},\n${pad}  onHit: ${slot('hit', x.damage)} });`;
+    case 'shockwave': return `${pad}tg.shockwave({ ${base}, radius: ${x.radius}, speed: ${x.speed}, damage: ${x.damage}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.damage)} });`;
+    case 'tether': return `${pad}tg.tether({ ${base}, range: ${x.range}, dps: ${x.dps}, heal: ${x.heal}, duration: ${x.duration}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.dps)} });`;
+    case 'launch': return `${pad}${T}?.launch?.(${x.power});`;
+    case 'fear': return `${pad}${T}?.fear?.(${x.sec});`;
+    case 'charm': return `${pad}${T}?.charm?.(${x.sec});`;
+    case 'disarm': return `${pad}${T}?.disarm?.(${x.sec});`;
+    case 'weaken': return `${pad}${T}?.weaken?.(${x.pct}, ${x.sec});`;
+    case 'hurtPct': {
+      const of = { max: `${T}.maxHp`, missing: `(${T}.maxHp - ${T}.hp)`, current: `${T}.hp` }[x.mode];
+      return `${pad}if (${T} && ${T}.hp > 0) tg.damageTarget(${str(side)}, ${T}, Math.min(${x.cap}, Math.max(1, Math.round(${of} * ${x.pct / 100}))), ${c}.ox ?? ${c}.x, ${c}.oy ?? ${c}.y);`;
+    }
+    case 'stack': {
+      if (!x.hit?.length) return `${pad}if (${T}) tg.stack(${T}, ${x.need}, ${x.sec}, null, ${str(x.color)});`;
+      const cc = `c${++n.v}`;
+      return `${pad}if (${T}) tg.stack(${T}, ${x.need}, ${x.sec}, (t) => {\n${pad}  const ${cc} = { ...${c}, x: t.x, y: t.y - 4, target: t };\n${sub(x.hit, cc)}\n${pad}}, ${str(x.color)});`;
+    }
+    case 'swap': return `${pad}if (${T} && caster) tg.swap(caster, ${T});`;
+    case 'barrier': return `${pad}if (caster) tg.barrier(caster, ${x.amount}, ${x.sec}, ${str(x.color)});`;
+    case 'empower': return side === 'player' ? `${pad}tg.empower({ count: ${x.count}, bonus: ${x.bonus}, sec: ${x.sec}, color: ${str(x.color)},\n${pad}  onHit: ${slot('hit', x.bonus)} });` : `${pad}// (cường hoá đòn đánh dùng cho nhân vật chính)`;
+    case 'refresh': return side === 'player' ? `${pad}tg.refresh(${x.sec});` : '';
+    case 'blinkTo': return `${pad}if (caster) tg.blinkTo(caster, { side: ${str(side)}, range: ${x.range}, behind: ${x.behind !== 'no'}, angle: ${c}.angle });`;
+    case 'at': {
+      if (!x.do?.length) return '';
+      const cc = `c${++n.v}`;
+      return `${pad}{\n${pad}  const p${n.v} = tg.spot(${str(side)}, ${c}, ${str(x.mode)}, ${x.dist}, caster);\n${pad}  const ${cc} = { ...${c}, x: p${n.v}.x, y: p${n.v}.y, angle: p${n.v}.angle, ox: ${c}.x, oy: ${c}.y };\n${sub(x.do, cc)}\n${pad}}`;
+    }
+    case 'each': {
+      if (!x.hit?.length) return '';
+      const cc = `c${++n.v}`;
+      return `${pad}for (const t of tg.targetsNear(${str(side)}, ${c}.x, ${c}.y, ${x.range}).slice(0, ${x.max})) {\n${pad}  const ${cc} = { ...${c}, x: t.x, y: t.y - 4, target: t, dmg: 0, ox: ${c}.x, oy: ${c}.y };\n${sub(x.hit, cc)}\n${pad}}`;
+    }
     case 'hurt': return `${pad}if (${T}) tg.damageTarget(${str(side)}, ${T}, ${x.amount}, ${c}.ox ?? ${c}.x, ${c}.oy ?? ${c}.y);`;
     case 'knock': return `${pad}${T}?.knock(${x.power}, ${c}.ox ?? ${c}.x, ${c}.oy ?? ${c}.y);`;
     case 'pull': return `${pad}${T}?.knock(-${x.power}, ${c}.ox ?? ${c}.x, ${c}.oy ?? ${c}.y);`;
@@ -409,8 +473,8 @@ function genTool(x, c, ind, side, n) {
         near: `tg.countNear(${str(side)}, ${c}.x, ${c}.y, 120) >= ${x.value}`,
         boss: `Boolean(${T}?.boss)`,
         grounded: 'tg.player.grounded',
-        varAtLeast: `(tg.vars[${str(x.name || 'dem')}] ?? 0) >= ${x.value}`,
-        varBelow: `(tg.vars[${str(x.name || 'dem')}] ?? 0) < ${x.value}`,
+        varAtLeast: `(${VARS}[${str(x.name || 'dem')}] ?? 0) >= ${x.value}`,
+        varBelow: `(${VARS}[${str(x.name || 'dem')}] ?? 0) < ${x.value}`,
       }[x.test];
       return `${pad}if (${test}) {\n${sub(x.do, c)}\n${pad}}${x.else?.length ? ` else {\n${sub(x.else, c)}\n${pad}}` : ''}`;
     }
@@ -420,7 +484,7 @@ function genTool(x, c, ind, side, n) {
     }
     case 'setvar': {
       const key = str(String(x.name || 'dem').slice(0, 30));
-      return x.op === 'set' ? `${pad}tg.vars[${key}] = ${x.value};` : `${pad}tg.vars[${key}] = (tg.vars[${key}] ?? 0) + ${x.value};`;
+      return x.op === 'set' ? `${pad}${VARS}[${key}] = ${x.value};` : `${pad}${VARS}[${key}] = (${VARS}[${key}] ?? 0) + ${x.value};`;
     }
     case 'use': {
       const other = n.p?.abilities?.[x.ability];
@@ -433,6 +497,7 @@ function genTool(x, c, ind, side, n) {
     case 'custom': {
       const def = n.p?.toolkit?.[x.tool];
       if (!def || n.stack.includes(`tool:${x.tool}`) || n.stack.length > 6) return `${pad}// (không dùng được đồ nghề "${x.tool}" - không có hoặc lồng vòng)`;
+      if (def.mode === 'code' && side === 'ghost') return `${pad}// (cơ chế viết bằng mã không diễn lại ở máy đối thủ)`;
       if (def.mode === 'code') {
         // cơ chế mới hoàn toàn: mã riêng + thanh trượt riêng (P.<khoá>)
         const P = { power: x.power, scale: x.scale, color: x.color || null };
@@ -455,7 +520,8 @@ function genTool(x, c, ind, side, n) {
       n.stack.pop();
       return `${pad}// ↓ đồ nghề "${String(def.name ?? x.tool).replace(/\n/g, ' ')}"\n${body}`;
     }
-    case 'code': return `${pad}((c) => { // mã tự viết\n${String(x.src).split('\n').map((l) => `${pad}  ${l}`).join('\n')}\n${pad}})(${c});`;
+    case 'code': if (side === 'ghost') return `${pad}// (mã tự viết không diễn lại ở máy đối thủ)`;
+      return `${pad}((c) => { // mã tự viết\n${String(x.src).split('\n').map((l) => `${pad}  ${l}`).join('\n')}\n${pad}})(${c});`;
     case 'wall': return `${pad}tg.wall(${c}.x, ${c}.y, ${c}.angle, ${x.length}, ${x.duration}, ${str(x.color)});`;
     case 'hazard': return `${pad}tg.hazard({ side: ${str(side)}, caster, x: ${c}.x, y: ${c}.y, radius: ${x.radius}, dps: ${x.dps}, duration: ${x.duration}, color: ${str(x.color)} });`;
     default: return '';
@@ -473,7 +539,7 @@ export function compileAbility(a, aid, p) {
     return `/** Tung chiêu "${a.name.replace(/\*\//g, '')}". caster = người tung (nhân vật / kẻ địch / null nếu môi trường). */
 function cast(tg, caster, x, y, angle) {
   const c = { x, y, angle, target: null };
-${genList(a.actions, 'c', 1, side, n)}
+${side === 'player' ? `  tg.netCast?.(${str(aid)}, x, y, angle); // đấu trường online: báo máy đối thủ diễn lại\n` : ''}${genList(a.actions, 'c', 1, side, n)}
 }
 `;
   };
@@ -522,6 +588,13 @@ ${genList(a.actions, 'c', 1, side, n)}
     for (const eid of enemies) out.push({ kind: 'enemy', id: eid, path: `ability/${aid}@${eid}.js`, code: `${head(`kẻ địch "${p?.enemies?.[eid]?.name ?? eid}"`)}${cast}\n${trig}` });
   }
   return out;
+}
+
+/** Chiêu của người chơi kia (đấu trường online) dịch ở phe 'ghost': chỉ diễn lại hình ảnh, không gây sát thương, không chạy mã tự viết. */
+export function compileGhost(a, aid, p) {
+  a = cleanAbility(a);
+  const n = { v: 0, p: { ...p, abilities: {}, toolkit: {} }, stack: [aid] };
+  return { kind: 'ghost', id: aid, path: `ghost/${aid}.js`, code: `// Chiêu đối thủ "${a.name.replace(/\n/g, ' ')}" - diễn lại hình ảnh.\nfunction cast(tg, caster, x, y, angle) {\n  const c = { x, y, angle, target: null };\n${genList(a.actions, 'c', 1, 'ghost', n)}\n}\n` };
 }
 
 /** Các kỹ năng đã dịch (bỏ kỹ năng đã "chuyển thành mã" - lúc đó file mã chạy thay). */

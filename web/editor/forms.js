@@ -226,7 +226,15 @@ export function biomesPanel(host, project, changed) {
           changed('biomes');
           redraw();
         } }, themePreview(id, 160, 90), h('strong', {}, t.name), h('small', {}, t.credit))));
+      // kiểu bản đồ riêng của vùng: game có thể vừa có vùng màn hình ngang vừa có vùng đi tự do (nhân vật + kỹ năng mang theo)
+      const other = project.genre === 'topdown' ? 'platformer' : 'topdown';
+      const genreCard = card('🗺 Kiểu bản đồ của vùng này',
+        h('div', { class: 'seg-group' },
+          h('button', { type: 'button', class: `seg${!b.genre || b.genre === project.genre ? ' active' : ''}`, 'data-biome-genre': 'same', onclick: () => { delete b.genre; changed('biomes'); redraw(); } }, `Theo game (${project.genre === 'topdown' ? '🧭 đi tự do' : '🏃 màn hình ngang'})`),
+          h('button', { type: 'button', class: `seg${b.genre === other ? ' active' : ''}`, 'data-biome-genre': other, onclick: () => { b.genre = other; if (b.map && !confirm('Bản đồ vẽ tay của vùng này làm cho kiểu cũ - vẫn giữ (sửa lại ở trang Bản đồ)?')) { delete b.map; b.useMap = false; } changed('biomes'); redraw(); } }, other === 'topdown' ? '🧭 Đi tự do (nhìn từ trên)' : '🏃 Màn hình ngang (có trọng lực)')),
+        h('p', { class: 'muted small' }, 'Đổi kiểu cho riêng vùng này: tới vùng này game tự chuyển cách chơi, nhân vật vẫn giữ máu, vàng, vũ khí và bộ kỹ năng. Kẻ địch tự đổi hành vi cho hợp (đuổi / bắn / trâu / trùm).'));
       detail.append(
+        genreCard,
         ...(themeCards ? [card('Bộ chủ đề (hình nền, ô đất, cảnh xa)', h('p', { class: 'muted small' }, 'Mỗi chủ đề có bộ ô đất và cảnh nền nhiều lớp cuộn lệch tốc độ. Vẫn chỉnh màu bằng các thanh "Xoay màu" bên dưới.'), themeCards)] : []),
         card(`Vùng ${index + 1}`,
           row(field('Tên vùng', bound(b, 'name', () => changed('biomes'))), field('Màu bầu trời', bound(b, 'sky', changed, { type: 'color' }))),

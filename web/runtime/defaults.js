@@ -124,6 +124,7 @@ export const SYSTEMS = {
   shrine: { icon: '⛩', name: 'Đền ước nguyện', desc: 'Menu chính: dâng Tro để nhận một phúc lành ngẫu nhiên cho lượt chơi tới.', def: false },
   skillbook: { icon: '📜', name: 'Thư viện kỹ năng', desc: 'Menu chính: chọn kỹ năng phím K và vũ khí mang theo khi bắt đầu lượt (trong số đã mở khoá).', def: false },
   quests: { icon: '📋', name: 'Bảng nhiệm vụ', desc: 'Menu chính: nhận 1 nhiệm vụ (hạ N kẻ địch, tới vùng X, thắng không dùng bình máu...) - xong được thưởng Tro.', def: false },
+  arena: { icon: '⚔', name: 'Đấu trường', desc: 'Menu chính: chọn tướng (đội hình của game + 126 tướng có sẵn), đổi / ghép chiêu, chọn bản đồ ngang hoặc đi tự do, đấu với máy hoặc online 2 người.', def: true },
   gamble: { icon: '🎲', name: 'Rương may rủi', desc: 'Trạm nghỉ: trả vàng mở rương - có thể ra phúc lành, vàng gấp đôi, hồi máu... hoặc trống rỗng.', def: false },
 };
 export const systemsOf = (p) => ({ ...Object.fromEntries(Object.entries(SYSTEMS).map(([k, x]) => [k, x.def])), shrineCost: 30, gambleCost: 60, ...(p?.systems ?? {}) });

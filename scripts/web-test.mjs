@@ -60,15 +60,30 @@ fs.mkdirSync(outDir, { recursive: true });
 const env = { ...process.env, TG_WEB_URL: url, TG_WEB_OUT: outDir };
 delete env.ELECTRON_RUN_AS_NODE;
 const electron = createRequire(import.meta.url)('electron');
-const child = spawn(electron, [path.join(root, 'scripts', process.env.TG_RUNNER ?? 'web-test-runner.cjs')], { env, stdio: ['ignore', 'inherit', 'pipe'] });
-child.stderr.on('data', (d) => {
-  const text = String(d).split('\n').filter((l) => l.trim() && !/vaapi|libva|dbus|Fontconfig|gpu_init|ozone|GLib|sandbox|bus\.cc/i.test(l)).join('\n');
-  if (text) process.stderr.write(text + '\n');
-});
-const timer = setTimeout(() => child.kill('SIGKILL'), 300_000);
-child.on('exit', (code) => {
-  clearTimeout(timer);
-  server.close();
-  console.log(`[web-test] Ảnh chụp: ${outDir}`);
-  process.exit(code ?? 1);
-});
+/** Chạy một bộ kiểm thử trong Electron; trả về mã thoát. */
+function runOne(runner, extra = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(electron, [path.join(root, 'scripts', runner)], { env: { ...env, ...extra }, stdio: ['ignore', 'inherit', 'pipe'] });
+    child.stderr.on('data', (d) => {
+      const text = String(d).split('\n').filter((l) => l.trim() && !/vaapi|libva|dbus|Fontconfig|gpu_init|ozone|GLib|sandbox|bus\.cc/i.test(l)).join('\n');
+      if (text) process.stderr.write(text + '\n');
+    });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 300_000);
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code ?? 1);
+    });
+  });
+}
+let code = await runOne(process.env.TG_RUNNER ?? 'web-test-runner.cjs');
+// kịch bản thêm (Đấu trường online / với máy, cơ chế bản đồ mới, chạy thử mọi dụng cụ kỹ năng) - chỉ khi chạy bộ kiểm thử chính
+if (!process.env.TG_RUNNER && !process.env.TG_SKIP_EXTRA) {
+  for (const [file, extra] of [['editor-new.cjs', {}], ['arena.cjs', { TG_SIZE: '700x800' }], ['mech-new.cjs', {}], ['skill-smoke.cjs', { TG_SMOKE: 'tools' }]]) {
+    console.log(`[web-test] Kịch bản ${file}`);
+    const c = await runOne('web-shot-runner.cjs', { TG_SCENARIO: path.join(root, 'scripts', 'scenarios', file), ...extra });
+    if (c) code = c;
+  }
+}
+server.close();
+console.log(`[web-test] Ảnh chụp: ${outDir}`);
+process.exit(code);

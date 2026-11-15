@@ -23,7 +23,8 @@ function plan(maxStages) {
   return p.biomes.slice(0, maxStages).map((b, i) => ({ id: null, biome: i, name: `Vùng ${i + 1}: ${b.name}` }));
 }
 
-export function runAutoplay(game, scene, { maxStages = 12, timePer = 30 } = {}) {
+export function runAutoplay(game, scene0, { maxStages = 12, timePer = 30 } = {}) {
+  const S = () => game.scene.getScene('game') ?? scene0; // cảnh có thể đổi khi sang vùng khác kiểu bản đồ
   const stages = plan(maxStages);
   const results = [];
   let si = -1;
@@ -37,7 +38,7 @@ export function runAutoplay(game, scene, { maxStages = 12, timePer = 30 } = {}) 
     setTimeout(() => input.setVirtual(action, false), ms);
   };
   const record = (outcome) => {
-    const run = scene.run;
+    const run = S().run;
     results.push({
       name: stages[si].name, outcome,
       time: Math.round((performance.now() - t0) / 100) / 10,
@@ -60,23 +61,19 @@ export function runAutoplay(game, scene, { maxStages = 12, timePer = 30 } = {}) 
     }
     const st = stages[si];
     post({ event: 'start', index: si, total: stages.length, name: st.name });
-    if (!free) scene.startRun(st.id);
+    if (!free) S().startRun(st.id);
     else if (fresh) {
-      scene.startRun(null);
-      if (st.biome) {
-        scene.run.biome = st.biome;
-        scene.buildLevel(st.biome);
-      }
+      S().startRun(null, { biome: st.biome ?? 0 });
     }
     input.enabled = true;
     t0 = performance.now();
-    hp0 = scene.run.hp;
-    flasks0 = scene.run.flasks;
-    kills0 = scene.run.kills;
+    hp0 = S().run.hp;
+    flasks0 = S().run.flasks;
+    kills0 = S().run.kills;
   };
   const timer = setInterval(() => {
     try {
-      const s = scene;
+      const s = S();
       if (si < 0) return next();
       if (s.mode === 'rest') {
         record('cleared');
@@ -152,7 +149,8 @@ export function runAutoplay(game, scene, { maxStages = 12, timePer = 30 } = {}) 
  * để xem kỹ năng ngay. meta.lab = { ability, trigger (cách nhân vật dùng), every (giây), auto }.
  * Trình biên tập gửi { type: 'tg-lab-cast' } để tung chiêu ngay.
  */
-export function runLab(game, scene) {
+export function runLab(game, scene0) {
+  const S = () => game.scene.getScene('game') ?? scene0;
   let last = 0;
   const press = (action, ms = 90) => {
     input.setVirtual(action, true);
@@ -163,7 +161,7 @@ export function runLab(game, scene) {
   });
   return setInterval(() => {
     const lab = project().meta?.lab;
-    const s = scene;
+    const s = S();
     if (!lab) return;
     if (['victory', 'dead', 'rest'].includes(s.mode)) {
       if (s.scene.isPaused()) s.scene.resume();

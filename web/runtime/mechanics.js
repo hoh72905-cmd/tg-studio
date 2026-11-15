@@ -80,6 +80,61 @@ function ensureTextures(scene) {
     g.fillStyle(0xff6a1a).fillRect(0, 2, 16, 14);
     g.fillStyle(0xffd060).fillRect(2, 1, 4, 2).fillRect(10, 4, 3, 2).fillRect(5, 9, 3, 2);
   });
+  // ---- cơ chế mới
+  make('m-conv', 16, 16, (g) => {
+    g.fillStyle(0x3a3f4a).fillRect(0, 0, 16, 16);
+    g.fillStyle(0x8a9ab0).fillRect(0, 0, 16, 3);
+    g.fillStyle(0xffd166);
+    for (const x of [1, 9]) g.fillTriangle(x, 6, x + 5, 9, x, 12);
+  });
+  make('m-ice', 16, 16, (g) => {
+    g.fillStyle(0x6ab0e0).fillRect(0, 0, 16, 16);
+    g.fillStyle(0xbfe6ff).fillRect(0, 0, 16, 4);
+    g.fillStyle(0xffffff, 0.7).fillRect(3, 6, 5, 1).fillRect(9, 10, 4, 1);
+  });
+  make('m-spk-up', 16, 16, (g) => {
+    g.fillStyle(0x4a4058).fillRect(0, 13, 16, 3);
+    g.fillStyle(0xe0e0f0);
+    for (const x of [0, 4, 8, 12]) g.fillTriangle(x, 13, x + 2, 3, x + 4, 13);
+  });
+  make('m-spk-down', 16, 16, (g) => {
+    g.fillStyle(0x4a4058).fillRect(0, 13, 16, 3);
+    g.fillStyle(0x8a8aa0);
+    for (const x of [0, 4, 8, 12]) g.fillTriangle(x, 13, x + 2, 11, x + 4, 13);
+  });
+  make('m-flag0', 16, 24, (g) => {
+    g.fillStyle(0x8a8aa0).fillRect(3, 2, 2, 22);
+    g.fillStyle(0x6a6a7a).fillTriangle(5, 3, 15, 7, 5, 11);
+  });
+  make('m-flag1', 16, 24, (g) => {
+    g.fillStyle(0xd0d0e0).fillRect(3, 2, 2, 22);
+    g.fillStyle(0x5aff7a).fillTriangle(5, 3, 15, 7, 5, 11);
+    g.fillStyle(0xffffff).fillCircle(4, 2, 2);
+  });
+  make('m-cannon', 16, 16, (g) => {
+    g.fillStyle(0x3a2a22).fillRect(0, 0, 16, 16);
+    g.fillStyle(0xa06a50).fillRect(1, 1, 14, 14);
+    g.fillStyle(0x2a1a14).fillCircle(8, 8, 5);
+    g.fillStyle(0x000000).fillCircle(8, 8, 3);
+  });
+  make('m-wind', 16, 16, (g) => {
+    g.lineStyle(1, 0xc8fff0, 0.7).lineBetween(3, 14, 3, 4).lineBetween(8, 15, 8, 2).lineBetween(13, 13, 13, 5);
+    g.fillStyle(0xc8fff0, 0.7).fillTriangle(1, 5, 3, 2, 5, 5).fillTriangle(6, 3, 8, 0, 10, 3).fillTriangle(11, 6, 13, 3, 15, 6);
+  });
+  make('m-mystery', 16, 16, (g) => {
+    g.fillStyle(0x8a5a10).fillRect(0, 0, 16, 16);
+    g.fillStyle(0xffd166).fillRect(1, 1, 14, 14);
+    g.fillStyle(0x8a5a10).fillRect(6, 3, 5, 2).fillRect(10, 4, 2, 3).fillRect(7, 7, 3, 2).fillRect(7, 11, 2, 2);
+  });
+  make('m-mystery-used', 16, 16, (g) => {
+    g.fillStyle(0x4a3a2a).fillRect(0, 0, 16, 16);
+    g.fillStyle(0x7a6a5a).fillRect(1, 1, 14, 14);
+  });
+  make('m-crack', 16, 16, (g) => {
+    g.fillStyle(0x4a3a2e).fillRect(0, 0, 16, 16);
+    g.fillStyle(0x7a6a5a).fillRect(1, 1, 14, 14);
+    g.lineStyle(1, 0x2a1a12).lineBetween(8, 1, 6, 6).lineBetween(6, 6, 10, 9).lineBetween(10, 9, 7, 15).lineBetween(6, 6, 2, 8);
+  });
   make('m-sign', 16, 16, (g) => {
     g.fillStyle(0x6b4a2a).fillRect(7, 8, 2, 8);
     g.fillStyle(0xd8c39a).fillRect(1, 1, 14, 9);
@@ -100,7 +155,7 @@ export function buildMechanics(scene, list) {
   const keep = (o) => (scene.objects.push(o), o);
   const cx = (x) => x * T + T / 2;
   const bottom = (y) => (y + 1) * T;
-  const st = { channels: {}, keys: 0, blocks: [], crumbles: [], platforms: [], springs: [], lava: [], water: new Set(), ladders: new Set(), teleports: [], keyItems: [], gateCells: [], cool: 0 };
+  const st = { channels: {}, keys: 0, blocks: [], crumbles: [], platforms: [], springs: [], lava: [], water: new Set(), ladders: new Set(), teleports: [], keyItems: [], gateCells: [], cool: 0, conveyors: new Map(), ice: new Set(), spikes: [], flags: [], cannons: [], winds: [], mysteries: [], cracks: [], t: 0, iceV: null };
 
   /** Bật / tắt ô đặc (khối, cổng, gạch vỡ) trên lớp va chạm. */
   const solid = (x, y, on) => {
@@ -238,6 +293,73 @@ export function buildMechanics(scene, list) {
       case 'h':
         scene.addPickup('food', cx(x), y * T + 8, { floating: true });
         break;
+      case '<':
+      case '>': {
+        // màn hình ngang: mặt đất đẩy người đứng trên; nhìn từ trên: sàn đẩy
+        if (!td) solid(x, y, true);
+        const spr = keep(scene.add.tileSprite(cx(x), y * T + 8, 16, 16, 'm-conv').setDepth(td ? 1 : 11).setFlipX(ch === '<'));
+        st.conveyors.set(`${x},${y}`, { dir: ch === '<' ? -1 : 1, speed: Number(p.speed) || 70, spr });
+        break;
+      }
+      case '*':
+        if (!td) solid(x, y, true);
+        keep(scene.add.image(cx(x), y * T + 8, 'm-ice').setDepth(td ? 1 : 11).setAlpha(td ? 0.85 : 1));
+        st.ice.add(`${x},${y}`);
+        break;
+      case '!': {
+        const spr = keep(scene.add.image(cx(x), y * T + 8, 'm-spk-down').setDepth(9));
+        st.spikes.push({ spr, rect: new Phaser.Geom.Rectangle(x * T + 2, y * T + 5, T - 4, T - 5), period: Math.max(0.6, Number(p.period) || 2.4), offset: Number(p.offset) || 0, dmg: Number(p.dmg) || 15, up: false });
+        break;
+      }
+      case '@': {
+        const spr = keep(scene.add.image(cx(x), bottom(y), 'm-flag0').setOrigin(0.5, 1).setDepth(6));
+        st.flags.push({ spr, x: cx(x), y: bottom(y), cyCell: y, on: false });
+        break;
+      }
+      case '%': {
+        solid(x, y, true);
+        const spr = keep(scene.add.image(cx(x), y * T + 8, 'm-cannon').setDepth(11));
+        const dir = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[p.dir ?? 'left'] ?? [-1, 0];
+        st.cannons.push({ spr, x: cx(x) + dir[0] * 10, y: y * T + 8 + dir[1] * 10, dir, every: Math.max(0.4, Number(p.every) || 2), dmg: Number(p.dmg) || 10, speed: Number(p.speed) || 140, t: ((x * 7 + y * 3) % 10) / 10 });
+        break;
+      }
+      case '&': {
+        const spr = keep(scene.add.image(cx(x), y * T + 8, 'm-wind').setDepth(34).setAlpha(0.6).setBlendMode('ADD'));
+        const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[p.dir ?? 'up'] ?? [0, -1];
+        spr.setAngle(Math.atan2(dir[1], dir[0]) * (180 / Math.PI) + 90);
+        scene.tweens.add({ targets: spr, alpha: 0.25, duration: 300 + ((x * 31) % 300), yoyo: true, repeat: -1 });
+        st.winds.push({ rect: new Phaser.Geom.Rectangle(x * T, y * T, T, T), dir, power: Number(p.power) || 600 });
+        break;
+      }
+      case '?': {
+        solid(x, y, true);
+        const spr = keep(scene.add.image(cx(x), y * T + 8, 'm-mystery').setDepth(11));
+        const box = { x, y, spr, used: false, label: 'Mở khối bí ẩn' };
+        box.x0 = cx(x);
+        box.use = () => {
+          if (box.used) return;
+          box.used = true;
+          spr.setTexture('m-mystery-used');
+          scene.tweens.add({ targets: spr, y: spr.y - 4, duration: 80, yoyo: true });
+          sfx('chest');
+          const gx = cx(x);
+          const gy = y * T - (td ? -14 : 6);
+          const r = Math.random();
+          if (r < 0.35) scene.dropGold(gx, gy, 20 + Math.floor(Math.random() * 30));
+          else if (r < 0.55) scene.addPickup('food', gx, gy, { vy: -150 });
+          else if (r < 0.75) scene.dropAsh(gx, gy, 3);
+          else scene.spawnItem(gx, gy - (td ? 0 : 4));
+          scene.interactables = scene.interactables.filter((i) => i !== box.it);
+        };
+        box.it = { x: cx(x), y: y * T + (td ? 18 : 22), label: 'Mở khối bí ẩn', use: box.use };
+        scene.interactables.push(box.it);
+        st.mysteries.push(box);
+        break;
+      }
+      case '0':
+        solid(x, y, true);
+        st.cracks.push({ x, y, spr: keep(scene.add.image(cx(x), y * T + 8, 'm-crack').setDepth(11)), hits: Math.max(1, Number(p.hits) || 2), cd: 0 });
+        break;
       case 'A': {
         if (!p.sprite) break;
         // "Chiều cao" đặt trên ô bản đồ được ưu tiên hơn chiều cao mặc định của hình
@@ -300,8 +422,124 @@ export function buildMechanics(scene, list) {
 
   const inSet = (set, px, py) => set.has(`${Math.floor(px / T)},${Math.floor(py / T)}`);
 
+  /** Ô (x, y) dưới chân (màn hình ngang) hoặc dưới người (nhìn từ trên). */
+  const underKey = (pl) => (td ? `${Math.floor(pl.x / T)},${Math.floor((pl.feet - 2) / T)}` : `${Math.floor(pl.x / T)},${Math.floor((pl.feet + 2) / T)}`);
   return {
     state: st,
+    /** Cờ hồi sinh: gục ngã trong vùng thì đứng dậy tại cờ (một lần). Trả về true nếu đã hồi sinh. */
+    revive() {
+      const f = st.flags.find((x) => x.on && !x.used);
+      const pl = scene.player;
+      if (!f || !pl?.body?.body) return false;
+      f.used = true;
+      f.spr.setTexture('m-flag0').setAlpha(0.5);
+      scene.tweens.killTweensOf(pl.sprite);
+      pl.sprite.setAlpha(1).setAngle(0);
+      pl.state = 'normal';
+      pl.stateTime = 0;
+      pl.iframes = 2;
+      scene.run.hp = Math.max(1, Math.round(scene.run.maxHp * 0.5));
+      if (scene.ruleState) scene.ruleState.lastHp = scene.run.hp;
+      const b = pl.body.body;
+      b.reset(f.x, td ? f.y - 8 : f.y - b.halfHeight - 1);
+      b.setVelocity(0, 0);
+      pl.play?.(td ? 'k-idle' : 'k-idle', true);
+      scene.fx.burst('holy', f.x, f.y - 12, 20);
+      scene.fx.burst('magic', f.x, f.y - 12, 20);
+      sfx('heal');
+      scene.toast('🚩 Hồi sinh tại cờ!');
+      return true;
+    },
+    /** Các cơ chế mới: băng chuyền, băng trơn, gai bật thụt, cờ, pháo, gió, khối bí ẩn, tường nứt. */
+    updateNew(dt, pl, body, rect) {
+      for (const c of st.conveyors.values()) c.spr.tilePositionX -= c.dir * c.speed * dt * 0.25;
+      const key = underKey(pl);
+      const grounded = td || pl.grounded;
+      // băng chuyền
+      const conv = grounded ? st.conveyors.get(key) : null;
+      if (conv) pl.body.x += conv.dir * conv.speed * dt;
+      // băng trơn: vận tốc chỉ đổi dần (trượt)
+      if (grounded && st.ice.has(key) && pl.state !== 'roll') {
+        const prev = st.iceV ?? { x: body.velocity.x, y: body.velocity.y };
+        const k = 0.045;
+        const vx = prev.x + (body.velocity.x - prev.x) * k;
+        const vy = td ? prev.y + (body.velocity.y - prev.y) * k : body.velocity.y;
+        body.setVelocity(vx, vy);
+        st.iceV = { x: vx, y: vy };
+        if (Math.random() < 0.08 && Math.abs(vx) > 40) scene.fx.burst('ice', pl.x, pl.feet, 1);
+      } else st.iceV = null;
+      // gai bật thụt
+      for (const sp of st.spikes) {
+        const ph = ((st.t + sp.offset) % sp.period) / sp.period;
+        const up = ph > 0.6;
+        if (up !== sp.up) {
+          sp.up = up;
+          sp.spr.setTexture(up ? 'm-spk-up' : 'm-spk-down');
+          if (up && Math.hypot(sp.rect.centerX - pl.x, sp.rect.centerY - pl.y) < 160) sfx('swing');
+        }
+        if (up && Phaser.Geom.Rectangle.Overlaps(rect, sp.rect) && pl.hurt(sp.dmg, sp.rect.centerX, { trap: true, fromY: sp.rect.bottom }) && !td) body.setVelocityY(-230);
+      }
+      // cờ hồi sinh
+      for (const f of st.flags) {
+        if (f.on || Math.abs(f.x - pl.x) > 12 || Math.abs(f.y - 10 - pl.y) > 20) continue;
+        for (const o of st.flags) if (o.on && !o.used) { o.on = false; o.spr.setTexture('m-flag0'); }
+        f.on = true;
+        f.spr.setTexture('m-flag1');
+        scene.fx.burst('holy', f.x, f.y - 16, 12);
+        sfx('pickup');
+        scene.toast('🚩 Đã cắm cờ - gục ngã sẽ hồi sinh ở đây (một lần).');
+      }
+      // pháo bắn
+      for (const c of st.cannons) {
+        c.t += dt;
+        if (c.t < c.every) continue;
+        c.t = 0;
+        if (Math.hypot(c.x - pl.x, c.y - pl.y) > 300) continue;
+        scene.spawnProjectile({ key: 'fireball', anim: 'fireball-spin', x: c.x, y: c.y, angle: Math.atan2(c.dir[1], c.dir[0]), speed: c.speed, owner: 'enemy', damage: c.dmg, life: 3 });
+        scene.tweens.add({ targets: c.spr, scale: 1.2, duration: 70, yoyo: true });
+        sfx('shoot');
+      }
+      // gió
+      for (const w of st.winds) {
+        if (!Phaser.Geom.Rectangle.Overlaps(rect, w.rect)) continue;
+        if (w.dir[1] < 0 && !td) {
+          body.setVelocityY(Math.max(-260, body.velocity.y - w.power * dt * 2.2));
+          pl.jumps = 1;
+        } else {
+          body.velocity.x += w.dir[0] * w.power * dt;
+          body.velocity.y += w.dir[1] * w.power * dt * (td ? 1 : 0.5);
+          if (w.dir[0]) pl.body.x += w.dir[0] * w.power * dt * 0.08;
+        }
+      }
+      // chém vào khối bí ẩn / tường nứt
+      const swinging = pl.state === 'attack' && pl.hitDone;
+      if (swinging && !st.swingSeen) {
+        st.swingSeen = true;
+        const reach = 30 * (pl.sc ?? 1);
+        const facing = td ? Math.atan2(Math.sin(pl.aim ?? 0), Math.cos(pl.aim ?? 0)) : pl.facing > 0 ? 0 : Math.PI;
+        const hitCell = (cxp, cyp) => {
+          const d = Math.hypot(cxp - pl.x, cyp - pl.y);
+          if (d > reach + 8) return false;
+          const a = Math.atan2(cyp - pl.y, cxp - pl.x);
+          return d < 14 || Math.abs(Math.atan2(Math.sin(a - facing), Math.cos(a - facing))) < 1.2;
+        };
+        for (const m of st.mysteries) if (!m.used && hitCell(cx(m.x), m.y * T + 8)) m.use();
+        for (const c of st.cracks) {
+          if (c.broken || !hitCell(cx(c.x), c.y * T + 8)) continue;
+          c.hits -= 1;
+          scene.fx.burst('dust', cx(c.x), c.y * T + 8, 6);
+          scene.tweens.add({ targets: c.spr, x: c.spr.x + 1.5, duration: 40, yoyo: true, repeat: 2 });
+          sfx('crate');
+          if (c.hits <= 0) {
+            c.broken = true;
+            solid(c.x, c.y, false);
+            c.spr.destroy();
+            scene.fx.burst('dust', cx(c.x), c.y * T + 8, 16);
+            scene.fx.shake(0.004, 100);
+          }
+        }
+      } else if (!swinging) st.swingSeen = false;
+    },
     update(dt) {
       const pl = scene.player;
       // bục di chuyển: qua lại trong quãng đường, chở người chơi đứng trên
@@ -323,6 +561,8 @@ export function buildMechanics(scene, list) {
       if (!pl?.body?.body || pl.state === 'dead') return;
       const body = pl.body.body;
       const rect = pl.rect();
+      st.t += dt;
+      this.updateNew(dt, pl, body, rect);
       // chìa khoá
       for (const k of st.keyItems) {
         if (!k.taken && Math.hypot(k.sprite.x - pl.x, k.sprite.y - pl.y) < 12) {

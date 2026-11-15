@@ -12,10 +12,12 @@ const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=u
 
 // Khoá Gemini cho trợ lý AI: biến môi trường GEMINI_API_KEY, hoặc dòng GEMINI_API_KEY=... trong .env.local / .env (không đưa lên git)
 for (const name of ['.env.local', '.env']) {
-  if (process.env.GEMINI_API_KEY) break;
   try {
-    const m = fs.readFileSync(path.join(root, '..', name), 'utf8').match(/^GEMINI_API_KEY\s*=\s*"?([^"\n]+)"?/m);
-    if (m) process.env.GEMINI_API_KEY = m[1].trim();
+    const text = fs.readFileSync(path.join(root, '..', name), 'utf8');
+    for (const key of ['GEMINI_API_KEY', 'GOOGLE_CLIENT_ID']) {
+      const m = text.match(new RegExp(`^${key}\\s*=\\s*"?([^"\\n]+)"?`, 'm'));
+      if (m && !process.env[key]) process.env[key] = m[1].trim();
+    }
   } catch {
     // không có file
   }
@@ -40,6 +42,7 @@ async function apiAi(req, res) {
 http
   .createServer((req, res) => {
     if (req.url.startsWith('/api/ai')) return apiAi(req, res);
+    if (req.url.startsWith('/api/config')) return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ googleClientId: process.env.GOOGLE_CLIENT_ID || null }));
     let pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (pathname.endsWith('/')) pathname += 'index.html';
     const file = path.join(root, pathname);

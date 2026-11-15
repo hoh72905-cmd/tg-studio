@@ -5,7 +5,7 @@ import { selection, setSelection } from './selection.js';
 import { mapNavigator } from './navigator.js';
 import { ARCHETYPES } from '../runtime/defaults.js';
 import { generateLevel } from '../runtime/levelgen.js';
-import { setProject } from '../runtime/project.js';
+import { biomeGenre, setProject } from '../runtime/project.js';
 import { generateDungeon } from '../runtime/dungeon.js';
 import { THEMES } from '../runtime/themes.js';
 import { LIBRARY } from '../runtime/library.js';
@@ -91,7 +91,7 @@ export function randomMap(project, index) {
   p.biomes[index].useMap = false;
   setProject(p);
   const seed = Math.floor(Math.random() * 1e9);
-  if (project.genre === 'topdown') {
+  if (biomeGenre(project, index) === 'topdown') {
     const L = generateDungeon(index, seed);
     const g = L.grid.map((r) => [...r]);
     g[L.start.cy][L.start.cx] = 'P';
@@ -135,7 +135,7 @@ export function checkMap(project, biome) {
   const out = [];
   const all = rows.join('');
   const count = (ch) => [...all].filter((c) => c === ch).length;
-  const td = project.genre === 'topdown';
+  const td = (['platformer', 'topdown'].includes(biome.genre) ? biome.genre : project.genre) === 'topdown';
   if (count('P') !== 1) out.push(['error', count('P') ? `Có ${count('P')} điểm xuất phát (P) - chỉ cần 1.` : 'Chưa có điểm xuất phát (P) - game sẽ tự đặt ở bên trái.']);
   if (!count('D')) out.push(['error', 'Chưa có cổng ra (D) - game sẽ tự đặt ở chỗ xa nhất.']);
   if (biome.boss && !count('B')) out.push(['warn', 'Vùng có trùm nhưng chưa vẽ ô trùm (B) - trùm sẽ đứng cạnh cổng.']);
@@ -226,8 +226,11 @@ function thumb(project, id, onLoad) {
 
 export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const redraw = () => mapPanel(host, project, changed, { onPlay, go });
-  const td = project.genre === 'topdown';
-  const groups = brushGroups(td ? 'topdown' : 'platformer', project);
+  if (state.projectId === project.id) state.biome = Math.min(state.biome, project.biomes.length - 1);
+  // kiểu bản đồ của vùng đang vẽ (mỗi vùng có thể khác thể loại game): bộ cọ, cỡ, bộ tạo tự động theo kiểu đó
+  const G = biomeGenre(project, state.projectId === project.id ? state.biome : 0);
+  const td = G === 'topdown';
+  const groups = brushGroups(G, project);
   const mechOf = (ch) => MECHANICS[ch] ?? customTile(project, ch);
   const brushes = groups.flatMap(([, list]) => list);
   // đổi sang dự án khác: mở bản đồ đầu tiên, xoá lịch sử hoàn tác của dự án cũ
@@ -542,6 +545,8 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
   const hasProps = (ch) => Boolean(mechOf(ch)?.props?.length) || ENEMY_MARKS.includes(ch);
   const select = (x, y) => {
     state.sel = inside(x, y) ? { x, y } : null;
+    // "Thử từ ô đang chọn": khung xem song song / chơi thử đặt nhân vật ở ô này
+    setSelection('mapStart', state.startHere && state.sel ? `${state.biome}:${state.sel.x},${state.sel.y}` : null);
     renderInspector();
     paintOverlay();
   };
@@ -888,7 +893,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     const old = grid ?? [];
     start(Array.from({ length: hh }, (_, y) => Array.from({ length: w }, (_, x) => old[y]?.[x] ?? (y === hh - 1 || x === 0 || x === w - 1 || y === 0 ? '#' : '.')).join('')), props);
   };
-  const newBlank = () => (!grid || confirm('Thay bản đồ hiện tại bằng bản đồ trắng? (Hoàn tác được)')) && start(blankMap(project.genre, size.w, size.h));
+  const newBlank = () => (!grid || confirm('Thay bản đồ hiện tại bằng bản đồ trắng? (Hoàn tác được)')) && start(blankMap(G, size.w, size.h));
 
   // ---------------------------------------------------------------- bảng thuộc tính bên phải: ô đang sửa + vùng đất + tạo tự động + kiểm tra
   const bosses = { '': '(không có trùm)', ...Object.fromEntries(Object.entries(project.enemies).filter(([, e]) => ARCHETYPES[e.archetype]?.role === 'boss').map(([id, e]) => [id, e.name])) };
@@ -908,7 +913,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
     h('h3', {}, 'Tạo bản đồ tự động'),
     h('div', { class: 'map-presets' }, ...presets.map((pr) => h('button', { type: 'button', class: 'recipe mini', 'data-map-preset': pr.id, title: pr.params.mechanics ? 'Có sẵn cơ chế: công tắc, chìa khoá, thang...' : '', onclick: () => {
       if (grid && !confirm(`Thay bản đồ hiện tại bằng kiểu "${pr.name}"? (Hoàn tác được)`)) return;
-      const r = proceduralMap(project.genre, pr.params, Boolean(biome.boss));
+      const r = proceduralMap(G, pr.params, Boolean(biome.boss));
       start(r.rows, r.props);
     } }, h('span', { class: 'recipe-icon' }, pr.icon), h('strong', {}, pr.name)))),
     h('div', { class: 'studio-ai' },
@@ -933,7 +938,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
           const r = await aiMap(aiInput.value.trim(), project, biome);
           state.aiMsg = `✓ ${r.name}: ${r.notes} - bản đồ đã dựng xong, sửa tiếp thoải mái (thêm, xoá, chọn ô để đổi thông số).`;
           state.aiBusy = false;
-          const m = proceduralMap(project.genre, r, Boolean(biome.boss));
+          const m = proceduralMap(G, r, Boolean(biome.boss));
           start(m.rows, m.props);
           return;
         } catch (err) {
@@ -1023,6 +1028,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
         h('button', { type: 'button', class: 'btn small', id: 'map-blank', title: 'Bản đồ trắng để tự vẽ từ đầu', onclick: newBlank }, '▭ Bản đồ trắng'),
         h('button', { type: 'button', class: 'btn small', id: 'map-undo', disabled: !state.undo.length, onclick: () => restore(state.undo, state.redo) }, '↶ Hoàn tác'),
         h('button', { type: 'button', class: 'btn small', disabled: !state.redo.length, onclick: () => restore(state.redo, state.undo) }, '↷ Làm lại'),
+        grid ? h('button', { type: 'button', class: `btn small${state.startHere ? ' on' : ''}`, id: 'map-start-here', title: 'Bật: bấm "👆 Chọn & sửa ô" vào một ô rồi chơi thử / xem song song - nhân vật xuất hiện ngay ô đó (thử nhanh đoạn đang vẽ, không phải đi lại từ đầu)', onclick: () => { state.startHere = !state.startHere; setSelection('mapStart', state.startHere && state.sel ? `${state.biome}:${state.sel.x},${state.sel.y}` : null); redraw(); } }, state.startHere ? '📍 Thử từ ô đang chọn: BẬT' : '📍 Thử từ ô đang chọn') : null,
         grid ? h('button', { type: 'button', class: 'btn primary small', id: 'map-play', onclick: () => onPlay?.(state.biome) }, '▶ Chơi thử bản đồ') : null,
       ),
       grid ? h('div', { class: 'toolbar small' },
@@ -1037,7 +1043,7 @@ export function mapPanel(host, project, changed, { onPlay, go } = {}) {
         h('h3', {}, `Vùng "${biome.name}" đang dùng bản đồ ${td ? 'tạo tự động' : 'ghép ngẫu nhiên từ các phòng'}`),
         h('p', {}, 'Vẽ cả bản đồ để tự quyết định toàn bộ màn chơi: địa hình, cơ chế (công tắc, cổng khoá, dịch chuyển, thang, nước...), kẻ địch, rương, trùm, cổng ra. Bắt đầu từ:'),
         h('div', { class: 'map-starts' },
-          h('button', { type: 'button', class: 'map-start', id: 'map-new-blank', onclick: () => start(blankMap(project.genre, size.w, size.h)) }, h('span', {}, '▭'), h('strong', {}, 'Bản đồ trắng'), h('small', {}, 'Tự vẽ và tự đặt cơ chế từ đầu')),
+          h('button', { type: 'button', class: 'map-start', id: 'map-new-blank', onclick: () => start(blankMap(G, size.w, size.h)) }, h('span', {}, '▭'), h('strong', {}, 'Bản đồ trắng'), h('small', {}, 'Tự vẽ và tự đặt cơ chế từ đầu')),
           h('button', { type: 'button', class: 'map-start', id: 'map-new-random', onclick: () => start(randomMap(project, state.biome)) }, h('span', {}, '🎲'), h('strong', {}, 'Bản đồ ngẫu nhiên'), h('small', {}, 'Lấy bản đồ game đang tạo để sửa tiếp')),
           h('button', { type: 'button', class: 'map-start', onclick: () => document.querySelector('#map-ai-prompt')?.focus() }, h('span', {}, '🤖'), h('strong', {}, 'Nhờ AI dựng'), h('small', {}, 'Mô tả ở cột phải, AI dựng rồi bạn sửa')),
         ),

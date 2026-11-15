@@ -9,9 +9,10 @@ const opts = labOpts;
 let frame = null;
 let sig = '';
 let lastProject = null;
+let override = null; // trang khác (Thư viện tướng) tự dựng dự án thử: (project) => dự án sàn thử
 
 const signature = (p) => JSON.stringify([p.genre, Object.entries(p.assets ?? {}).map(([k, a]) => [k, a.src?.length, a.frames, a.frameW]), p.biomes[0]?.theme]);
-const build = (project) => labProject(project, currentAbility(), opts);
+const build = (project) => (override ? override(project) : labProject(project, currentAbility(), opts));
 
 /** Gọi sau mỗi lần lưu: cập nhật nóng sân thử (tải lại nếu hình / chủ đề đổi). */
 export function labRefresh(project) {
@@ -34,7 +35,8 @@ window.addEventListener('message', (e) => {
 });
 
 /** Nhúng khung sàn thử vào một chỗ (Xưởng kỹ năng); đã nhúng sẵn thì chỉ cập nhật nóng. */
-export function mountLabPreview(stage, project) {
+export function mountLabPreview(stage, project, source = null) {
+  override = source;
   if (frame && frame.parentElement === stage && frame.isConnected) return labRefresh(project);
   frame = h('iframe', { class: 'play-frame lab-frame', id: 'lab-frame', title: 'Xem kỹ năng trực tiếp', allow: 'fullscreen; gamepad; autoplay' });
   stage.replaceChildren(frame);
@@ -43,6 +45,7 @@ export function mountLabPreview(stage, project) {
 export const labCastNow = () => frame?.contentWindow?.postMessage({ type: 'tg-lab-cast' }, '*');
 
 export function labPanel(host, project, changed, { go } = {}) {
+  override = null;
   const redraw = () => labPanel(host, project, changed, { go });
   const list = Object.entries(project.abilities ?? {});
   let id = currentAbility();

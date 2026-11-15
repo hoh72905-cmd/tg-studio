@@ -4,7 +4,7 @@ import { GRAVITY, VIEW_H, VIEW_W } from './defaults.js';
 import { GameScene } from './game.js';
 import { TopdownScene } from './topdown.js';
 import { input } from './input.js';
-import { setProject } from './project.js';
+import { biomeGenre, setProject } from './project.js';
 import { loadSave, save } from './save.js';
 import { createUI } from './ui.js';
 import { inflateSync, strFromU8 } from '../vendor/fflate.js';
@@ -71,7 +71,17 @@ const game = new Phaser.Game({
   input: { keyboard: false },
   physics: { default: 'arcade', arcade: { gravity: { y: GRAVITY }, debug: params.has('debug') } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, project.genre === 'topdown' ? TopdownScene : GameScene],
+  scene: [BootScene, biomeGenre(project, 0) === 'topdown' ? TopdownScene : GameScene],
+});
+// vùng đất khác kiểu bản đồ: thay cảnh "game" bằng cảnh của kiểu kia, giữ lượt chơi (nhân vật, máu, đồ, kỹ năng)
+const SCENES = { platformer: GameScene, topdown: TopdownScene };
+game.events.on('swap-genre', ({ genre, data }) => {
+  const go = () => {
+    if (game.scene.isProcessing) return setTimeout(go, 0);
+    game.scene.remove('game');
+    game.scene.add('game', SCENES[genre], true, data);
+  };
+  setTimeout(go, 0);
 });
 createUI(document.getElementById('ui'), game, { embedded });
 // xem song song trong trình biên tập: nhận dữ liệu mới và chơi lại ngay màn đó (không tải lại trang)
@@ -80,10 +90,11 @@ if (embedded) {
     if (e.source !== window.parent || e.data?.type !== 'tg-hot') return;
     window.TG_PROJECT = setProject(e.data.project);
     const s = game.scene.getScene('game');
-    if (!s?.run) return;
+    if (!s?.run || s.arena) return; // đang đấu trường: không làm lại trận
     input.flush();
     game.events.emit('hot');
     if (s.scene.isPaused()) s.scene.resume();
+    // kiểu bản đồ của vùng đầu đổi: cảnh tự chuyển khi bắt đầu lại
     s.startRun(s.run.stage?.id ?? null);
   });
 }

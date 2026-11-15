@@ -164,3 +164,41 @@ body.tt-page { display: grid; place-items: center; font-family: "Trebuchet MS", 
 .tt-xslot .tt-xicon { position: absolute; inset: 12%; width: 76%; height: 76%; object-fit: contain; image-rendering: pixelated; opacity: 0.9; }
 .tt-xslot .tt-xicon ~ .tt-xname { position: absolute; bottom: 0.1cqw; left: 0; right: 0; padding: 0; text-shadow: 0 0 2px #000; }
 .tt-card.on { border-color: #ffd166; background: #3c2a56; box-shadow: 0 0 1.2cqw rgba(255, 209, 102, 0.35); }
+.tt-mark { position: absolute; right: 0.8cqw; bottom: 0.5cqw; z-index: 40; pointer-events: none; font-size: 1.05cqw; color: rgba(255, 255, 255, 0.55); text-shadow: 0 0 2px #000, 0 0 4px #000; letter-spacing: 0.02em; white-space: nowrap; }
+.tt-copy { margin: 0.6cqw 0 0; font-size: 1.15cqw; color: rgba(255, 255, 255, 0.6); }
+/* ⚔ Đấu trường */
+.tt-arena-menu { width: 92cqw; max-width: 92cqw; max-height: 92%; display: flex; flex-direction: column; gap: 0.8cqw; overflow: hidden; }
+.tt-arena-menu h2 { margin: 0; }
+.tt-arena-menu h3 { margin: 0.6cqw 0 0.2cqw; font-size: 1.5cqw; color: #ffd166; }
+.tt-ar-cols { display: flex; gap: 1.2cqw; min-height: 0; flex: 1; }
+.tt-ar-left { flex: 1.25; display: flex; flex-direction: column; gap: 0.6cqw; min-height: 0; }
+.tt-ar-right { flex: 1; display: flex; flex-direction: column; gap: 0.6cqw; min-height: 0; overflow-y: auto; }
+.tt-ar-roles, .tt-ar-maps { display: flex; flex-wrap: wrap; gap: 0.4cqw; }
+.tt-chip { font: inherit; font-size: 1.25cqw; color: #f2ecff; background: #2a1d3c; border: 0.2cqw solid #5a4a78; border-radius: 99cqw; padding: 0.35cqw 0.9cqw; cursor: pointer; }
+.tt-chip.on, .tt-chip:hover { border-color: #ffd166; background: #3c2a56; }
+.tt-ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9cqw, 1fr)); gap: 0.4cqw; overflow-y: auto; min-height: 0; padding-right: 0.4cqw; }
+.tt-ar-champ { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 0.2cqw; padding: 0.5cqw 0.3cqw; color: #f2ecff; background: #22172f; border: 0.2cqw solid #4a3a5c; cursor: pointer; font-size: 1.05cqw; line-height: 1.1; text-align: center; }
+.tt-ar-champ img { width: 2.8cqw; height: 2.8cqw; image-rendering: auto; }
+.tt-ar-champ.on, .tt-ar-champ:hover { border-color: #ffd166; background: #3c2a56; }
+.tt-ar-head { display: flex; align-items: center; gap: 0.8cqw; }
+.tt-ar-head img { width: 4.5cqw; height: 4.5cqw; }
+.tt-ar-head strong { display: block; font-size: 2cqw; }
+.tt-ar-head small { color: #b9aed6; font-size: 1.15cqw; }
+.tt-ar-slots { display: flex; flex-direction: column; gap: 0.35cqw; }
+.tt-ar-slot { font: inherit; display: flex; align-items: center; gap: 0.6cqw; padding: 0.45cqw 0.7cqw; color: #f2ecff; background: #22172f; border: 0.2cqw solid #4a3a5c; cursor: pointer; text-align: left; font-size: 1.25cqw; }
+.tt-ar-slot:hover { border-color: #7ae0ff; }
+.tt-ar-slot.changed { border-color: #7ae0ff; }
+.tt-ar-slot em { font-style: normal; font-weight: 800; color: #ffd166; min-width: 5.5cqw; font-size: 1.1cqw; }
+.tt-ar-slot img { width: 2.2cqw; height: 2.2cqw; }
+.tt-ar-slot span { flex: 1; }
+.tt-ar-slot small { color: #9a8fbf; font-size: 1cqw; }
+.tt-ar-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(26cqw, 1fr)); gap: 0.35cqw; overflow-y: auto; min-height: 0; flex: 1; }
+.tt-ar-skill { font: inherit; display: flex; align-items: center; gap: 0.6cqw; padding: 0.4cqw 0.6cqw; color: #f2ecff; background: #22172f; border: 0.2cqw solid #4a3a5c; cursor: pointer; text-align: left; font-size: 1.15cqw; }
+.tt-ar-skill:hover { border-color: #ffd166; }
+.tt-ar-skill img { width: 2.2cqw; height: 2.2cqw; flex: none; }
+.tt-ar-skill small { display: block; color: #9a8fbf; font-size: 0.95cqw; line-height: 1.2; }
+.tt-input { font: inherit; font-size: 1.5cqw; padding: 0.6cqw 0.9cqw; color: #f2ecff; background: #120c1c; border: 0.2cqw solid #5a4a78; outline: none; pointer-events: auto; }
+.tt-input:focus { border-color: #ffd166; }
+.tt-code { font-size: 5cqw; font-weight: 900; letter-spacing: 1cqw; text-align: center; color: #ffd166; padding: 0.6cqw; background: #120c1c; border: 0.25cqw dashed #ffd166; user-select: all; pointer-events: auto; }
+.tt-code-input { font-size: 3cqw; letter-spacing: 0.8cqw; text-align: center; text-transform: uppercase; }
+.tt-arena { position: absolute; top: 0.8cqw; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none; padding: 0.4cqw 1.2cqw; font-size: 1.25cqw; font-weight: 700; color: #fff; background: rgba(20, 12, 30, 0.75); border: 0.2cqw solid #ffd166; white-space: nowrap; }

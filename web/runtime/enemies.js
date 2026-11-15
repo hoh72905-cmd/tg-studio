@@ -13,6 +13,7 @@ const SIZE = {
   warden: [30, 40],
 };
 const rand = (a, b) => a + Math.random() * (b - a);
+const PF_ARCH = { 'td-chaser': 'shambler', 'td-shooter': 'archer', 'td-tank': 'brute', 'td-boss': 'warden' };
 
 export class Enemy {
   constructor(scene, id, x, y, scale = 1) {
@@ -20,7 +21,8 @@ export class Enemy {
     this.scene = scene;
     this.id = id;
     this.def = def;
-    this.arch = def.archetype;
+    // kẻ địch của bản đồ đi tự do dùng ở vùng màn hình ngang: đổi sang kiểu hành vi tương ứng
+    this.arch = SIZE[def.archetype] ? def.archetype : PF_ARCH[def.archetype] ?? 'shambler';
     this.boss = this.arch === 'warden';
     // kích thước chỉnh được (ô "Kích thước" của kẻ địch): hình to theo, thân va chạm to tối đa 1.5 lần
     const sc = (this.sc = enemyScale(def));

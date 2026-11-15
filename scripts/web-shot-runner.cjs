@@ -61,5 +61,5 @@ app.whenReady().then(async () => {
     console.log(`[kịch bản lỗi] ${err.stack || err}`);
     code = 1;
   }
-  app.exit(code);
+  app.exit(code || process.exitCode || 0);
 });

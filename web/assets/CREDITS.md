@@ -8,6 +8,7 @@
 | SFXMint CC0 Sound Effects (âm thanh trong assets/sfx) | SFXMint, đăng trên Kaggle | CC0 | https://www.kaggle.com/datasets/flreey/sfxmint-cc0-sound-effects |
 | Phaser 3 (engine) | Phaser Studio | MIT | https://phaser.io |
 | rot.js (tạo hầm ngục) | Ondřej Žára và cộng sự | BSD-3-Clause | https://github.com/ondras/rot.js |
+| PeerJS (kết nối 2 người chơi online, WebRTC) | Michelle Bu, Eric Zhang và cộng sự | MIT | https://peerjs.com |
 
 CC0 không bắt buộc ghi công; chúng tôi vẫn ghi để cảm ơn tác giả.
 Kẻ địch của thể loại màn hình ngang, trùm, vũ khí, hiệu ứng và nhạc được tạo bằng code trong dự án này.

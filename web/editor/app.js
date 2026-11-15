@@ -5,6 +5,8 @@ import { focusAbility, forgePanel, forgeTestTarget } from './forge.js';
 import { selection } from './selection.js';
 import { advisorPanel, bindAdvisor, stopBot } from './advisor.js';
 import { labPanel, labRefresh } from './lab.js';
+import { heroesPanel } from './heroes.js';
+import { mountAccount } from './account.js';
 import { checkProject, summary } from './check.js';
 import { buildGameZip, slugify } from './export.js';
 import { biomesPanel, enemiesPanel, heroPanel, upgradesPanel, weaponsPanel } from './forms.js';
@@ -25,7 +27,8 @@ import { mapPanel, setMapBiome } from './mapdraw.js';
 import { heroStudio, testArena } from './studio.js';
 import { genreHeader } from './genre.js';
 import { download, store } from './store.js';
-import { h } from './ui.js';
+import { field, h } from './ui.js';
+import { biomeGenre } from '../runtime/project.js';
 import { themePreview } from './forms.js';
 import { deflateSync, strToU8 } from '../vendor/fflate.js';
 
@@ -43,6 +46,7 @@ const TABS = [
   ['enemies', '👹 Kẻ địch'],
   ['weapons', '⚔ Vũ khí & kỹ năng'],
   ['forge', '⚗ Xưởng kỹ năng'],
+  ['heroes', '🦸 Thư viện tướng'],
   ['lab', '🧪 Sàn thử kỹ năng'],
   ['upgrades', '⚒ Lò Rèn'],
   ['assets', '🖼 Tài nguyên'],
@@ -133,7 +137,7 @@ const SECTIONS = [
   { id: 'project', icon: '🧍', label: 'Nhân vật', step: 2, tabs: ['project', 'sprite', 'library', 'assets'] },
   { id: 'rooms', icon: '🧱', label: 'Bản đồ', step: 3, tabs: ['rooms', 'biomes'] },
   { id: 'enemies', icon: '👹', label: 'Kẻ địch', step: 4, tabs: ['enemies'] },
-  { id: 'forge', icon: '✨', label: 'Kỹ năng & cơ chế', step: 5, tabs: ['forge', 'lab', 'weapons', 'code'] },
+  { id: 'forge', icon: '✨', label: 'Kỹ năng & cơ chế', step: 5, tabs: ['forge', 'heroes', 'lab', 'weapons', 'code'] },
   { id: 'campaign', icon: '🗺', label: 'Nội dung', step: 6, tabs: ['campaign', 'upgrades'] },
   { id: 'play', icon: '🚀', label: 'Chơi & xuất bản', step: 7, tabs: ['play', 'advisor', 'export'] },
 ];
@@ -155,6 +159,7 @@ const TAB_INFO = {
   biomes: ['Vùng đất', 'Vùng đất', 'Thứ tự các vùng, hình nền, kẻ địch xuất hiện, trùm cuối, nhạc.'],
   enemies: ['Kẻ địch', 'Kẻ địch', 'Hình, chỉ số và kiểu hành vi của từng loại kẻ địch / trùm.'],
   forge: ['Xưởng kỹ năng', 'Xưởng kỹ năng', 'Hộp đồ nghề: lắp các dụng cụ (bắn, nổ, tia, sét, choáng, đốt, hồi máu, chờ, lặp, nếu...) lồng vào nhau thành kỹ năng mới cho nhân vật, kẻ địch, môi trường.'],
+  heroes: ['Thư viện tướng', 'Thư viện tướng', '126 bộ kỹ năng có sẵn (21 hệ × 6 vai trò): xem chiêu chạy trực tiếp, lấy cả bộ cho nhân vật, lấy chiêu lẻ về sửa, ghép chiêu của nhiều tướng thành bộ của bạn.'],
   lab: ['Sàn thử kỹ năng', 'Sàn thử kỹ năng', 'Bấm một kỹ năng là xem ngay: nhân vật bất tử tự tung chiêu vào hình nộm; sửa ở Xưởng kỹ năng thì cập nhật ngay.'],
   weapons: ['Vũ khí & kỹ năng', 'Vũ khí & kỹ năng có sẵn', 'Chuỗi đòn của vũ khí (phím J) và các kỹ năng (phím K).'],
   code: ['Xưởng mã', 'Xưởng mã (lập trình)', 'Viết mã cho từng phần để can thiệp sâu - AI viết, sửa, giải thích mã.'],
@@ -210,6 +215,18 @@ function testProjectForRoom(room) {
 function testProjectForMap(bi) {
   const t = structuredClone(store.project);
   t.biomes = [{ ...t.biomes[bi], useMap: Boolean(t.biomes[bi].map) }];
+  // "📍 Thử từ ô đang chọn": dời điểm xuất phát (P) tới ô đó
+  const m = /^(\d+):(\d+),(\d+)$/.exec(selection.mapStart ?? '');
+  const b0 = t.biomes[0];
+  if (m && Number(m[1]) === bi && b0.map?.rows) {
+    const [x, y] = [Number(m[2]), Number(m[3])];
+    const rows = b0.map.rows.map((r) => [...r]);
+    if (rows[y]?.[x] && rows[y][x] !== '#') {
+      for (const r of rows) for (let i = 0; i < r.length; i++) if (r[i] === 'P') r[i] = '.';
+      rows[y][x] = 'P';
+      b0.map = { ...b0.map, rows: rows.map((r) => r.join('')) };
+    }
+  }
   t.campaign.enabled = false;
   return t;
 }
@@ -263,7 +280,7 @@ function targetOf() {
     case 'assets':
       return heroT;
     case 'rooms': {
-      if (td || mapMode === 'hand') {
+      if (td || mapMode === 'hand' || biomeGenre(p, selection.mapBiome ?? 0) === 'topdown') {
         const i = Math.min(selection.mapBiome ?? 0, p.biomes.length - 1);
         const b = p.biomes[i];
         return { label: `Thử bản đồ "${b.name}"`, build: () => testProjectForMap(i), note: b.map ? `Đang thử bản đồ vẽ tay của vùng "${b.name}". ` : `Vùng "${b.name}" chưa có bản đồ vẽ tay - đang chơi màn tạo tự động. ` };
@@ -282,6 +299,8 @@ function targetOf() {
     }
     case 'forge':
       return forgeTestTarget(p, { testArena, enemyT }) ?? heroT;
+    case 'heroes':
+      return { ...heroT, label: 'Thử nhân vật với bộ kỹ năng' };
     case 'campaign': {
       const stages = p.campaign?.enabled ? p.campaign.chapters.flatMap((c) => c.stages) : [];
       const st = stages.find((x) => x.id === selection.stage) ?? stages[0];
@@ -324,6 +343,7 @@ function show(id) {
   if (id !== 'advisor' && stopBot()) paneEls.advisor.replaceChildren(); // rời Cố vấn khi bot đang chơi: tắt bot
   if (id !== 'lab' && tab === 'lab') paneEls.lab.replaceChildren(); // rời Sàn thử: tắt game thử (không chạy ngầm)
   if (id !== 'forge' && tab === 'forge') paneEls.forge?.querySelector('.fs-stage')?.replaceChildren(); // rời Xưởng kỹ năng: tắt khung xem
+  if (id !== 'heroes' && tab === 'heroes') paneEls.heroes?.querySelector('.fs-stage')?.replaceChildren();
   if (id === 'play' && tab !== 'play') returnTab = tab;
   if (backTo && id === backTo) backTo = null; // nút "← Quay lại chỗ đang chỉnh" sau khi chơi thử
   tab = id;
@@ -355,7 +375,7 @@ function render(id) {
   else if (id === 'rooms') {
     // tab Bản đồ: (màn hình ngang) phòng ghép ngẫu nhiên hoặc vẽ cả bản đồ; (nhìn từ trên) vẽ cả bản đồ
     const td = p.genre === 'topdown';
-    const hand = td || mapMode === 'hand';
+    const hand = td || mapMode === 'hand' || biomeGenre(p, selection.mapBiome ?? 0) === 'topdown';
     roomsBar.replaceChildren(
       ...(td ? [h('span', { class: 'muted small' }, 'Hầm ngục nhìn từ trên: mặc định tạo tự động mỗi lần chơi - hoặc vẽ cả bản đồ cho từng vùng dưới đây.')] : [
         h('button', { type: 'button', class: `seg${hand ? ' active' : ''}`, 'data-map-mode': 'hand', onclick: () => ((mapMode = 'hand'), localStorage.setItem('tg-web.mapMode', 'hand'), render('rooms')) }, '🗺 Vẽ bản đồ từng màn'),
@@ -389,6 +409,7 @@ function render(id) {
   else if (id === 'assets') assetsPanel(el, p, changed);
   else if (id === 'advisor') advisorPanel(el, p, changed, { go: show });
   else if (id === 'lab') labPanel(el, p, changed, { go: show });
+  else if (id === 'heroes') heroesPanel(el, p, changed, { go: show });
   else if (id === 'forge') forgePanel(el, p, changed, { go: show, onTest: () => testCurrent() });
   else if (id === 'code') {
     const open = codeOpen;
@@ -545,6 +566,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- chơi thử
 let frame = null;
+let playArena = false; // trang Chơi thử đang mở Đấu trường
 function renderPlay(el) {
   if (!store.project.meta?.playtested) {
     store.project.meta = { ...store.project.meta, playtested: true }; // đánh dấu tự động: không tạo bước hoàn tác
@@ -557,7 +579,9 @@ function renderPlay(el) {
   const stageQuery = playStage ? `&stage=${encodeURIComponent(playStage)}` : '';
   playStage = null;
   clearCodeRuntime(); // lỗi mã của lần chơi trước
-  frame = h('iframe', { class: 'play-frame', src: `play.html?embed=1${stageQuery}&t=${Date.now()}`, title: 'Chơi thử', allow: 'fullscreen; gamepad; autoplay' });
+  const arenaQuery = playArena ? '&arena=1' : '';
+  playArena = false;
+  frame = h('iframe', { class: 'play-frame', src: `play.html?embed=1${stageQuery}${arenaQuery}&t=${Date.now()}`, title: 'Chơi thử', allow: 'fullscreen; gamepad; autoplay' });
   frame.addEventListener('load', () => frame.contentWindow?.focus());
   el.replaceChildren(
     h('div', { class: 'play-bar' },
@@ -568,6 +592,7 @@ function renderPlay(el) {
       h('span', { class: 'spacer' }),
       returnTab && returnTab !== 'play' ? h('button', { class: 'btn primary', type: 'button', id: 'play-back', title: 'Về đúng trang đang chỉnh', onclick: () => show(returnTab) }, `← Quay lại: ${TAB_INFO[returnTab]?.[1] ?? plainName(returnTab)}`) : null,
       h('button', { class: 'btn', type: 'button', onclick: () => renderPlay(el) }, '↻ Chơi lại'),
+      h('button', { class: 'btn', type: 'button', id: 'play-arena', title: 'Đấu trường: chọn tướng, đổi chiêu, đấu với máy hoặc online 2 người', onclick: () => ((playArena = true), (playOverride = null), renderPlay(el)) }, '⚔ Thử Đấu trường'),
       h('button', { class: 'btn', type: 'button', onclick: () => frame.requestFullscreen?.() }, '⛶ Toàn màn hình'),
     ),
     ...[note, errorNote].filter(Boolean),
@@ -634,6 +659,33 @@ window.addEventListener('message', (e) => {
 });
 
 // ---------------------------------------------------------------- xuất game
+/** Thẻ "© Bản quyền": tên tác giả, năm, chữ tự đặt, chỗ hiện dấu bản quyền trong game. */
+function copyrightCard() {
+  const p = store.project;
+  p.copyright ??= { owner: '', year: new Date().getFullYear(), text: '', mark: 'both' };
+  const c = p.copyright;
+  const preview = h('div', { class: 'cr-preview' });
+  const paint = () => (preview.textContent = `${c.text?.trim() || `© ${c.year} ${c.owner?.trim() || p.name}. Bảo lưu mọi quyền.`} · Làm bằng TG Studio`);
+  const input = (key, attrs = {}) => {
+    const i = h('input', { value: c[key] ?? '', 'data-copyright': key, ...attrs });
+    i.addEventListener('input', () => { c[key] = attrs.type === 'number' ? Number(i.value) || new Date().getFullYear() : i.value; paint(); });
+    i.addEventListener('change', () => store.changed('copyright'));
+    return i;
+  };
+  const where = h('select', { 'data-copyright': 'mark' }, ...Object.entries({ both: 'Góc màn hình + màn hình chính', corner: 'Chỉ góc màn hình khi chơi', title: 'Chỉ ở màn hình chính', none: 'Không hiện (chỉ ghi trong file)' }).map(([v, l]) => h('option', { value: v, selected: c.mark === v }, l)));
+  where.addEventListener('change', () => { c.mark = where.value; store.changed('copyright'); });
+  paint();
+  return h('section', { class: 'card', id: 'copyright-card' },
+    h('h3', {}, '2. © Dấu bản quyền'),
+    h('p', { class: 'muted' }, 'Game xuất ra mang dấu bản quyền của bạn: hiện ở góc màn hình khi chơi và ở màn hình chính, ghi trong index.html, README.txt và file LICENSE.txt.'),
+    h('div', { class: 'grid3' },
+      field('Tác giả / studio', input('owner', { placeholder: p.name, maxlength: 60 })),
+      field('Năm', input('year', { type: 'number', min: 1990, max: 2999 })),
+      field('Hiện ở đâu', where)),
+    field('Chữ bản quyền tự đặt (để trống = tự tạo)', input('text', { placeholder: '© 2026 Tên của bạn. Bảo lưu mọi quyền.', maxlength: 120 })),
+    h('small', { class: 'muted' }, 'Xem trước:'), preview);
+}
+
 function renderExport(el) {
   const progress = h('div', { class: 'muted' });
   const list = issues();
@@ -644,8 +696,9 @@ function renderExport(el) {
       ...(s.errors || s.warns ? [h('p', {}, `Có ${s.errors} lỗi và ${s.warns} cảnh báo. Nên sửa lỗi trước khi đưa game cho người khác chơi.`)] : []),
       issueList(list.filter((i) => i.level !== 'tip')),
     ),
+    copyrightCard(),
     h('section', { class: 'card' },
-      h('h3', {}, '2. Xuất game thành website'),
+      h('h3', {}, '3. Xuất game thành website'),
       h('p', {}, 'Tải về một file .zip chứa toàn bộ game (engine, hình ảnh, âm thanh, dữ liệu và tài nguyên bạn nhập). Đưa lên mạng là chơi được trên máy tính và điện thoại:'),
       h('ul', {},
         h('li', {}, h('strong', {}, 'itch.io: '), 'tạo dự án loại HTML, tải file .zip lên, chọn "This file will be played in the browser".'),
@@ -919,7 +972,7 @@ function refreshDock(delay = 350) {
   }, delay);
 }
 // đang ở tab Chơi thử thì khung xem song song bị ẩn: dừng nó để hai game không chạy cùng lúc (gây giật)
-const OWN_GAME = ['play', 'lab', 'advisor', 'forge']; // trang đã có khung game riêng: tạm dừng khung xem song song
+const OWN_GAME = ['play', 'lab', 'advisor', 'forge', 'heroes']; // trang đã có khung game riêng: tạm dừng khung xem song song
 function syncDock() {
   document.body.classList.toggle('own-game', OWN_GAME.includes(tab));
   if (!dockOpen) return;
@@ -947,7 +1000,7 @@ $('#dock-full').addEventListener('click', () => testCurrent());
 store.on((reason) => {
   if (reason !== 'saved') return;
   refreshDock();
-  if (tab === 'lab' || tab === 'forge') labRefresh(store.project);
+  if (tab === 'lab' || tab === 'forge' || tab === 'heroes') labRefresh(store.project);
 });
 window.addEventListener('tg-selection', () => refreshDock(150));
 // thanh kéo đổi độ rộng khung xem song song
@@ -1035,4 +1088,5 @@ updateCheckBadge();
 show(TABS.some(([id]) => id === tab) ? tab : 'home');
 // lần đầu mở website: tự chạy hướng dẫn nhanh
 if (!tourDone() && !/[?&]notour/.test(location.search)) setTimeout(() => !tourDone() && runTour(), 700);
+mountAccount($('#account-slot'), store);
 window.TG_EDITOR = { store, show, checkProject: () => checkProject(store.project), openCheck, openHelp, runTour, endTour, openPalette: () => openPalette(paletteItems()) };

@@ -79,6 +79,7 @@ export function normalizeProject(input) {
       if (biome.map.rows.length < 8) biome.map.rows.push(...Array(8 - biome.map.rows.length).fill('#'.repeat(w)));
     } else delete biome.map;
     biome.useMap = Boolean(biome.useMap && biome.map);
+    if (!['platformer', 'topdown'].includes(biome.genre) || biome.genre === out.genre) delete biome.genre; // kiểu bản đồ riêng của vùng (khác thể loại game)
     biome.skillsOff = Array.isArray(biome.skillsOff) ? biome.skillsOff.filter((k) => SLOT_DEFAULTS[k] !== undefined) : [];
     biome.combosOff = Boolean(biome.combosOff);
     biome.enemies = isObj(biome.enemies) ? Object.fromEntries(Object.entries(biome.enemies).filter(([id]) => out.enemies[id])) : {};
@@ -124,10 +125,27 @@ export function normalizeProject(input) {
     goal: Object.keys(GOALS).includes(r.goal) && r.goal !== 'boss' ? r.goal : 'exit',
     triggers: (Array.isArray(r.triggers) ? r.triggers : []).filter((t) => isObj(t) && TRIGGER_EVENTS[t.when] && TRIGGER_ACTIONS[t.do]).slice(0, 30),
   };
+  // bản quyền: hiện góc màn hình game + màn hình chính, ghi vào bản xuất (LICENSE.txt, index.html)
+  const cr = isObj(p.copyright) ? p.copyright : {};
+  out.copyright = {
+    owner: String(cr.owner ?? '').slice(0, 60),
+    year: Number.isInteger(Number(cr.year)) && Number(cr.year) > 1900 && Number(cr.year) < 3000 ? Number(cr.year) : new Date().getFullYear(),
+    text: String(cr.text ?? '').slice(0, 120),
+    mark: ['corner', 'title', 'both', 'none'].includes(cr.mark) ? cr.mark : 'both',
+  };
   out.leveling = { enabled: false, hpPerLevel: 8, dmgPerLevel: 0.05, maxLevel: 20, ...(isObj(p.leveling) ? p.leveling : {}) };
   if (!out.weapons[out.hero.startWeapon]) out.hero.startWeapon = Object.keys(out.weapons)[0];
   if (!out.skills[out.hero.startSkill]) out.hero.startSkill = Object.keys(out.skills)[0];
   return out;
+}
+
+/** Kiểu bản đồ của vùng thứ i: riêng của vùng (biome.genre) hoặc theo thể loại game. */
+export const biomeGenre = (p, i) => (['platformer', 'topdown'].includes(p?.biomes?.[i]?.genre) ? p.biomes[i].genre : p?.genre === 'topdown' ? 'topdown' : 'platformer');
+
+/** Dòng bản quyền của game: chữ tự đặt, hoặc "© năm tác giả. Bảo lưu mọi quyền." */
+export function copyrightLine(p = current) {
+  const c = p.copyright ?? {};
+  return c.text?.trim() || `© ${c.year ?? new Date().getFullYear()} ${c.owner?.trim() || p.name}. Bảo lưu mọi quyền.`;
 }
 
 export function setProject(p) {

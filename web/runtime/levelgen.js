@@ -215,7 +215,7 @@ export function generateLevel(biomeIndex, seed) {
   const entities = [];
   // Chọn kẻ địch theo vai trò của ký hiệu, dựa trên trọng số của vùng đất
   const enemies = project().enemies;
-  const ROLE = { shambler: 'ground', brute: 'heavy', archer: 'ranged', bat: 'flying', warden: 'boss' };
+  const ROLE = { shambler: 'ground', brute: 'heavy', archer: 'ranged', bat: 'flying', warden: 'boss', 'td-chaser': 'ground', 'td-tank': 'heavy', 'td-shooter': 'ranged', 'td-boss': 'boss' }; // kẻ địch của vùng đi tự do cũng dùng được
   const byRole = (roles) => Object.fromEntries(Object.entries(biome.enemies).filter(([id, w]) => w > 0 && roles.includes(ROLE[enemies[id]?.archetype])));
   const pickRole = (roles, fallbackRoles) => {
     let pool = byRole(roles);

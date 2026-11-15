@@ -4,10 +4,13 @@ import { runAutoplay, runLab } from './autoplay.js';
 import { initAudio, setVolumes, sfx, stopMusic } from './audio.js';
 import { BOONS, systemsOf, upgradeCost } from './defaults.js';
 import { input } from './input.js';
-import { project } from './project.js';
+import { copyrightLine, project, setProject } from './project.js';
 import { buyUpgrade, persist, save, unlockedPool, upgradeLevel } from './save.js';
 import { campaign, isUnlocked, leveling, levelInfo, objectiveText, stageById, stages, starsOf, totalStars } from './campaign.js';
 import { spriteInfo } from './custom.js';
+import { ArenaMatch, SLOTS, SLOT_LABEL, arenaMaps, champions, fighterOf, newCode, openNet, skillPool } from './arena.js';
+import { ROLES } from './kits.js';
+import { cleanAbility } from './abilities.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 function h(tag, props = {}, ...children) {
@@ -79,7 +82,17 @@ export function createUI(root, game, { embedded = false } = {}) {
   const overlay = h('div', { class: 'tt-overlay', hidden: true });
   const loading = h('div', { class: 'tt-loading' }, h('div', { class: 'tt-loading-title' }, 'Đang tải…'), h('div', { class: 'tt-loading-bar' }, h('div', {})));
   const touch = buildTouch();
-  root.append(hud, toasts, overlay, loading, touch);
+  // dấu bản quyền ở góc màn hình (luôn hiện, kể cả khi chơi; không chặn bấm chuột)
+  const mark = h('div', { class: 'tt-mark' });
+  const syncMark = () => {
+    const p = project();
+    const m = p.copyright?.mark ?? 'both';
+    mark.hidden = Boolean(p.meta?.lab) || m === 'none' || m === 'title';
+    mark.textContent = `${copyrightLine(p)} · Làm bằng TG Studio`;
+  };
+  syncMark();
+  game.events.on('hot', syncMark);
+  root.append(hud, toasts, overlay, loading, touch, mark);
   window.addEventListener('tt-progress', (e) => ($('.tt-loading-bar div', loading).style.width = `${Math.round(e.detail * 100)}%`));
 
   function show(content) {
@@ -117,6 +130,7 @@ export function createUI(root, game, { embedded = false } = {}) {
         campaign() ? button(`🗺 Chiến dịch  ·  ★ ${totalStars()}/${stages().length * 3}`, worldMap, { class: 'primary' }) : null,
         button(campaign() ? '▶ Chơi tự do (qua mọi vùng)' : '▶ Bắt đầu lượt mới', () => start(), { class: campaign() ? '' : 'primary' }),
         sys().forge ? button(`⚒ Lò Rèn  ·  ${save.ash} Tro`, forge) : null,
+        sys().arena ? button('⚔ Đấu trường', arenaMenu) : null,
         sys().skillbook ? button('📜 Thư viện kỹ năng', skillbook) : null,
         sys().shrine ? button(`⛩ Đền ước nguyện${save.pendingBoon ? ' ✓' : ''}`, shrine) : null,
         sys().quests ? button(`📋 Nhiệm vụ${save.quest ? ` · ${questLabel(save.quest)}` : ''}`, quests) : null,
@@ -124,6 +138,7 @@ export function createUI(root, game, { embedded = false } = {}) {
         button('⚙ Cài đặt', () => settings(title)),
         coarse() && document.fullscreenEnabled && !document.fullscreenElement ? button('⛶ Toàn màn hình', () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}).finally(title)) : null,
       ),
+      ['both', 'title'].includes(p.copyright?.mark ?? 'both') ? h('p', { class: 'tt-copy' }, copyrightLine(p)) : null,
       h('p', { class: 'tt-best' }, `Kỷ lục: tới vùng ${Math.min(save.best.biome + 1, p.biomes.length)}/${p.biomes.length} · thắng ${save.best.wins} lần · ${save.best.runs} lượt chơi`),
     ));
   }
@@ -396,6 +411,180 @@ export function createUI(root, game, { embedded = false } = {}) {
     ));
   }
 
+
+  // ---------------------------------------------------------------- ⚔ đấu trường: chọn tướng, đổi chiêu, chọn bản đồ, đấu với máy / online
+  const buildKey = () => `tg-web.arena.${project().id}`;
+  const loadBuild = () => {
+    try {
+      const b = JSON.parse(localStorage.getItem(buildKey()) ?? 'null');
+      if (b && typeof b === 'object') return { champ: String(b.champ ?? ''), slots: b.slots && typeof b.slots === 'object' ? b.slots : {}, map: String(b.map ?? 'arena-plat'), role: String(b.role ?? '') };
+    } catch {
+      // không đọc được: dùng mặc định
+    }
+    return { champ: '', slots: {}, map: 'arena-plat', role: '' };
+  };
+  let arenaBuild = null;
+  let arenaMatch = null;
+  let arenaBase = null;
+  const keepBuild = () => {
+    try { localStorage.setItem(buildKey(), JSON.stringify(arenaBuild)); } catch { /* chế độ ẩn danh */ }
+  };
+  const champIcon = (icon) => (/^(em|st):/.test(icon ?? '') ? stickerURL(icon, 32) : iconSrc(icon || 'bow'));
+  function arenaMenu() {
+    hud.hidden = true;
+    if (arenaMatch && !arenaMatch.ended) return;
+    const p = project();
+    arenaBuild ??= loadBuild();
+    const b = arenaBuild;
+    const all = champions(p);
+    const champ = all.find((c) => c.id === b.champ) ?? all[0];
+    if (b.champ !== champ.id) { b.champ = champ.id; b.slots = {}; }
+    const f = fighterOf(b, p);
+    const roles = { '': 'Tất cả', ...(p.roster?.length ? { own: '⭐ Của game' } : {}), ...Object.fromEntries(Object.entries(ROLES).map(([k, r]) => [k, `${r.icon} ${r.name}`])) };
+    const list = all.filter((c) => !b.role || c.role === b.role);
+    const maps = arenaMaps(p);
+    show(h('div', { class: 'tt-panel tt-arena-menu' },
+      h('h2', {}, '⚔ Đấu trường'),
+      h('div', { class: 'tt-ar-cols' },
+        h('div', { class: 'tt-ar-left' },
+          h('div', { class: 'tt-ar-roles' }, ...Object.entries(roles).map(([k, l]) => h('button', { type: 'button', class: `tt-chip${b.role === k ? ' on' : ''}`, onclick: () => { b.role = k; arenaMenu(); } }, l))),
+          h('div', { class: 'tt-ar-grid' }, ...list.map((c) => h('button', { type: 'button', class: `tt-ar-champ${c.id === champ.id ? ' on' : ''}`, 'data-champ': c.id, title: c.name, onclick: () => { b.champ = c.id; b.slots = {}; keepBuild(); arenaMenu(); } }, h('img', { src: champIcon(c.icon), alt: '' }), h('span', {}, c.name))))),
+        h('div', { class: 'tt-ar-right' },
+          h('div', { class: 'tt-ar-head' }, h('img', { src: champIcon(champ.icon), alt: '' }), h('div', {}, h('strong', {}, champ.name), h('small', {}, `${champ.roleName} · ❤ ${champ.hp} · 🏃 ${champ.speed}`))),
+          h('div', { class: 'tt-ar-slots' }, ...SLOTS.map((s) => {
+            const a = f.abilities[s];
+            return h('button', { type: 'button', class: `tt-ar-slot${b.slots[s] ? ' changed' : ''}`, 'data-slot': s, title: a?.desc ?? 'Chọn chiêu', onclick: () => arenaPick(s) },
+              h('em', {}, SLOT_LABEL[s]), a ? h('img', { src: champIcon(a.icon), alt: '' }) : null, h('span', {}, a?.name ?? '(trống)'), h('small', {}, '🔧 đổi'));
+          })),
+          b.slots && Object.keys(b.slots).length ? button('↺ Về bộ chiêu gốc của tướng', () => { b.slots = {}; keepBuild(); arenaMenu(); }) : null,
+          h('h3', {}, 'Bản đồ'),
+          h('div', { class: 'tt-ar-maps' }, ...maps.map((m) => h('button', { type: 'button', class: `tt-chip${b.map === m.id ? ' on' : ''}`, 'data-map': m.id, title: m.desc, onclick: () => { b.map = m.id; keepBuild(); arenaMenu(); } }, m.name))),
+          h('div', { class: 'tt-menu' },
+            button('🤖 Đấu với máy', () => arenaBot(), { class: 'primary' }),
+            h('div', { class: 'tt-menu row' }, button('🌐 Tạo phòng online', () => arenaHost()), button('🔑 Vào phòng', () => arenaJoinAsk())),
+            button('← Màn hình chính', () => (embedded ? arenaMenu() : title())),
+          ),
+        ),
+      ),
+    ));
+  }
+  function arenaPick(slot, query = '') {
+    const p = project();
+    const pool = skillPool(p);
+    const norm = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
+    const q = norm(query);
+    const found = pool.filter((x) => !q || norm(`${x.name} ${x.desc} ${x.from}`).includes(q)).slice(0, 90);
+    const input = h('input', { type: 'search', class: 'tt-input', placeholder: 'Tìm chiêu: lửa, móc, choáng, trụ, hồi máu…', value: query });
+    let t = 0;
+    input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { arenaPick(slot, input.value); const i2 = overlay.querySelector('.tt-input'); i2?.focus(); i2?.setSelectionRange(i2.value.length, i2.value.length); }, 200); });
+    show(h('div', { class: 'tt-panel tt-arena-menu' },
+      h('h2', {}, `🔧 Chọn chiêu cho ô ${SLOT_LABEL[slot]}`),
+      input,
+      h('div', { class: 'tt-ar-pool' }, ...found.map((x) => h('button', { type: 'button', class: 'tt-ar-skill', 'data-pick': x.ref, title: x.desc, onclick: () => { arenaBuild.slots[slot] = x.ref; keepBuild(); arenaMenu(); } },
+        h('img', { src: champIcon(x.icon), alt: '' }), h('span', {}, h('strong', {}, x.name), h('small', {}, `${x.from} - ${x.desc}`))))),
+      h('div', { class: 'tt-menu row' }, button('← Quay lại', arenaMenu)),
+    ));
+  }
+  const arenaEnd = (res) => {
+    window.TG_PROJECT = setProject(arenaBase);
+    arenaMatch = null;
+    stopMusic();
+    scene.quitToMenu();
+    hud.hidden = true;
+    sfx(res.result === 'win' ? 'chest' : 'die');
+    show(h('div', { class: 'tt-panel tt-small' },
+      h('h2', { class: res.result === 'win' ? 'win' : 'lose' }, res.result === 'win' ? '🏆 Chiến thắng!' : 'Thất bại'),
+      h('p', { class: 'tt-dim' }, `${res.mine.name} ${res.score.me} : ${res.score.them} ${res.rival?.name ?? ''}${res.why ? ` · ${res.why}` : ''}`),
+      h('div', { class: 'tt-menu' }, button('⚔ Đấu tiếp', arenaMenu, { class: 'primary' }), embedded ? null : button('← Màn hình chính', title)),
+    ));
+  };
+  const startMatch = (opts) => {
+    initAudio();
+    arenaBase = project();
+    hideOverlay();
+    hud.hidden = false;
+    arenaMatch = new ArenaMatch({ game, base: arenaBase, ...opts, ui: { onEnd: arenaEnd } });
+    window.TG_ARENA.match = arenaMatch;
+    arenaMatch.start();
+  };
+  function arenaBot() {
+    const p = project();
+    arenaBuild ??= loadBuild();
+    const mine = fighterOf(arenaBuild, p);
+    const others = champions(p).filter((c) => c.id !== arenaBuild.champ && c.role !== 'own');
+    const rival = fighterOf({ champ: others[Math.floor(Math.random() * others.length)].id }, p);
+    startMatch({ mine, rival, mapId: arenaBuild.map, bot: true, side: 'host' });
+  }
+  /** Thông tin tướng của đối thủ gửi qua mạng: làm sạch trước khi dùng. */
+  const cleanFighter = (x) => ({
+    name: String(x?.name ?? 'Đối thủ').slice(0, 30),
+    icon: typeof x?.icon === 'string' ? x.icon.slice(0, 40) : 'em:⚔',
+    hp: Math.max(20, Math.min(999, Number(x?.hp) || 100)),
+    speed: Math.max(60, Math.min(300, Number(x?.speed) || 140)),
+    look: { asset: typeof x?.look?.asset === 'string' ? x.look.asset.slice(0, 60) : null, sprite: Number.isInteger(x?.look?.sprite) ? x.look.sprite : 'knight', scale: Math.max(0.6, Math.min(2.5, Number(x?.look?.scale) || 1.25)) },
+    abilities: Object.fromEntries(SLOTS.filter((s) => x?.abilities?.[s]).map((s) => [s, cleanAbility(x.abilities[s])])),
+  });
+  async function arenaHost(code = newCode(), { local = false } = {}) {
+    const p = project();
+    arenaBuild ??= loadBuild();
+    const mine = fighterOf(arenaBuild, p);
+    const cancel = { net: null };
+    show(h('div', { class: 'tt-panel tt-small' },
+      h('h2', {}, '🌐 Phòng đấu'),
+      h('p', {}, 'Gửi mã này cho bạn của bạn (cùng mở game này, vào ⚔ Đấu trường → 🔑 Vào phòng):'),
+      h('div', { class: 'tt-code', 'data-room': code }, code),
+      h('p', { class: 'tt-dim', id: 'tt-room-status' }, '⏳ Đang mở phòng…'),
+      h('div', { class: 'tt-menu' }, button('✕ Huỷ', () => { cancel.net?.close(); arenaMenu(); })),
+    ));
+    const status = (t) => { const el = overlay.querySelector('#tt-room-status'); if (el) el.textContent = t; };
+    try {
+      const net = (cancel.net = await openNet(code, 'host', { local }));
+      status('⏳ Đang chờ người vào phòng…');
+      net.onmsg = (m) => {
+        if (m?.t !== 'hello') return;
+        const rival = cleanFighter(m.f);
+        net.send({ t: 'welcome', map: arenaBuild.map, f: mine });
+        startMatch({ mine, rival, mapId: arenaBuild.map, net, side: 'host', code });
+      };
+    } catch (err) {
+      status(`✕ ${err.message}`);
+    }
+  }
+  function arenaJoinAsk() {
+    const input = h('input', { class: 'tt-input tt-code-input', maxlength: 5, placeholder: 'MÃ PHÒNG', autocomplete: 'off' });
+    show(h('div', { class: 'tt-panel tt-small' },
+      h('h2', {}, '🔑 Vào phòng'),
+      input,
+      h('p', { class: 'tt-dim', id: 'tt-room-status' }, 'Nhập mã 5 ký tự bạn của bạn gửi.'),
+      h('div', { class: 'tt-menu row' }, button('Vào', () => arenaJoin(input.value.trim().toUpperCase()), { class: 'primary' }), button('← Quay lại', arenaMenu)),
+    ));
+    input.focus();
+  }
+  async function arenaJoin(code, { local = false } = {}) {
+    const status = (t) => { const el = overlay.querySelector('#tt-room-status'); if (el) el.textContent = t; };
+    if (!/^[A-Z0-9]{5}$/.test(code)) return status('Mã phòng gồm 5 chữ / số.');
+    const p = project();
+    arenaBuild ??= loadBuild();
+    const mine = fighterOf(arenaBuild, p);
+    status('⏳ Đang kết nối…');
+    try {
+      const net = await openNet(code, 'guest', { local });
+      let started = false;
+      net.onmsg = (m) => {
+        if (m?.t !== 'welcome' || started) return;
+        started = true;
+        const mapId = arenaMaps(p).some((x) => x.id === m.map) ? m.map : 'arena-plat';
+        startMatch({ mine, rival: cleanFighter(m.f), mapId, net, side: 'guest', code });
+      };
+      net.send({ t: 'hello', f: mine });
+      if (local) setTimeout(() => !started && status('Không thấy phòng này trên máy - kiểm tra mã.'), 4000);
+    } catch (err) {
+      status(`✕ ${err.message}`);
+    }
+  }
+  // để kiểm thử tự động / gỡ lỗi
+  window.TG_ARENA = { menu: () => arenaMenu(), bot: () => arenaBot(), host: (code, o) => arenaHost(code, o), join: (code, o) => arenaJoin(code, o), set: (patch) => { arenaBuild = { ...(arenaBuild ?? loadBuild()), ...patch }; keepBuild(); }, match: null };
+
   // ---------------------------------------------------------------- trong lượt chơi
   function pause() {
     if (menuOpen || !scene.pauseGame()) return;
@@ -404,8 +593,9 @@ export function createUI(root, game, { embedded = false } = {}) {
       h('div', { class: 'tt-menu' },
         button('▶ Chơi tiếp', resume, { class: 'primary' }),
         button('⚙ Cài đặt', () => settings(pause)),
-        button('✕ Bỏ lượt này', () => {
+        button(scene.arena ? '✕ Rời trận đấu' : '✕ Bỏ lượt này', () => {
           hideOverlay();
+          if (scene.arena) return scene.arena.end('lose', 'Bạn đã rời trận.');
           stopMusic();
           scene.quitToMenu();
           title();
@@ -625,11 +815,16 @@ export function createUI(root, game, { embedded = false } = {}) {
     const stageParam = params.get('stage');
     if (stageParam && stageById(stageParam)) start(stageParam); // chơi thử một màn từ trình biên tập
     else if (project().meta?.lab) { start(); runLab(game, s); } // Sàn thử kỹ năng: vào thẳng, tự tung chiêu
+    else if (params.has('arena')) arenaMenu(); // trình biên tập: thử Đấu trường
     else if (params.has('autoplay')) runAutoplay(game, s, { maxStages: Number(params.get('stages')) || 12, timePer: Number(params.get('time')) || 30 }); // bot phá đảo thử (Cố vấn AI)
     else if (params.has('preview')) start(); // khung xem trước cạnh trình biên tập: vào thẳng game
     else if (embedded && campaign()) worldMap(); // dự án có chiến dịch: vào bản đồ chinh phục
     else if (embedded) start(); // chơi thử từ trình biên tập: vào thẳng game
     else title();
+  });
+  game.events.on('scene-swap', (s) => {
+    scene = s; // vùng đất khác kiểu bản đồ: cảnh game mới, lượt chơi giữ nguyên
+    hud.hidden = s.mode !== 'playing';
   });
   game.events.on('hot', () => hideOverlay()); // cập nhật nóng từ trình biên tập: đóng bảng kết quả / menu đang mở
   game.events.on('hud', updateHud);

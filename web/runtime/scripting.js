@@ -7,7 +7,7 @@ import { input } from './input.js';
 import { CORE, CORE_DEFAULTS } from './player.js';
 import { project } from './project.js';
 import { CUSTOM_TILES, CUSTOM_TILE_PROPS, MECHANICS } from './mapmech.js';
-import { FX_PRESETS, compiledAbilities } from './abilities.js';
+import { FX_PRESETS, compileGhost, compiledAbilities } from './abilities.js';
 import { userKey } from './custom.js';
 import { STICKER_SHAPES, drawSticker, emojiKey } from './stickers.js';
 
@@ -33,7 +33,7 @@ export const HOOKS = {
   fx: ['effect'],
   core: ['core'],
 };
-const NAMES = [...new Set(Object.values(HOOKS).flat())];
+const NAMES = [...new Set([...Object.values(HOOKS).flat(), 'cast'])];
 
 /** Các file đang bật. */
 export function codeFiles(p = project()) {
@@ -156,6 +156,8 @@ export function setSolid(scene, x, y, on) {
 export function createScripts(scene) {
   const files = codeFiles();
   const abilities = compiledAbilities(project()); // kỹ năng ghép ở Xưởng kỹ năng (đã dịch thành mã)
+  const ghosts = Object.entries(project().arena?.ghosts ?? {}).map(([id, a]) => compileGhost(a, id, project())); // chiêu của đối thủ online
+  abilities.push(...ghosts);
   if (!files.length && !abilities.length && !Object.keys(project().code?.tiles ?? {}).length) return null;
   const errors = new Set();
   let shownErrors = 0;
@@ -176,7 +178,7 @@ export function createScripts(scene) {
   };
 
   // ---------------------------------------------------------------- đối tượng tg (API cho mã)
-  const st = { time: 0, dt: 0, timers: [], speedMul: 1, cells: [], wraps: new WeakMap(), status: [], orbits: [] };
+  const st = { time: 0, dt: 0, timers: [], speedMul: 1, cells: [], wraps: new WeakMap(), status: [], orbits: [], auras: [], turrets: [], tethers: [], barrier: null, empower: null };
   const pl = () => scene.player;
   // ---- trạng thái: chậm / choáng / đốt / tăng tốc (kỹ năng tự tạo)
   const addStatus = (raw, isPlayer, kind, sec, value) => {
@@ -239,7 +241,32 @@ export function createScripts(scene) {
       invincible(sec = 1) { e.invUntil = st.time + sec; },
       tint(color) { if (color == null) e.restoreTint?.(); else e.sprite.setTint(hex(color)); },
       scale(k = 1) { e.fxScale = Math.max(0.1, Number(k) || 1); },
+      /** Hất tung: màn hình ngang bay lên; nhìn từ trên: nảy lên rồi choáng. */
+      launch(power = 300) {
+        if (e.boss) return;
+        if (scene.topdown) {
+          e.stun = Math.max(e.stun ?? 0, Math.min(1.2, power / 450));
+          if (e.fx) scene.tweens.add({ targets: e.fx, dy: -14, duration: 160, yoyo: true, ease: 'Quad.out', onComplete: () => { e.fx.dy = 0; } });
+        } else {
+          b()?.setVelocityY(-Math.abs(power));
+          e.stun = Math.max(e.stun ?? 0, 0.35);
+        }
+      },
+      /** Hoảng sợ bỏ chạy / bị mê hoặc đi về phía người tung (không ra đòn) trong sec giây. */
+      fear(sec = 1.5) { if (!e.boss) { e.ccKind = 'fear'; e.ccUntil = scene.time.now + sec * 1000; tg.sticker({ sprite: 'em:😱', x: e.x, y: e.y - 20, size: 0.7, duration: Math.min(sec, 1.2), anim: 'rise', blend: 'normal' }); } },
+      charm(sec = 1.5) { if (!e.boss) { e.ccKind = 'charm'; e.ccUntil = scene.time.now + sec * 1000; tg.sticker({ sprite: 'em:💜', x: e.x, y: e.y - 20, size: 0.7, duration: Math.min(sec, 1.2), anim: 'rise', blend: 'normal' }); } },
+      /** Tước vũ khí: không ra đòn trong sec giây. */
+      disarm(sec = 2) { e.cooldown = Math.max(e.cooldown ?? 0, sec); tg.sticker({ sprite: 'em:💢', x: e.x, y: e.y - 20, size: 0.6, duration: Math.min(sec, 1), anim: 'pulse', blend: 'normal' }); },
+      /** Làm yếu: gây ít sát thương hơn pct% trong sec giây. */
+      weaken(pct = 30, sec = 4) {
+        e.dmg0 ??= e.damage;
+        e.damage = Math.max(0, Math.round(e.dmg0 * (1 - pct / 100)));
+        e.sprite?.setTint(0xb0a0c0);
+        tg.after(sec, () => { if (!e.dead && e.dmg0 != null) { e.damage = e.dmg0; e.dmg0 = undefined; e.restoreTint?.(); } });
+      },
     };
+    // đối thủ online: hiệu ứng lên mục tiêu được gửi qua mạng cho máy của người đó tự áp dụng
+    if (e.remote) for (const k of ['stun', 'slow', 'burn', 'haste', 'knock', 'launch', 'fear', 'charm', 'disarm', 'weaken', 'push']) w[k] = (...args) => e.remote(k, args.map((v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : v)));
     st.wraps.set(e, w);
     return w;
   };
@@ -302,6 +329,14 @@ export function createScripts(scene) {
     haste(mul = 1.5, sec = 3) { addStatus(pl(), true, 'haste', sec, mul); },
     heal(n = 10) { this.hp = this.hp + n; scene.fx.number(this.x, this.y - 16, n, 'gold'); },
     hurt(n = 10) { return pl()?.hurt(n, this.x - this.facing, { trap: true }); },
+    launch(power = 300) { const b = pl()?.body?.body; if (!b) return; if (scene.topdown) addStatus(pl(), true, 'slow', Math.min(1, power / 450), 0.15); else b.setVelocityY(-Math.abs(power)); },
+    fear(sec = 1.5) { addStatus(pl(), true, 'slow', sec, 0.35); },
+    charm(sec = 1.5) { addStatus(pl(), true, 'slow', sec, 0.35); },
+    /** Câm lặng: không dùng được kỹ năng trong sec giây. */
+    disarm(sec = 2) { scene.silenceUntil = Math.max(scene.silenceUntil ?? 0, scene.time.now + sec * 1000); tg.sticker({ sprite: 'em:💢', x: this.x, y: this.y - 22, size: 0.6, duration: Math.min(sec, 1), anim: 'pulse', blend: 'normal' }); },
+    weaken(pct = 30, sec = 4) { scene.weakUntil = scene.time.now + sec * 1000; scene.weakMul = Math.max(0, 1 - pct / 100); },
+    push(vx = 0, vy = 0) { pl()?.body?.body?.setVelocity(vx, vy); },
+    tint(color) { const sp = pl()?.sprite; if (!sp) return; if (color == null) sp.clearTint(); else sp.setTint(hex(color)); },
     jump(power = 300) { const p = pl(); if (p && !scene.topdown) p.jump(power); },
   };
   const keep = (o) => (scene.objects.push(o), o);
@@ -320,6 +355,7 @@ export function createScripts(scene) {
     get scene() { return scene; },
     Phaser: window.Phaser,
     vars: {},
+    gvars: {},
     get time() { return st.time; },
     get dt() { return st.dt; },
     player: playerApi,
@@ -408,19 +444,23 @@ export function createScripts(scene) {
 
   // ---------------------------------------------------------------- khối tung chiêu (Xưởng kỹ năng dùng; mã tự viết cũng gọi được)
   // o: { side: 'player' (trúng kẻ địch) | 'enemy' (trúng người chơi), x, y, angle, damage, sprite, color, size, trail, hitFx, hitSound, onHit(t) }
-  const targetsOf = (o) => (o.side === 'enemy' ? (pl() && pl().state !== 'dead' ? [pl()] : []) : scene.enemies.filter((e) => !e.dead));
+  // side: 'player' (trúng kẻ địch) | 'enemy' (trúng người chơi) | 'ghost' (chiêu của đối thủ online diễn lại: chỉ có hình, không gây sát thương)
+  const targetsOf = (o) => (o.side === 'player' ? scene.enemies.filter((e) => !e.dead) : pl() && pl().state !== 'dead' ? [pl()] : []);
+  /** Mục tiêu "ảo" cho chiêu diễn lại: có vị trí, mọi hiệu ứng đều không làm gì. */
+  const ghostTarget = (raw) => new Proxy({}, { get: (_, k) => (k === 'x' ? raw.x : k === 'y' ? raw.y : k === 'ghost' ? true : k === 'raw' ? null : k === 'hp' || k === 'maxHp' ? 1 : k === 'boss' || k === 'dead' ? false : () => 0) });
   const onHitOf = (o) => (raw) => {
     if (o.hitFx) scene.fx.burst(o.hitFx, raw.x, raw.y - 4, 8);
     if (o.hitSound) sfx(o.hitSound);
-    o.onHit?.(raw === pl() ? playerApi : wrapEnemy(raw));
+    o.onHit?.(o.side === 'ghost' ? ghostTarget(raw) : raw === pl() ? playerApi : wrapEnemy(raw));
   };
   /** Gây sát thương trực tiếp (vùng nổ, tia, sét...). */
   const strike = (o, raw, dmg = o.damage) => {
+    if (o.side === 'ghost') { onHitOf(o)(raw); return true; }
     if (raw === pl()) {
       if (!pl().hurt(dmg, o.x ?? raw.x, { trap: true, fromY: o.y })) return false;
     } else {
       if (raw.invUntil > st.time) return false;
-      dmg = Math.round(dmg * (scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1) * (raw.markUntil > scene.time.now ? raw.markMul ?? 1 : 1));
+      dmg = Math.round(dmg * (scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1) * (scene.weakUntil > scene.time.now ? scene.weakMul ?? 1 : 1) * (raw.markUntil > scene.time.now ? raw.markMul ?? 1 : 1));
       const applied = raw.takeHit(dmg, { fromX: o.x ?? raw.x - 1, fromY: o.y, knock: 70 });
       scene.fx.number(raw.x, raw.y - 14, applied, 'white');
       pl()?.onDealDamage?.(applied);
@@ -443,7 +483,7 @@ export function createScripts(scene) {
     return scene.spawnProjectile({
       key, anim: key === 'fireball' ? 'fireball-spin' : undefined,
       x: (o.x ?? playerApi.x) + Math.cos(angle) * 6, y: (o.y ?? playerApi.y) + Math.sin(angle) * 6,
-      angle, speed: o.speed ?? 300, owner: o.side === 'enemy' ? 'enemy' : 'player', damage: Math.max(0, Math.round((o.damage ?? 10) * (o.side !== 'enemy' && scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1))),
+      angle, speed: o.speed ?? 300, owner: o.side === 'enemy' ? 'enemy' : o.side === 'ghost' ? 'ghost' : 'player', fromScript: true, damage: Math.max(0, Math.round((o.damage ?? 10) * (o.side !== 'enemy' && scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1))),
       life: o.life ?? 1.6, scale: (o.size ?? 1) * (key === 'glow' ? 0.5 : 1), tint: custom || key === 'fireball' ? null : color,
       glow: key === 'glow' || key === 'fireball' ? color : null, pierce: o.pierce ?? 0, homing: o.homing ?? 0, trail: o.trail || null,
       radius: 4 * (o.size ?? 1), onHit: onHitOf(o), ...extra,
@@ -463,7 +503,7 @@ export function createScripts(scene) {
     scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
   };
   const aimPoint = (o) => {
-    if (o.side === 'enemy') return { x: playerApi.x, y: playerApi.y };
+    if (o.side !== 'player') return { x: playerApi.x, y: playerApi.y };
     const e = tg.nearestEnemy(o.x, o.y, 260);
     return e ? { x: e.x, y: e.y } : { x: (o.x ?? 0) + Math.cos(o.angle ?? 0) * 90, y: o.y ?? 0 };
   };
@@ -552,7 +592,7 @@ export function createScripts(scene) {
         for (let k = 1; k <= 6; k++) tg.after(k * 0.05, () => { if (!e.dead && !hit.has(pl()) && tg.distance(e, playerApi) < 16) { hit.add(pl()); strike({ ...o, x: e.x, y: e.y }, pl()); } });
         return;
       }
-      if (o.side === 'enemy') return;
+      if (o.side !== 'player') return;
       const dir = scene.topdown ? a : Math.cos(a) < 0 ? Math.PI : 0;
       playerApi.vx = Math.cos(dir) * dist * 5;
       if (scene.topdown) playerApi.vy = Math.sin(dir) * dist * 5;
@@ -781,7 +821,7 @@ export function createScripts(scene) {
     // ---------------------------------------------------------------- cơ chế mới (Xưởng kỹ năng)
     /** Mục tiêu (theo phe) trong bán kính r quanh (x, y), gần nhất trước. */
     targetsNear(side, x, y, r = 200) {
-      return targetsOf({ side }).filter((t) => Math.hypot(t.x - x, t.y - y) < r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).map((t) => (t === pl() ? playerApi : wrapEnemy(t)));
+      return targetsOf({ side }).filter((t) => Math.hypot(t.x - x, t.y - y) < r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).map((t) => (side === 'ghost' ? ghostTarget(t) : t === pl() ? playerApi : wrapEnemy(t)));
     },
     /** Thiên thạch: bóng báo trước ở chỗ mục tiêu, rơi chéo từ trời xuống rồi nổ. */
     meteor(o = {}) {
@@ -929,8 +969,201 @@ export function createScripts(scene) {
       }
       tg.after(duration, () => { for (const c of cells) { setSolid(scene, c.cx, c.cy, false); c.box.destroy(); } });
     },
+    // ---------------------------------------------------------------- cơ chế kiểu "tướng MOBA" (Xưởng kỹ năng)
+    /** Vị trí theo kiểu: nearest (mục tiêu gần nhất) | far (xa nhất) | ahead (phía trước dist px) | back | caster | random | origin. Trả về { x, y, angle }. */
+    spot(side, c, mode = 'nearest', dist = 120, caster = null) {
+      const a = c.angle ?? 0;
+      const flat = scene.topdown ? a : Math.cos(a) < 0 ? Math.PI : 0;
+      const ahead = (d) => ({ x: c.x + Math.cos(flat) * d, y: c.y + (scene.topdown ? Math.sin(flat) * d : 0), angle: a });
+      if (mode === 'ahead') return ahead(dist);
+      if (mode === 'back') return ahead(-dist);
+      if (mode === 'caster') return { x: caster?.x ?? c.x, y: (caster?.y ?? c.y + 4) - 4, angle: a };
+      if (mode === 'random') { const r = Math.random() * dist; const t = Math.random() * 7; return { x: c.x + Math.cos(t) * r, y: c.y + (scene.topdown ? Math.sin(t) * r : 0), angle: a }; }
+      if (mode === 'origin') return { x: c.ox ?? c.x, y: c.oy ?? c.y, angle: a };
+      const list = tg.targetsNear(side, c.x, c.y, dist);
+      const t = mode === 'far' ? list.at(-1) : list[0];
+      return t ? { x: t.x, y: t.y - 4, angle: Math.atan2(t.y - 4 - c.y, t.x - c.x) } : ahead(Math.min(dist, 70));
+    },
+    /** Chém quét hình quạt trước mặt: trúng mọi mục tiêu trong cung arc (radian), bán kính radius. */
+    cone(o = {}) {
+      const a = scene.topdown ? o.angle ?? 0 : Math.cos(o.angle ?? 0) < 0 ? Math.PI : 0;
+      const r = o.radius ?? 46;
+      const arc = o.arc ?? 1.6;
+      const col = hex(o.color ?? '#ffffff');
+      const g = keep(scene.add.graphics().setDepth(37).setBlendMode('ADD'));
+      g.fillStyle(col, 0.35).slice(o.x, o.y, r, a - arc / 2, a + arc / 2).fillPath();
+      g.lineStyle(3, col, 0.95).beginPath().arc(o.x, o.y, r, a - arc / 2, a + arc / 2).strokePath();
+      scene.tweens.add({ targets: g, alpha: 0, duration: 200, onComplete: () => g.destroy() });
+      for (const t of targetsOf(o)) {
+        const d = Math.hypot(t.x - o.x, t.y - 4 - o.y);
+        const da = Math.abs(Math.atan2(Math.sin(Math.atan2(t.y - 4 - o.y, t.x - o.x) - a), Math.cos(Math.atan2(t.y - 4 - o.y, t.x - o.x) - a)));
+        if (d < r + 8 && (d < 12 || da < arc / 2 + 0.25)) strike(o, t);
+      }
+    },
+    /** Hào quang bám theo người tung chiêu: mỗi nhịp gây sát thương lên mục tiêu trong vòng (và hồi máu cho người tung nếu có heal). */
+    aura(o = {}) {
+      const col = hex(o.color ?? '#ffd166');
+      const r = o.radius ?? 50;
+      const ring = keep(scene.add.circle(o.x, o.y, r, col, 0.1).setStrokeStyle(2, col, 0.75).setDepth(7).setBlendMode('ADD'));
+      scene.tweens.add({ targets: ring, alpha: 0.5, duration: 350, yoyo: true, repeat: -1 });
+      st.auras.push({ o, ring, r, until: st.time + (o.duration ?? 4), tick: Math.max(0.1, o.tick ?? 0.5), acc: 0 });
+    },
+    /** Trụ / linh thú: đứng yên (hoặc bay theo người tung) trong duration giây, mỗi every giây gọi onTick(x, y, hướng tới mục tiêu gần nhất). */
+    turret(o = {}) {
+      const key = spriteKey(o.sprite ?? 'st:target');
+      const sp = keep(scene.add.sprite(o.x, o.y, key, 0).setDepth(33).setScale((o.size ?? 1) * (key === 'glow' || key.startsWith('st-') || key.startsWith('em-') ? 0.5 : 1)));
+      if (key === 'fireball') sp.play('fireball-spin');
+      else if (key.startsWith('user-') && scene.anims.exists(key)) sp.play(key);
+      if (o.color && !key.startsWith('user-') && !key.startsWith('em-') && key !== 'fireball') sp.setTint(hex(o.color));
+      sp.setAlpha(0);
+      scene.tweens.add({ targets: sp, alpha: 1, duration: 160 });
+      scene.fx.burst('magic', o.x, o.y, 8);
+      st.turrets.push({ o, sp, base: sp.scaleX, x: o.x, y: o.y, until: st.time + (o.duration ?? 6), every: Math.max(0.15, o.every ?? 1), acc: 0, t: 0 });
+    },
+    /** Móc kéo: bắn móc, trúng thì kéo mục tiêu về phía mình (mode 'pull') hoặc bay tới mục tiêu ('fly'). */
+    hook(o = {}) {
+      const a = scene.topdown ? o.angle ?? 0 : Math.cos(o.angle ?? 0) < 0 ? Math.PI : 0;
+      const speed = o.speed ?? 420;
+      const col = hex(o.color ?? '#c8d0e0');
+      const line = keep(scene.add.graphics().setDepth(34));
+      const from = () => ({ x: o.caster?.x ?? o.x, y: (o.caster?.y ?? o.y + 4) - 4 });
+      const draw = (x, y) => { const f = from(); line.clear().lineStyle(2, col, 0.9).lineBetween(f.x, f.y, x, y); };
+      projectile({ ...o, sprite: o.sprite ?? 'st:arrowup', size: o.size ?? 0.8 }, a, { life: (o.distance ?? 180) / speed, speed, flyEvery: 0.016, onFly: draw, radius: 6,
+        onHit: (raw) => {
+          onHitOf(o)(raw);
+          const f = from();
+          if (o.side === 'ghost') return;
+          const t = raw === pl() ? playerApi : wrapEnemy(raw);
+          const d = Math.hypot(raw.x - f.x, raw.y - f.y);
+          if (o.mode === 'fly' && o.side === 'player') {
+            const ang = Math.atan2(raw.y - f.y, raw.x - f.x);
+            playerApi.invincible(0.3);
+            playerApi.vx = Math.cos(ang) * Math.min(900, d * 4);
+            if (scene.topdown) playerApi.vy = Math.sin(ang) * Math.min(900, d * 4); else playerApi.vy = Math.min(-120, Math.sin(ang) * d * 3);
+          } else if (!raw.boss) t.knock(-Math.min(900, d * (scene.topdown ? 4 : 3)), f.x, f.y);
+        },
+        onEnd: () => scene.tweens.add({ targets: line, alpha: 0, duration: 120, onComplete: () => line.destroy() }) });
+    },
+    /** Lao tới mục tiêu gần nhất trong tầm rồi đánh (không có mục tiêu: lao thẳng). */
+    rush(o = {}) {
+      if (o.side === 'ghost') return;
+      const self = o.side === 'player' ? playerApi : o.caster;
+      if (!self) return;
+      const t = tg.targetsNear(o.side, self.x, self.y, o.range ?? 160)[0];
+      const a = t ? Math.atan2(t.y - self.y, t.x - self.x) : o.angle ?? 0;
+      const dist = t ? Math.max(0, Math.hypot(t.x - self.x, t.y - self.y) - 12) : (o.range ?? 160) * 0.6;
+      const speed = Math.max(200, o.speed ?? 520);
+      const time = Math.min(0.5, dist / speed);
+      const vx = Math.cos(a) * speed;
+      const vy = scene.topdown ? Math.sin(a) * speed : 0;
+      if (o.side === 'player') { playerApi.invincible(time + 0.1); const p = pl(); if (p && Math.cos(a) !== 0) p.facing = Math.cos(a) < 0 ? -1 : 1; }
+      const steps = Math.max(1, Math.round(time / 0.03));
+      for (let i = 0; i < steps; i++) tg.after(i * 0.03, () => { if (o.side === 'player') { playerApi.vx = vx; if (scene.topdown) playerApi.vy = vy; } else self.push?.(vx, scene.topdown ? vy : self.vy ?? 0); scene.fx.burst(o.trail || 'dust', self.x, self.y, 2); });
+      tg.after(time + 0.02, () => {
+        if (o.side === 'player') { playerApi.vx = 0; if (scene.topdown) playerApi.vy = 0; }
+        ringFx(self.x, self.y - 4, 20, o.color ?? '#ffffff', 160);
+        for (const q of targetsOf(o)) if (Math.hypot(q.x - self.x, q.y - self.y) < 26) strike({ ...o, x: self.x - Math.cos(a) * 8, y: self.y }, q);
+      });
+    },
+    /** Dịch chuyển tới cạnh mục tiêu gần nhất (behind: ra sau lưng). Không có mục tiêu thì dịch chuyển về phía trước. */
+    blinkTo(who, o = {}) {
+      const raw = who === playerApi ? pl() : who?.raw;
+      if (!raw?.body?.body || o.side === 'ghost') return;
+      const t = tg.targetsNear(o.side ?? 'player', raw.x, raw.y, o.range ?? 160)[0];
+      if (!t) return tg.blink(who, Math.min(80, o.range ?? 160), o.angle ?? 0);
+      const dir = Math.sign(t.x - raw.x) || 1;
+      const spots = (o.behind ? [dir, -dir] : [-dir, dir]).map((d) => ({ x: t.x + d * 16, y: scene.topdown ? t.y : raw.body.body.center.y + (t.y - raw.y) }));
+      const ok = spots.find((q) => !scene.solidAt(q.x, q.y) && !scene.solidAt(q.x, q.y - 6)) ?? { x: raw.x, y: raw.body.body.center.y };
+      scene.fx.burst('magic', raw.x, raw.y, 12);
+      raw.body.body.reset(ok.x, ok.y);
+      raw.facing = Math.sign(t.x - ok.x) || raw.facing;
+      scene.fx.burst('magic', raw.x, raw.y, 12);
+    },
+    /** Đạn nảy: trúng một mục tiêu thì bật sang mục tiêu khác gần đó, tối đa count lần nảy. */
+    ricochet(o = {}) {
+      const hitSet = new Set();
+      const speed = o.speed ?? 360;
+      const fire = (x, y, angle, left) => {
+        const p = projectile({ ...o, x, y }, angle, { life: (o.range ?? 220) / speed, speed, onHit: (raw) => {
+          onHitOf(o)(raw);
+          if (left <= 0) return;
+          let best = null;
+          let bd = o.bounce ?? 140;
+          for (const t of targetsOf(o)) { if (hitSet.has(t) || t === raw) continue; const d = Math.hypot(t.x - raw.x, t.y - raw.y); if (d < bd) { bd = d; best = t; } }
+          if (best) fire(raw.x, raw.y - 4, Math.atan2(best.y - 4 - (raw.y - 4), best.x - raw.x), left - 1);
+        } });
+        if (p) p.hit = hitSet; // các viên nảy dùng chung danh sách đã trúng
+      };
+      const t0 = o.side === 'player' ? tg.nearestEnemy(o.x, o.y, o.range ?? 220) : null;
+      fire(o.x, o.y, t0 && !scene.topdown ? Math.atan2(t0.y - 4 - o.y, t0.x - o.x) : o.angle ?? 0, Math.max(0, o.count ?? 3));
+    },
+    /** Sóng xung kích lan rộng dần từ tâm, quét trúng mục tiêu khi vành sóng đi qua. */
+    shockwave(o = {}) {
+      const R = o.radius ?? 110;
+      const time = R / Math.max(60, o.speed ?? 260);
+      const col = hex(o.color ?? '#bfe6ff');
+      const ring = keep(scene.add.circle(o.x, o.y, R, col, 0).setStrokeStyle(4, col, 0.95).setDepth(36).setBlendMode('ADD').setScale(0.05));
+      scene.tweens.add({ targets: ring, scale: 1, alpha: 0.25, duration: time * 1000, onComplete: () => ring.destroy() });
+      const hit = new Set();
+      const steps = Math.max(2, Math.round(time / 0.04));
+      for (let i = 1; i <= steps; i++) tg.after((i * time) / steps, () => { const r = (R * i) / steps; for (const t of targetsOf(o)) if (!hit.has(t) && Math.hypot(t.x - o.x, t.y - o.y) < r + 6) { hit.add(t); strike(o, t); } });
+    },
+    /** Dây hút: nối vào mục tiêu gần nhất, hút máu liên tục tới khi hết giờ hoặc mục tiêu đi quá xa. */
+    tether(o = {}) {
+      const t = targetsOf(o).filter((q) => Math.hypot(q.x - o.x, q.y - o.y) < (o.range ?? 120)).sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y))[0];
+      if (!t) return ringFx(o.x, o.y, 14, o.color ?? '#ff5470', 160);
+      st.tethers.push({ o, t, line: keep(scene.add.graphics().setDepth(34).setBlendMode('ADD')), until: st.time + (o.duration ?? 3), acc: 0 });
+    },
+    /** Cường hoá count đòn đánh thường kế tiếp: thêm bonus sát thương và chạy onHit lên mục tiêu trúng. */
+    empower(o = {}) {
+      st.empower = { left: Math.max(1, o.count ?? 1), bonus: o.bonus ?? 15, until: st.time + (o.sec ?? 5), onHit: o.onHit ?? null, color: o.color ?? '#ffd166', swing: -1 };
+      const p = pl();
+      if (p) tg.sticker({ sprite: 'st:sword', x: p.x, y: p.y - 22, size: 0.7, duration: 0.6, anim: 'rise', color: o.color ?? '#ffd166' });
+    },
+    /** Khiên chắn: hấp thụ tối đa amount sát thương trong sec giây (người chơi hoặc kẻ địch). */
+    barrier(who, amount = 30, sec = 4, color = '#7ae0ff') {
+      const raw = who === playerApi ? pl() : who?.raw;
+      if (!raw?.sprite) return;
+      const img = keep(scene.add.image(raw.x, raw.y - 6, 'st-hex').setDepth((raw.sprite.depth ?? 20) + 1).setTint(hex(color)).setBlendMode('ADD').setAlpha(0.8).setScale(Math.max(0.5, (raw.sprite.displayHeight || 24) / 26)));
+      const b = { raw, left: amount, until: st.time + sec, img };
+      if (raw === pl()) { st.barrier?.img.destroy(); st.barrier = b; } else { raw.barrier?.img.destroy(); raw.barrier = b; }
+    },
+    /** Hồi chiêu: sec = 0 → mọi kỹ năng dùng lại được ngay; sec > 0 → giảm sec giây hồi chiêu. */
+    refresh(sec = 0) {
+      const p = pl();
+      if (!p) return;
+      const cut = sec > 0 ? sec * 1000 : Infinity;
+      for (const k of Object.keys(scene.slotCd ?? {})) scene.slotCd[k] = Math.max(0, scene.slotCd[k] - cut);
+      p.skillCd = Math.max(0, (p.skillCd ?? 0) - (sec > 0 ? sec : Infinity));
+      p.rollCd = 0;
+      scene.fx.burst('star', p.x, p.y - 8, 8);
+    },
+    /** Đổi chỗ người tung chiêu với mục tiêu. */
+    swap(who, t) {
+      const a = who === playerApi ? pl() : who?.raw;
+      const b = t === playerApi ? pl() : t?.raw;
+      if (!a?.body?.body || !b?.body?.body || b.boss || b.remote) return;
+      const ax = a.x, ay = a.body.body.center.y, bx = b.x, by = b.body.body.center.y;
+      scene.fx.burst('magic', ax, ay, 10);
+      scene.fx.burst('magic', bx, by, 10);
+      a.body.body.reset(bx, scene.topdown ? by : by + b.body.body.halfHeight - a.body.body.halfHeight);
+      b.body.body.reset(ax, scene.topdown ? ay : ay + a.body.body.halfHeight - b.body.body.halfHeight);
+    },
+    /** Tích dấu lên mục tiêu: đủ need dấu trong sec giây thì chạy onFull(mục tiêu) và xoá dấu. */
+    stack(t, need = 3, sec = 4, onFull = null, color = '#ffd166') {
+      const raw = t?.raw;
+      if (!raw || raw.dead) return;
+      if (!(raw.stackUntil > st.time)) raw.stacks = 0;
+      raw.stacks = (raw.stacks ?? 0) + 1;
+      raw.stackUntil = st.time + sec;
+      tg.say(raw.x, raw.y - 18, '◆'.repeat(Math.min(raw.stacks, need)), 500, color);
+      if (raw.stacks >= need) { raw.stacks = 0; onFull?.(t); }
+    },
+    /** Đấu trường online: mình vừa tung chiêu - báo cho máy đối thủ. */
+    netCast(id, x, y, a) { scene.arena?.onCast?.(id, x, y, a); },
     /** Gọi thêm kẻ địch quanh (x, y). */
     summon(o = {}) {
+      if (o.side === 'ghost') return;
       const ids = o.enemy && project().enemies[o.enemy] ? [o.enemy] : o.caster?.id ? [o.caster.id] : level.enemyIds;
       if (!ids.length) return;
       for (let i = 0; i < Math.max(1, o.count ?? 2); i++) {
@@ -1023,6 +1256,15 @@ export function createScripts(scene) {
       st.cells = [];
       st.status = [];
       st.orbits = [];
+      st.auras = [];
+      st.turrets = [];
+      st.tethers = [];
+      st.barrier = null;
+      st.empower = null;
+      scene.silenceUntil = 0;
+      scene.weakUntil = 0;
+      scene.rageUntil = 0;
+      scene.decoy = null;
     },
     /** Cuối khi dựng xong một vùng: gọi start. */
     levelStart() {
@@ -1083,6 +1325,78 @@ export function createScripts(scene) {
         if (ob.o.trail && Math.random() < 0.3) scene.fx.burst(ob.o.trail, ob.sprites[0].x, ob.sprites[0].y, 1);
       }
       st.orbits = st.orbits.filter((x) => !x.done);
+      // hào quang bám theo người tung
+      for (const au of st.auras) {
+        const c = au.o.caster?.raw ?? (au.o.side === 'player' ? pl() : null);
+        const gone = c ? c.dead || c.state === 'dead' : au.o.side === 'player';
+        if (st.time > au.until || gone) { au.done = true; au.ring.destroy(); continue; }
+        const cx = c ? c.x : au.o.x;
+        const cy = c ? c.y - 4 : au.o.y;
+        au.ring.setPosition(cx, cy);
+        au.acc += dt;
+        if (au.acc >= au.tick) {
+          au.acc = 0;
+          for (const t of targetsOf(au.o)) if (Math.hypot(t.x - cx, t.y - 4 - cy) < au.r) strike({ ...au.o, x: cx, y: cy }, t, Math.max(1, Math.round((au.o.dps ?? 8) * au.tick)));
+          if (au.o.heal > 0 && au.o.side !== 'ghost') au.o.caster?.heal?.(Math.max(1, Math.round(au.o.heal * au.tick)));
+        }
+      }
+      st.auras = st.auras.filter((x) => !x.done);
+      // trụ / linh thú
+      for (const tu of st.turrets) {
+        const c = tu.o.caster?.raw ?? (tu.o.side === 'player' ? pl() : null);
+        if (st.time > tu.until || (tu.o.follow && (!c || c.dead || c.state === 'dead'))) {
+          tu.done = true;
+          const sp = tu.sp;
+          scene.tweens.add({ targets: sp, alpha: 0, scale: tu.base * 0.3, duration: 180, onComplete: () => sp.destroy() });
+          continue;
+        }
+        tu.t += dt;
+        if (tu.o.follow && c) {
+          // bay lơ lửng sau vai người tung
+          tu.x = Phaser.Math.Linear(tu.x, c.x - (c.facing ?? 1) * 14, 0.12);
+          tu.y = Phaser.Math.Linear(tu.y, c.y - 20, 0.12);
+        }
+        tu.sp.setPosition(tu.x, tu.y + Math.sin(tu.t * 4) * 2);
+        tu.acc += dt;
+        if (tu.acc >= tu.every) {
+          const list = tg.targetsNear(tu.o.side, tu.x, tu.y, tu.o.range ?? 160);
+          if (list.length || !(tu.o.range > 0)) {
+            tu.acc = 0;
+            const tt = list[0];
+            const ang = tt ? Math.atan2(tt.y - 4 - tu.y, tt.x - tu.x) : tu.o.angle ?? 0;
+            scene.tweens.add({ targets: tu.sp, scale: tu.base * 1.3, duration: 70, yoyo: true });
+            try { loopCount = 0; tu.o.onTick?.(tu.x, tu.y, ang); } catch (err) { report((mods.find((x) => errorLine(err, x.path)) ?? mods[0])?.path ?? 'ability', err, 'trụ'); }
+          }
+        }
+      }
+      st.turrets = st.turrets.filter((x) => !x.done);
+      // dây hút
+      for (const te of st.tethers) {
+        const c = te.o.caster?.raw ?? (te.o.side === 'player' ? pl() : null);
+        const fx0 = c ? c.x : te.o.x;
+        const fy0 = c ? c.y - 4 : te.o.y;
+        const far = Math.hypot(te.t.x - fx0, te.t.y - fy0) > (te.o.range ?? 120) * 1.35;
+        if (st.time > te.until || te.t.dead || te.t.state === 'dead' || far || (c && (c.dead || c.state === 'dead'))) { te.done = true; te.line.destroy(); continue; }
+        te.line.clear().lineStyle(3, hex(te.o.color ?? '#ff5470'), 0.5 + Math.sin(st.time * 30) * 0.3).lineBetween(fx0, fy0, te.t.x, te.t.y - 4);
+        te.acc += dt;
+        if (te.acc >= 0.25) {
+          te.acc = 0;
+          const d = Math.max(1, Math.round((te.o.dps ?? 10) * 0.25));
+          if (strike({ ...te.o, x: fx0, y: fy0 }, te.t, d) && te.o.heal > 0 && te.o.side !== 'ghost') te.o.caster?.heal?.(Math.max(1, Math.round((d * te.o.heal) / 100)));
+        }
+      }
+      st.tethers = st.tethers.filter((x) => !x.done);
+      // khiên chắn của người chơi: hình bám theo, hết giờ / vỡ thì mất
+      if (st.barrier) {
+        const b = st.barrier;
+        const p0 = pl();
+        if (!p0 || b.raw !== p0 || st.time > b.until || b.left <= 0) { b.img.destroy(); st.barrier = null; } else b.img.setPosition(p0.x, p0.y - 6).setRotation(st.time * 1.5);
+      }
+      for (const e of scene.enemies) {
+        const b = e.barrier;
+        if (!b) continue;
+        if (e.dead || st.time > b.until || b.left <= 0) { b.img.destroy(); e.barrier = null; } else b.img.setPosition(e.x, e.y - 6).setRotation(st.time * 1.5);
+      }
       if (st.timers.length) {
         const due = st.timers.filter((t) => t.at <= st.time);
         for (const t of due) {
@@ -1128,6 +1442,12 @@ export function createScripts(scene) {
     },
     enemyHit(e, dmg) {
       if (e.invUntil > st.time) return 0;
+      if (e.barrier && e.barrier.left > 0 && st.time <= e.barrier.until) {
+        const use = Math.min(dmg, e.barrier.left);
+        e.barrier.left -= use;
+        dmg -= use;
+        scene.fx.burst('sparks', e.x, e.y - 6, 5);
+      }
       for (const m of enemyMods(e.id)) {
         const r = call(m, 'hit', wrapEnemy(e), dmg);
         if (Number.isFinite(r)) dmg = Math.max(0, r);
@@ -1140,8 +1460,32 @@ export function createScripts(scene) {
     },
     /** Sửa sát thương người chơi nhận (hàm hurt trả về số mới). */
     hurtAmount(dmg) {
+      const b = st.barrier;
+      if (b && b.left > 0 && st.time <= b.until) {
+        const use = Math.min(dmg, b.left);
+        b.left -= use;
+        dmg -= use;
+        scene.fx.burst('sparks', pl().x, pl().y - 6, 6);
+        sfx('clank');
+        if (dmg <= 0) return 0;
+      }
       const r = this.emit('hurt', dmg);
       return Number.isFinite(r) ? Math.max(0, r) : dmg;
+    },
+    /** Đòn đánh thường của người chơi vừa trúng một kẻ địch: "cường hoá đòn đánh" thêm sát thương + hiệu ứng. */
+    attackHit(e) {
+      const em = st.empower;
+      if (!em || em.left <= 0 || st.time > em.until || !e || e.dead) return;
+      if (em.swing !== st.time) { em.swing = st.time; em.used = true; }
+      const applied = e.takeHit(Math.round(em.bonus * (scene.rageUntil > scene.time.now ? scene.rageMul ?? 1 : 1)), { fromX: pl()?.x ?? e.x - 1, fromY: pl()?.y, knock: 40 });
+      scene.fx.number(e.x, e.y - 22, applied, 'gold');
+      tg.sticker({ sprite: 'st:burst', x: e.x, y: e.y - 6, size: 0.9, duration: 0.25, color: em.color });
+      try { loopCount = 0; em.onHit?.(wrapEnemy(e)); } catch (err) { report((mods.find((x) => errorLine(err, x.path)) ?? mods[0])?.path ?? 'ability', err, 'cường hoá'); }
+    },
+    /** Hết một lượt vung vũ khí: trừ một lần cường hoá nếu lượt đó có trúng. */
+    attackDone() {
+      const em = st.empower;
+      if (em?.used) { em.used = false; em.left--; }
     },
     /** Tung một kỹ năng của Xưởng kỹ năng theo mã (nút kỹ năng / tổ hợp phím). */
     castAbility(id) {
@@ -1149,6 +1493,15 @@ export function createScripts(scene) {
       if (!m?.api.use) return false;
       const ab = project().abilities?.[id];
       call(m, 'use', { id, name: ab?.name, cooldown: ab?.cooldown ?? 1, damage: 0 });
+      return true;
+    },
+    /** Diễn lại chiêu đối thủ online tung (chỉ hình ảnh). raw = "bóng" đối thủ trong màn của mình. */
+    castGhost(id, x, y, angle, raw) {
+      const m = byKind('ghost', id);
+      if (!m?.api.cast || !raw) return false;
+      const KEEP = { raw: 1, x: 1, y: 1, facing: 1, hp: 1, maxHp: 1, id: 1, name: 1, sprite: 1 };
+      const caster = new Proxy({}, { get: (_, k) => (k === 'raw' ? raw : KEEP[k] ? raw[k] : k === 'dead' || k === 'boss' ? false : k === 'ghost' ? true : () => 0) });
+      call(m, 'cast', caster, x, y, angle);
       return true;
     },
     /** true = kỹ năng do mã xử lý. */
